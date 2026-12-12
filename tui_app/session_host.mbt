@@ -37,7 +37,7 @@ pub fn SessionHost::new(
   ],
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
 ) -> SessionHost raise @coding_agent.FsError {
-  let (journal, close_journal, session_path) = open_journal(session_dir)
+  let (journal, close_journal, session_path) = open_journal(session_dir, cwd)
   SessionHost::{
     llm,
     cwd,
@@ -60,6 +60,7 @@ pub fn SessionHost::new(
 /// 打开 journal:有 session 目录就落盘(owner-only),否则用内存 journal。
 fn open_journal(
   session_dir : String?,
+  cwd : String,
 ) -> (&@agent_session.SessionJournal, () -> Unit, String?) raise @coding_agent.FsError {
   match session_dir {
     None => (@agent_session.InMemorySessionJournal(), () => (), None)
@@ -67,14 +68,8 @@ fn open_journal(
       @coding_agent.create_dir(dir)
       let rand = @random.Rand()
       let path = "\{dir}/\{@env.now()}_\{rand.uint64()}.jsonl"
-      // 文件不在启动时创建:第一次真正要写入时才建(见 `JsonlSessionJournal`)。
-      let file = @coding_agent.open_lazy_file(path)
-      (
-        @coding_agent.JsonlSessionJournal::JsonlSessionJournal(file)
-        as &@agent_session.SessionJournal,
-        () => file.close(),
-        Some(path),
-      )
+      let file = @session_files.create(path, cwd~)
+      (file as &@agent_session.SessionJournal, () => file.close(), Some(path))
     }
   }
 }
@@ -95,7 +90,10 @@ pub fn SessionHost::new_session(
 ) -> Unit raise @coding_agent.FsError {
   let active_tools = self.session.active_tool_names()
   self.close_current()
-  let (journal, close_journal, session_path) = open_journal(self.session_dir)
+  let (journal, close_journal, session_path) = open_journal(
+    self.session_dir,
+    self.cwd,
+  )
   self.close_journal = close_journal
   self.session_path = session_path
   self.session = @coding_agent.new_coding_session(
@@ -173,7 +171,7 @@ fn SessionHost::restore_pending(self : SessionHost, app : TuiApp) -> Unit {
 ///
 /// `prefix` 为空取最新一个;命中多个或无命中时把候选写进消息流并返回,
 /// 当前会话不变。
-pub fn SessionHost::resume_session(
+pub async fn SessionHost::resume_session(
   self : SessionHost,
   prefix : String,
   app : TuiApp,
@@ -185,7 +183,7 @@ pub fn SessionHost::resume_session(
       return
     }
   }
-  let sessions = @coding_agent.list_sessions(dir) catch {
+  let sessions = @session_files.list(dir) catch {
     err => {
       app.push_error("resume: \{err}")
       return
@@ -226,28 +224,20 @@ pub fn SessionHost::resume_session(
 ///|
 /// 载入指定会话文件替换当前会话,并把历史回放到消息流。
 ///
-/// 文件已存在,所以以追加方式打开、`fresh=false`(不重写 header);
-/// 未写入任何内容前不会碰这个文件。
-pub fn SessionHost::load_session(
+pub async fn SessionHost::load_session(
   self : SessionHost,
   path : String,
   app : TuiApp,
 ) -> Unit {
-  let entries = @coding_agent.fetch_active_entries(path) catch {
+  let file = @session_files.open(path, cwd=self.cwd) catch {
     err => {
       app.push_error("resume: \{err}")
       return
     }
   }
-  let file = @coding_agent.open_lazy_file(path, append=true)
   let active_tools = self.session.active_tool_names()
   self.close_current()
-  let journal = @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
-      file,
-      entries~,
-      fresh=false,
-    )
-    as &@agent_session.SessionJournal
+  let journal = file as &@agent_session.SessionJournal
   self.close_journal = () => file.close()
   self.session_path = Some(path)
   self.session = @coding_agent.new_coding_session(
@@ -258,7 +248,7 @@ pub fn SessionHost::load_session(
     hosted_tools=self.hosted_tools,
   )
   app.reset_transcript()
-  replay(entries, app)
+  replay(file.get_entries(), app)
   self.attach(app)
   app.push_note("Resumed session")
 }
@@ -281,7 +271,10 @@ fn session_stem(path : String) -> String {
 ///
 /// 只渲染会出现在消息流里的内容;`ModelChange` / `Compaction` / `Custom`
 /// 本期不渲染。
-fn replay(entries : Array[@agent_session.SessionEntry], app : TuiApp) -> Unit {
+fn replay(
+  entries : ArrayView[@agent_session.SessionEntry],
+  app : TuiApp,
+) -> Unit {
   for entry in entries {
     if entry.auxiliary_usage() is Some(usage) {
       app.set_usage(usage, update_cache_hit=false)
