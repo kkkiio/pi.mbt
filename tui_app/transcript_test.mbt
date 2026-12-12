@@ -332,6 +332,53 @@ async test "live transcript shows queued inputs once in delivery order" {
 }
 
 ///|
+async test "a failed response restores queued text without overwriting the draft" {
+  let app = @tui_app.TuiApp::load("test", "/tmp", "high")
+  defer app.stop()
+  let inner = @faux.FauxLLM()
+  inner.set_responses([
+    @faux.faux_message(
+      [],
+      stop_reason=@agent_loop.StopReason::Error,
+      error_message=Some("invalid request"),
+    ),
+    @faux.faux_message([@faux.faux_text("next answer")]),
+  ])
+  let llm = QueuedInputLLM::{ app, inner, submitted: false, }
+  let host = @tui_app.SessionHost::new(llm, "/tmp", None, active_tools=[])
+  defer host.close()
+  app.reset_transcript()
+  host.attach(app)
+  app.editor.set_text("existing draft")
+  host.prompt(
+    [
+      {
+        content: [@agent_loop.InputMessageContent::Text("start")],
+        timestamp: 0,
+      },
+    ],
+    app,
+  )
+  assert_eq(
+    app.editor.text(),
+    "afterward\n\nchange direction\n\nexisting draft",
+  )
+  host.prompt(
+    [
+      {
+        content: [@agent_loop.InputMessageContent::Text("next")],
+        timestamp: 0,
+      },
+    ],
+    app,
+  )
+  let live = render_rows(app.transcript, 60).join("\n")
+  assert_true(live.contains("next answer"))
+  assert_false(live.contains("change direction"))
+  assert_false(live.contains("afterward"))
+}
+
+///|
 /// Results can arrive in either order; neither name nor FIFO/LIFO order is an ID.
 async test "same-name tool results match call IDs in either result order" {
   @tui_app.load_module()
