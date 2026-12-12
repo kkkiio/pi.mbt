@@ -7,9 +7,9 @@ import {
 }
 
 // Values
-pub async fn run_agent_loop(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], ArrayView[UserMessage], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, steer_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
+pub async fn run_agent_loop(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], ArrayView[UserMessage], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, steer_channel? : () -> ArrayView[UserMessage], follow_up_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
 
-pub async fn run_agent_loop_continue(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, steer_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
+pub async fn run_agent_loop_continue(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, steer_channel? : () -> ArrayView[UserMessage], follow_up_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
 
 pub fn usage_json(Usage?) -> @json.Json
 

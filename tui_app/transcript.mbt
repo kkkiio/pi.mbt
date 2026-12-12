@@ -508,6 +508,8 @@ fn render_item(
       let content = if transcript.expanded {
         [
           ("Esc", "to interrupt"),
+          ("Enter", "to steer while running"),
+          ("Alt+Enter", "to queue a follow-up"),
           ("Ctrl+C", "to clear"),
           ("Ctrl+C twice", "to exit"),
           ("Ctrl+D", "to exit (empty)"),

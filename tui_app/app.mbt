@@ -9,6 +9,7 @@
 /// 排队中的用户消息(视图层内部类型,dock 最上面几行)。
 pub struct PendingList {
   theme : Theme
+  mut steering : Array[String]
   mut lines : Array[String]
 }
 
@@ -18,7 +19,7 @@ pub fn PendingList::new(
   theme : Theme,
   lines~ : Array[String] = [],
 ) -> PendingList {
-  { theme, lines, }
+  { theme, steering: [], lines, }
 }
 
 ///|
@@ -29,10 +30,16 @@ pub fn PendingList::new(
 /// 否则后半段会物理写到输入框所在的行上且永远不会被重画。
 pub impl Widget for PendingList with fn render(self, width) {
   let out : Array[String] = []
-  for line in self.lines {
-    for index, row in physical_lines(line) {
-      let prefix = if index == 0 { "  Follow-up: " } else { "    " }
-      out.push(self.theme.f_dim(truncate_to_width(prefix + row, width)))
+  for
+    (label, messages) in [
+      ("Steering", self.steering),
+      ("Follow-up", self.lines),
+    ] {
+    for line in messages {
+      for index, row in physical_lines(line) {
+        let prefix = if index == 0 { "  \{label}: " } else { "    " }
+        out.push(self.theme.f_dim(truncate_to_width(prefix + row, width)))
+      }
     }
   }
   out
@@ -53,8 +60,8 @@ pub struct TuiApp {
   mut footer : Footer
   editor : PromptEditor
   pending : Ref[PendingList]
-  submissions : @aqueue.Queue[(String, Bool)]
-  /// 第二个分量:提交时 agent 是否在工作(即这条消息被展示在"排队中")。
+  submissions : @aqueue.Queue[String]
+  mut queue_submission : (String, String, Bool) -> Bool
   quit : @semaphore.Semaphore
   /// agent 是否正在跑(决定是否把新消息放进"排队中")。
   mut running : Bool
@@ -92,6 +99,7 @@ pub async fn TuiApp::load(
     editor,
     pending: Ref(PendingList::new(theme)),
     submissions: @aqueue.Queue(kind=@aqueue.Unbounded),
+    queue_submission: (_, _, _) => false,
     quit: @semaphore.Semaphore(1, initial_value=0),
     running: false,
     shutting_down: false,
@@ -187,6 +195,14 @@ fn TuiApp::on_input(self : TuiApp, data : String) -> Bool {
   if is_key_release(data) {
     return false
   }
+  if matches_key(data, "alt+enter") {
+    let text = self.editor.expanded_text()
+    if !text.trim().is_empty() {
+      self.editor.set_text("")
+      self.submit(text, follow_up=true)
+    }
+    return true
+  }
   // app.interrupt == escape:补全菜单打开时不抢(交给编辑器关菜单);
   // 运行中则中断当前回合;空闲时空输入无动作。
   if matches_key(data, "escape") {
@@ -255,7 +271,7 @@ pub fn TuiApp::request_exit(self : TuiApp) -> Unit {
   }
   self.shutting_down = true
   (self.interrupt_handler)()
-  let _ = self.submissions.try_put(("", false)) catch { _ => false }
+  let _ = self.submissions.try_put("") catch { _ => false }
   self.quit.release()
 }
 
@@ -266,13 +282,9 @@ pub fn TuiApp::is_shutting_down(self : TuiApp) -> Bool {
 }
 
 ///|
-/// 等用户提交的下一条输入,同时撤掉它的排队展示。队列与展示由视图层统一维护。
+/// 等待下一条需要由命令任务处理的输入。
 pub async fn TuiApp::take_submission(self : TuiApp) -> String {
-  let (text, was_queued) = self.submissions.get()
-  if was_queued {
-    self.remove_pending_head()
-  }
-  text
+  self.submissions.get()
 }
 
 ///|
@@ -295,9 +307,12 @@ pub fn TuiApp::render(self : TuiApp) -> Unit {
 }
 
 ///|
-/// 用户提交:本地回显 + 入队(同步,可在 JS 回调里调用)。第二条分量记录
-/// 这条消息是否因 agent 忙而进了"排队中"展示(worker 取走时要撤销展示)。
-pub fn TuiApp::submit(self : TuiApp, text : String) -> Unit {
+/// 提交输入。运行中的普通输入按 `follow_up` 选择会话队列。
+pub fn TuiApp::submit(
+  self : TuiApp,
+  text : String,
+  follow_up~ : Bool = false,
+) -> Unit {
   let trimmed = text.trim().to_owned()
   if trimmed.is_empty() || self.shutting_down {
     return
@@ -307,20 +322,23 @@ pub fn TuiApp::submit(self : TuiApp, text : String) -> Unit {
     self.request_exit()
     return
   }
-  let was_queued = self.running
-  // 展开后的文本就是发给模型、写进 journal 的那份;transcript 也存它,渲染时
-  // 折叠成一行,于是实时与 `/resume` 回放显示一致。历史与排队仍保留用户原文的
-  // 命令,取回来编辑时不会变成 `<skill>` 块。
+  self.editor.add_to_history(trimmed)
+  if trimmed == "/new" || trimmed == "/resume" || trimmed.has_prefix("/resume ") {
+    self.replay_user(trimmed)
+    let _ = self.submissions.try_put(trimmed) catch { _ => false }
+    return
+  }
   let prompt = @coding_agent.expand_skill_command(
     trimmed,
     cwd=self.footer.cwd(),
   )
-  self.push_user(trimmed, display=prompt)
-  let _ = self.submissions.try_put((prompt, was_queued)) catch { _ => false }
+  if !(self.queue_submission)(trimmed, prompt, follow_up) {
+    let _ = self.submissions.try_put(prompt) catch { _ => false }
+  }
 }
 
 ///|
-/// 本地回显一条用户消息。agent 忙时同时进"排队中"列表。
+/// 本地回显一条用户消息并加入编辑器历史。
 pub fn TuiApp::push_user(
   self : TuiApp,
   text : String,
@@ -328,9 +346,6 @@ pub fn TuiApp::push_user(
 ) -> Unit {
   self.transcript.push_user(if display == "" { text } else { display })
   self.editor.add_to_history(text)
-  if self.running {
-    self.pending.val.lines.push(text)
-  }
   self.tui.request_render()
 }
 
@@ -431,8 +446,7 @@ pub fn TuiApp::set_usage(
 ///|
 /// 进入工作态:状态嵌入输入框边框。
 ///
-/// 会被 prompt 启动、AgentStart、重试、工具启动多次调用,所以只管状态,
-/// 不动"排队中"列表 —— 撤销展示由 `take_submission` 在消费队列时做。
+/// 会被 prompt 启动、AgentStart、重试、工具启动多次调用。
 pub fn TuiApp::begin_work(self : TuiApp, label : String) -> Unit {
   self.running = true
   self.status.set_working(label)
@@ -441,12 +455,14 @@ pub fn TuiApp::begin_work(self : TuiApp, label : String) -> Unit {
 }
 
 ///|
-/// 从队列取走一条曾被排队展示的消息时,把队首展示行撤掉。
-fn TuiApp::remove_pending_head(self : TuiApp) -> Unit {
-  if self.pending.val.lines.length() > 0 {
-    self.pending.val.lines = self.pending.val.lines[1:].to_owned()
-    self.tui.request_render()
-  }
+fn TuiApp::show_pending(
+  self : TuiApp,
+  steering : Array[String],
+  follow_ups : Array[String],
+) -> Unit {
+  self.pending.val.steering = steering
+  self.pending.val.lines = follow_ups
+  self.tui.request_render()
 }
 
 ///|
@@ -471,6 +487,7 @@ pub fn TuiApp::tick(self : TuiApp) -> Unit {
 /// 清空消息流、排队区与用量(`/resume` 回放前调用)。
 pub fn TuiApp::reset_transcript(self : TuiApp) -> Unit {
   self.transcript = Transcript::new(self.theme)
+  self.pending.val.steering = []
   self.pending.val.lines = []
   self.footer.reset_usage()
   self.set_session_name(None)

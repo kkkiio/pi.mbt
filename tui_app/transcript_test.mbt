@@ -276,6 +276,62 @@ async test "resumed same-name tool calls retain their live output pairing" {
 }
 
 ///|
+struct QueuedInputLLM {
+  app : @tui_app.TuiApp
+  inner : @faux.FauxLLM
+  mut submitted : Bool
+}
+
+///|
+impl @agent_loop.LLM for QueuedInputLLM with fn generate(
+  self : QueuedInputLLM,
+  context : @agent_loop.Context,
+  sink~ : async (@agent_loop.GenerationEvent) -> Unit,
+) -> @agent_loop.AssistantMessage {
+  if !self.submitted {
+    self.submitted = true
+    self.app.submit("afterward", follow_up=true)
+    self.app.submit("change direction")
+  }
+  self.inner.generate(context, sink~)
+}
+
+///|
+async test "live transcript shows queued inputs once in delivery order" {
+  let app = @tui_app.TuiApp::load("test", "/tmp", "high")
+  defer app.stop()
+  let inner = @faux.FauxLLM()
+  inner.set_responses([
+    @faux.faux_message([@faux.faux_text("first answer")]),
+    @faux.faux_message([@faux.faux_text("steering answer")]),
+    @faux.faux_message([@faux.faux_text("follow-up answer")]),
+  ])
+  let llm = QueuedInputLLM::{ app, inner, submitted: false, }
+  let host = @tui_app.SessionHost::new(llm, "/tmp", None, active_tools=[])
+  defer host.close()
+  app.reset_transcript()
+  host.attach(app)
+  app.submit("start")
+  let initial = app.take_submission()
+  host.prompt(
+    [
+      {
+        content: [@agent_loop.InputMessageContent::Text(initial)],
+        timestamp: 0,
+      },
+    ],
+    app,
+  )
+  let live = render_rows(app.transcript, 60)
+    .map(row => row.trim().to_owned())
+    .filter(row => !row.is_empty())
+  assert_eq(live, [
+    "start", "first answer", "change direction", "steering answer", "afterward",
+    "follow-up answer",
+  ])
+}
+
+///|
 /// Results can arrive in either order; neither name nor FIFO/LIFO order is an ID.
 async test "same-name tool results match call IDs in either result order" {
   @tui_app.load_module()
