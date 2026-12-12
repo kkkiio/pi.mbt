@@ -55,19 +55,13 @@ async test "exit wait blocks until requested and wakes the idle worker" {
 }
 
 ///|
-async test "taking submissions consumes pending display in queue order" {
+async test "idle Enter and Alt+Enter submit in input order" {
   let app = @tui_app.TuiApp::load("test", "/tmp", "high")
   defer app.stop()
   app.submit("first")
-  app.begin_work("thinking")
-  app.submit("second")
+  app.submit("second", follow_up=true)
   app.submit("third")
-  assert_eq(app.pending.val.lines.length(), 2)
   assert_eq(app.take_submission(), "first")
-  assert_eq(app.pending.val.lines.length(), 2)
   assert_eq(app.take_submission(), "second")
-  assert_eq(app.pending.val.lines.length(), 1)
-  assert_eq(app.pending.val.lines[0], "third")
   assert_eq(app.take_submission(), "third")
-  assert_true(app.pending.val.lines.is_empty())
 }

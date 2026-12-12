@@ -8,7 +8,14 @@ pub struct AgentSession {
   fanout : FanOutListener
   /// Agent-level auto-retry policy, read at every retryable failure.
   retry_settings : RetrySettings
-  mut active_run : Ref[(@async.Task[Unit?]?, Bool)]?
+  priv mut active_run : ActiveRun?
+}
+
+///|
+priv struct ActiveRun {
+  mut task : @async.Task[Unit?]?
+  mut cancelled : Bool
+  mut accepting_input : Bool
 }
 
 ///|
@@ -54,20 +61,25 @@ pub async fn AgentSession::prompt(
 ) -> Unit {
   guard self.active_run is None else {
     fail(
-      "Agent is already processing. Use 'steer' or 'followUp' to queue the message.",
+      "Agent is already processing. Use 'steer' or 'follow_up' to queue the message.",
     )
   }
   for name in self.agent.active_tool_names() {
     guard self.agent.has_tool(name) else { fail("unknown tool: \{name}") }
   }
-  let run : Ref[(@async.Task[Unit?]?, Bool)] = Ref((None, false))
+  let run = ActiveRun::{ task: None, cancelled: false, accepting_input: true, }
   self.active_run = Some(run)
   defer {
-    self.agent.set_messages(project_messages(self.journal.get_entries()))
+    self.agent.steering.clear()
+    self.agent.follow_ups.clear()
     self.active_run = None
+    self.agent.set_messages(project_messages(self.journal.get_entries()))
   }
   @async.with_task_group() <| group => {
     let task = group.spawn(allow_failure=true, () => {
+      defer {
+        run.accepting_input = false
+      }
       @async.handle_cancellation(() => {
         let mut failure : Error? = None
         let mut retry_attempt = 0
@@ -92,14 +104,19 @@ pub async fn AgentSession::prompt(
           }
         }
         errdefer (if failure is None && @async.is_being_cancelled() {
+          run.accepting_input = false
           @async.protect_from_cancel(() => {
             settle_retry(false, Some("Retry cancelled"), true)
           })
         })
         let outcome : Result[Unit, Error] = try {
-          let mut pending_prompts = input
+          let mut pending_prompts : ArrayView[@agent_loop.UserMessage] = input
+          let mut queued_prompt = false
           for ;; {
             let sink : @agent_loop.EventSink = (event, context) => {
+              if context.is_cancelling {
+                run.accepting_input = false
+              }
               let content : SessionEntryContent? = match event {
                 MessageEnd(User(_) as message) => Some(Message(message))
                 MessageEnd(Assistant(message) as msg) => {
@@ -149,7 +166,11 @@ pub async fn AgentSession::prompt(
                 self.fanout.on_event(event, is_cancelling=context.is_cancelling)
               }
             }
-            self.agent.run(pending_prompts, on_event=sink)
+            let ended_by_hook = self.agent.run_attempt(
+              pending_prompts,
+              on_event=sink,
+              queued_prompt~,
+            )
             self.agent.set_messages(
               project_messages(self.journal.get_entries()),
             )
@@ -159,7 +180,8 @@ pub async fn AgentSession::prompt(
                   { stop_reason: Error, error_message, .. },
                 ),
               ) {
-              if self.retry_settings.enabled &&
+              if !ended_by_hook &&
+                self.retry_settings.enabled &&
                 error_message is Some(message) &&
                 is_retryable_error_message(message) &&
                 retry_attempt < self.retry_settings.max_retries {
@@ -191,11 +213,28 @@ pub async fn AgentSession::prompt(
                 )
                 @async.sleep(delay_ms)
                 pending_prompts = []
+                queued_prompt = false
                 continue
               }
+              run.accepting_input = false
               settle_retry(false, error_message, false)
               break
             }
+            if !ended_by_hook &&
+              !run.cancelled &&
+              !(self.agent.messages().last()
+              is Some(Assistant({ stop_reason: Aborted, .. }))) {
+              let next = match self.agent.steering.pop_front() {
+                Some(message) => Some(message)
+                None => self.agent.follow_ups.pop_front()
+              }
+              if next is Some(message) {
+                pending_prompts = [message]
+                queued_prompt = true
+                continue
+              }
+            }
+            run.accepting_input = false
             settle_retry(false, Some("Retry cancelled"), false)
             break
           }
@@ -212,12 +251,38 @@ pub async fn AgentSession::prompt(
         }
       })
     })
-    run.val = (Some(task), run.val.1)
-    if run.val.1 {
+    run.task = Some(task)
+    if run.cancelled {
       task.cancel()
     }
     ignore(task.wait())
   }
+}
+
+///|
+/// Queues a user message for the next available model turn. Returns whether it was accepted.
+pub fn AgentSession::steer(
+  self : AgentSession,
+  message : @agent_loop.UserMessage,
+) -> Bool {
+  guard self.active_run is Some({ accepting_input: true, .. }) else {
+    return false
+  }
+  self.agent.steering.push_back(message)
+  true
+}
+
+///|
+/// Queues a user message for natural completion of the current work. Returns whether it was accepted.
+pub fn AgentSession::follow_up(
+  self : AgentSession,
+  message : @agent_loop.UserMessage,
+) -> Bool {
+  guard self.active_run is Some({ accepting_input: true, .. }) else {
+    return false
+  }
+  self.agent.follow_ups.push_back(message)
+  true
 }
 
 ///|
@@ -269,9 +334,10 @@ pub fn AgentSession::active_tool_names(
 /// Cancels the currently active prompt run, if any.
 pub fn AgentSession::abort(self : AgentSession) -> Unit {
   guard self.active_run is Some(run) else { return }
-  if !run.val.1 {
-    run.val = (run.val.0, true)
-    if run.val.0 is Some(task) {
+  if !run.cancelled {
+    run.cancelled = true
+    run.accepting_input = false
+    if run.task is Some(task) {
       task.cancel()
     }
   }

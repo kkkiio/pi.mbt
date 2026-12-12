@@ -864,6 +864,166 @@ impl @agent_loop.LLM for ContextCapturingLLM with fn generate(
 }
 
 ///|
+async test "steering follows the tool batch and takes priority over FIFO follow-ups" {
+  let tool_runs = []
+  let inner = @faux.FauxLLM()
+  inner.set_responses([
+    @faux.faux_message(
+      [@faux.faux_tool_call("probe", {}), @faux.faux_tool_call("probe", {})],
+      stop_reason=@agent_loop.StopReason::ToolUse,
+    ),
+    @faux.faux_message([@faux.faux_text("steered once")]),
+    @faux.faux_message([@faux.faux_text("work complete")]),
+    @faux.faux_message([@faux.faux_text("first follow-up answered")]),
+    @faux.faux_message([@faux.faux_text("second follow-up answered")]),
+  ])
+  let llm = ContextCapturingLLM::{ inner, contexts: [], }
+  let session = @agent_session.AgentSession(
+    llm,
+    tool_registry=probe_tools(tool_runs),
+    active_tools=["probe"],
+  )
+  let mut queued = false
+  session.subscribe(event => {
+    if event is Loop(ToolExecutionStart(_)) && !queued {
+      queued = true
+      assert_true(session.follow_up(user_message("follow first")))
+      assert_true(session.follow_up(user_message("follow second")))
+      assert_true(session.steer(user_message("steer first")))
+      assert_true(session.steer(user_message("steer second")))
+    }
+  })
+  session.prompt([user_message("start")])
+  assert_eq(tool_runs, ["probe", "probe"])
+  assert_eq(llm.contexts.length(), 5)
+  assert_eq(
+    context_lines(llm.contexts[1]),
+    "user: start\nassistant: <non-text> <non-text>\ntoolResult: probe-ok\ntoolResult: probe-ok\nuser: steer first",
+  )
+  assert_eq(
+    llm.contexts.map(messages => context_lines([messages.last().unwrap()])),
+    [
+      "user: start", "user: steer first", "user: steer second", "user: follow first",
+      "user: follow second",
+    ],
+  )
+  assert_true(
+    context_lines(llm.contexts[3]).has_suffix(
+      "assistant: work complete\nuser: follow first",
+    ),
+  )
+}
+
+///|
+async test "prompt delivers messages queued from AgentEnd before it returns" {
+  let inner = @faux.FauxLLM()
+  inner.set_responses([ok_message(), ok_message(), ok_message(), ok_message()])
+  let llm = ContextCapturingLLM::{ inner, contexts: [], }
+  let session = @agent_session.AgentSession(llm)
+  let mut queued = false
+  session.subscribe(event => {
+    if event is Loop(AgentEnd(_)) && !queued {
+      queued = true
+      assert_true(session.follow_up(user_message("after AgentEnd")))
+      assert_true(session.steer(user_message("first late steering")))
+      assert_true(session.steer(user_message("second late steering")))
+    }
+  })
+  assert_false(session.steer(user_message("idle")))
+  session.prompt([user_message("start")])
+  assert_eq(
+    llm.contexts.map(messages => context_lines([messages.last().unwrap()])),
+    [
+      "user: start", "user: first late steering", "user: second late steering", "user: after AgentEnd",
+    ],
+  )
+  assert_false(session.follow_up(user_message("idle")))
+}
+
+///|
+async test "follow-ups wait through retry and remain a single journal message when retried" {
+  let inner = @faux.FauxLLM()
+  inner.set_responses([
+    error_message("overloaded_error"),
+    @faux.faux_message([@faux.faux_text("work complete")]),
+    error_message("rate limit exceeded"),
+    ok_message(),
+  ])
+  let llm = ContextCapturingLLM::{ inner, contexts: [], }
+  let journal = @agent_session.InMemorySessionJournal()
+  let session = @agent_session.AgentSession(
+    llm,
+    journal~,
+    retry_settings=fast_retry_settings(),
+  )
+  let mut queued = false
+  session.subscribe(event => {
+    if event is AutoRetryStart(_) && !queued {
+      queued = true
+      assert_true(session.follow_up(user_message("after recovery")))
+    }
+  })
+  session.prompt([user_message("start")])
+  assert_eq(llm.contexts.map(context_lines), [
+    "user: start", "user: start", "user: start\nassistant: work complete\nuser: after recovery",
+    "user: start\nassistant: work complete\nuser: after recovery",
+  ])
+  assert_eq(
+    journal
+    .get_entries()
+    .filter_map(entry => {
+      match entry.content {
+        Message(User(message)) => Some(input_text(message.content))
+        _ => None
+      }
+    }),
+    ["start", "after recovery"],
+  )
+}
+
+///|
+async test "abort and a finish-turn End leave queued work out of the next prompt" {
+  for cancel in [true, false] {
+    let inner = @faux.FauxLLM()
+    inner.set_responses([ok_message(), ok_message()])
+    let llm = ContextCapturingLLM::{ inner, contexts: [], }
+    let session = @agent_session.AgentSession(llm)
+    let mut first_run = true
+    session.set_finish_turn_hook((_, _) => {
+      if first_run && !cancel {
+        Some(@agent_loop.AgentTurnDecision::End)
+      } else {
+        None
+      }
+    })
+    session.subscribe(event => {
+      if first_run && event is Loop(MessageStart(Assistant(_))) {
+        assert_true(session.steer(user_message("queued steer")))
+        assert_true(session.follow_up(user_message("queued follow-up")))
+        if cancel {
+          session.abort()
+          assert_false(session.follow_up(user_message("cancel in progress")))
+        }
+      }
+    })
+    session.prompt([user_message("first")])
+    assert_eq(llm.contexts.length(), 1)
+    first_run = false
+    session.prompt([user_message("next")])
+    assert_eq(llm.contexts.length(), 2)
+    let users = session
+      .messages()
+      .filter_map(message => {
+        match message {
+          User(user) => Some(input_text(user.content))
+          _ => None
+        }
+      })
+    assert_eq(users, ["first", "next"])
+  }
+}
+
+///|
 async test "listener errors propagate while the next prompt uses committed context" {
   let contexts : Array[String] = []
   for phase in ["start", "update", "message_end", "turn_end", "agent_end"] {

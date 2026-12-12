@@ -61,14 +61,6 @@ pub async fn run(
     })
     group.spawn_bg(async fn() {
       if initial.length() > 0 {
-        for message in initial {
-          for block in message.content {
-            match block {
-              Text(text) => app.replay_user(text)
-              Image(..) => app.replay_user("[image]")
-            }
-          }
-        }
         host.prompt(initial, app)
       }
       while !app.is_shutting_down() {
