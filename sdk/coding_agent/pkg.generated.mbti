@@ -9,9 +9,7 @@ import {
   "moonbitlang/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
-  "moonbitlang/core/random",
   "moonbitlang/core/ref",
-  "moonbitlang/core/set",
 }
 
 // Values
@@ -43,17 +41,11 @@ pub fn escape(String) -> String
 
 pub fn expand_skill_command(String, cwd~ : String) -> String
 
-pub fn fetch_active_entries(String) -> Array[@agent_session.SessionEntry] raise Failure
-
-pub fn fetch_entries(String) -> Array[@agent_session.SessionEntry] raise Failure
-
 pub fn file_size(String) -> Int64 raise FsError
 
 pub fn home_dir() -> String
 
 pub fn is_regular_file(String) -> Bool
-
-pub fn list_sessions(String) -> Array[String] raise FsError
 
 pub fn load_agents_files(String) -> Array[ProjectContextFile]
 
@@ -92,8 +84,6 @@ pub fn read_text_file(String) -> String raise FsError
 pub fn remove_dir(String) -> Unit raise FsError
 
 pub fn remove_file(String) -> Unit raise FsError
-
-pub fn resolve_session_start(String, SessionStart) -> SessionPick raise FsError
 
 pub fn skills_system_prompt(ArrayView[Skill]) -> String
 
@@ -150,7 +140,7 @@ pub impl @json.ToJson for BashToolDetails
 
 #derive(@json.FromJson)
 type BashToolInput
-pub fn BashToolInput::from_json(@json.Json, @json.JsonPath) -> Self raise @json.JsonDecodeError
+pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub struct FsFile {
   fd : Int32
@@ -166,25 +156,6 @@ pub(all) struct FullOutput {
   content : String
   truncated : Bool
 }
-
-pub struct JsonlSessionJournal[W] {
-  writer : W
-  entries : Array[@agent_session.SessionEntry]
-  ids : @set.Set[String]
-  rand : @random.Rand
-  cwd : String
-  header_id : String
-  created_at : UInt64
-  mut leaf_id : String?
-  start_index : Int32
-  mut flushed : Bool
-  now : () -> UInt64
-}
-pub fn[W] JsonlSessionJournal::JsonlSessionJournal(W, entries? : Array[@agent_session.SessionEntry], rand? : @random.Rand, cwd? : String, now? : () -> UInt64, fresh? : Bool) -> Self[W]
-pub async fn[W : @io.Writer] JsonlSessionJournal::append(Self[W], ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
-pub fn[W : @io.Writer] JsonlSessionJournal::generate_id(Self[W]) -> String
-pub fn[W : @io.Writer] JsonlSessionJournal::get_entries(Self[W]) -> ArrayView[@agent_session.SessionEntry]
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[W]
 
 pub struct LazyFile {
   path : String
@@ -279,12 +250,6 @@ pub(all) enum SessionPick {
 pub fn SessionPick::equal(Self, Self) -> Bool
 pub fn SessionPick::not_equal(Self, Self) -> Bool
 pub fn SessionPick::to_repr(Self) -> @debug.Repr
-
-pub(all) enum SessionStart {
-  Fresh
-  Latest
-  Named(String)
-}
 
 type SidecarProcess
 pub fn SidecarProcess::kill(Self) -> Unit

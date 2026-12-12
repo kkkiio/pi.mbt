@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/session_storage/jsonl"
+
+import {
+  "KKKIIO/pi/sdk/agent_session",
+  "moonbitlang/async/io",
+  "moonbitlang/core/random",
+}
+
+// Values
+pub fn active_entries(ArrayView[@agent_session.SessionEntry]) -> Array[@agent_session.SessionEntry] raise Failure
+
+pub fn decode(StringView) -> Array[@agent_session.SessionEntry] raise Failure
+
+// Errors
+
+// Types and methods
+pub struct JsonlSessionJournal[W] {
+  // private fields
+}
+pub fn[W] JsonlSessionJournal::JsonlSessionJournal(W, entries? : ArrayView[@agent_session.SessionEntry], rand? : @random.Rand, cwd? : String, now? : () -> UInt64, fresh? : Bool) -> Self[W]
+pub async fn[W : @io.Writer] JsonlSessionJournal::append(Self[W], ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
+pub fn[W] JsonlSessionJournal::from_entries(W, ArrayView[@agent_session.SessionEntry], now? : () -> UInt64) -> Self[W] raise Failure
+pub fn[W : @io.Writer] JsonlSessionJournal::generate_id(Self[W]) -> String
+pub fn[W : @io.Writer] JsonlSessionJournal::get_entries(Self[W]) -> ArrayView[@agent_session.SessionEntry]
+pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[W]
+
+// Type aliases
+
+// Traits

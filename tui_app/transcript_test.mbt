@@ -266,7 +266,7 @@ async test "resumed same-name tool calls retain their live output pairing" {
     live.join("\n"),
     "go\n$ printf ALPHA\nALPHA\n$ printf OMEGA\nOMEGA\nDONE",
   )
-  let sessions = @coding_agent.list_sessions(dir)
+  let sessions = @session_files.list(dir)
   assert_eq(sessions.length(), 1)
   host.load_session("\{dir}/\{sessions[0]}.jsonl", app)
   let replayed = render_rows(app.transcript, 60)

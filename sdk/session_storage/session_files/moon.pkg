@@ -1,0 +1,31 @@
+import {
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/session_storage/jsonl",
+  "moonbitlang/async/io",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/random",
+  "moonbitlang/core/json",
+}
+
+#cfg(target = "native")
+import {
+  "moonbitlang/async/fs",
+}
+
+#cfg(target = "js")
+import {
+  "moonbitlang/x/fs" @node_fs,
+}
+
+import {
+  "moonbitlang/async",
+  "KKKIIO/pi/sdk/providers/faux",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/fs" @fixture_fs,
+} for "test"
+
+supported_targets = "+native+js"
+
+options(
+  targets: { "fs_native.mbt": [ "native" ], "fs_node.mbt": [ "js" ] },
+)

@@ -61,7 +61,12 @@ Error: no session matches 'xyz'
 [1]
 ```
 
-真正「落盘 / 续写」的路径要跑完一轮模型才能观察,因此归 `tests/live/`。
+离线验证首次对话落盘后，`-c` 和 `-r` 都会带着历史继续对话。
+
+```mooncram
+$ node tests/cram/testdata/session-cli.mjs
+session-contract-ok
+```
 
 ## 非终端且没有 -p
 

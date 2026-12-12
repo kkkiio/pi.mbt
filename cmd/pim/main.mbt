@@ -170,25 +170,15 @@ async fn main {
       _ => Some(default_session_dir(cwd))
     }
   }
-  let start = if continue_session {
-    @coding_agent.SessionStart::Latest
-  } else {
-    match resume_prefix {
-      Some(prefix) => @coding_agent.SessionStart::Named(prefix)
-      None => @coding_agent.SessionStart::Fresh
-    }
-  }
-  // 要续写的会话(没有则为 None)。`-r` 找不到 / 多命中都是错误;
-  // `-c` 在没有会话时退化成新会话(对齐 pi `continueRecent`)。
   let resume_path = match session_dir {
-    None => None
-    Some(dir) => {
-      let pick = @coding_agent.resolve_session_start(dir, start) catch {
-        err => {
-          let detail = err.to_string()
-          fatal("Error: \{clean_error_message(detail)}")
-        }
+    Some(dir) if continue_session || resume_prefix is Some(_) => {
+      let sessions = @session_files.list(dir) catch {
+        err => fatal("Error: \{clean_error_message("\{err}")}")
       }
+      let pick = @coding_agent.pick_session(
+        sessions,
+        resume_prefix.unwrap_or(""),
+      )
       match pick {
         Found(name) => Some("\{dir}/\{name}.jsonl")
         None =>
@@ -206,6 +196,7 @@ async fn main {
         }
       }
     }
+    _ => None
   }
   let enabled_tools : Array[String] = match matches.values {
     { "tools": [tools, ..], .. } => {
@@ -250,39 +241,23 @@ async fn main {
     }
     return
   }
-  // 续写已有会话,否则开新的。两条路都用延迟打开的 writer:没有任何条目写出时,
-  // 磁盘上不会留下文件(见 `JsonlSessionJournal` 的 flush 规则)。
   let (journal, cleanup) = match resume_path {
     Some(path) => {
-      let entries = @coding_agent.fetch_active_entries(path) catch {
+      let file = @session_files.open(path, cwd~) catch {
         err => fatal("Error: \{clean_error_message("\{err}")}")
       }
-      let file = @coding_agent.open_lazy_file(path, append=true)
-      (
-        @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
-          file,
-          entries~,
-          fresh=false,
-        )
-        as &@agent_session.SessionJournal,
-        () => file.close(),
-      )
+      (file as &@agent_session.SessionJournal, () => file.close())
     }
     None =>
       match session_dir {
         Some(dir) => {
           @coding_agent.create_dir(dir) catch {
-            err => fatal("Error: \{clean_error_message("\{err}")}")
+            err => fatal("Error: \{clean_error_message(err.to_string())}")
           }
           let rand = @random.Rand()
           let path = "\{dir}/\{@env.now()}_\{rand.uint64()}.jsonl"
-          // Session journals contain prompts and tool output: owner-only (0600).
-          let file = @coding_agent.open_lazy_file(path)
-          (
-            @coding_agent.JsonlSessionJournal::JsonlSessionJournal(file)
-            as &@agent_session.SessionJournal,
-            () => file.close(),
-          )
+          let file = @session_files.create(path, cwd~)
+          (file as &@agent_session.SessionJournal, () => file.close())
         }
         None => (@agent_session.InMemorySessionJournal(), () => ())
       }
