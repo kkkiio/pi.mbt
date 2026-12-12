@@ -47,8 +47,9 @@
 | 外部编辑器 | `ctrl+g` | ⬜ |
 | 图片 / 文件粘贴 | `ctrl+v` | ⬜ |
 | 复制消息 | `ctrl+x` | ⬜ |
-| 手动 follow-up 队列 | `alt+enter` | ⬜ |
-| 取回排队消息编辑 | `alt+up` | ⬜ 排队消息回合结束后自动发送（`app.mbt:435`） |
+| Steering | 运行中按 `Enter` | ✅ |
+| 手动 follow-up 队列 | `alt+enter` | ✅ |
+| 取回排队消息编辑 | `alt+up` | 🟡 中断时恢复未发送的输入 |
 
 ## 3. slash 命令
 

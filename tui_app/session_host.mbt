@@ -15,6 +15,14 @@ pub struct SessionHost {
   mut close_journal : () -> Unit
   /// 当前会话的 journal 文件路径;内存 journal 时为 `None`。
   mut session_path : String?
+  priv pending : Array[PendingPrompt]
+}
+
+///|
+priv struct PendingPrompt {
+  message : @agent_loop.UserMessage
+  original : String
+  follow_up : Bool
 }
 
 ///|
@@ -44,6 +52,7 @@ pub fn SessionHost::new(
     ),
     close_journal,
     session_path,
+    pending: [],
   }
 }
 
@@ -114,6 +123,49 @@ pub fn SessionHost::interrupt(self : SessionHost) -> Unit {
 /// 订阅当前会话的事件并投影到视图。
 pub fn SessionHost::attach(self : SessionHost, app : TuiApp) -> Unit {
   self.session.subscribe(event => self.on_event(event, app))
+  app.queue_submission = (original, prompt, follow_up) => {
+    let message : @agent_loop.UserMessage = {
+      content: [Text(prompt)],
+      timestamp: @env.now(),
+    }
+    let accepted = if follow_up {
+      self.session.follow_up(message)
+    } else {
+      self.session.steer(message)
+    }
+    if accepted {
+      self.pending.push({ message, original, follow_up, })
+      self.show_pending(app)
+    }
+    accepted
+  }
+}
+
+///|
+fn SessionHost::show_pending(self : SessionHost, app : TuiApp) -> Unit {
+  let steering = []
+  let follow_ups = []
+  for prompt in self.pending {
+    if prompt.follow_up {
+      follow_ups.push(prompt.original)
+    } else {
+      steering.push(prompt.original)
+    }
+  }
+  app.show_pending(steering, follow_ups)
+}
+
+///|
+fn SessionHost::restore_pending(self : SessionHost, app : TuiApp) -> Unit {
+  guard !self.pending.is_empty() else { return }
+  let drafts = self.pending.map(prompt => prompt.original)
+  let draft = app.editor.expanded_text()
+  if !draft.is_empty() {
+    drafts.push(draft)
+  }
+  self.pending.clear()
+  self.show_pending(app)
+  app.editor.set_text(drafts.join("\n\n"))
 }
 
 ///|
@@ -417,7 +469,6 @@ fn SessionHost::on_event(
           None => "unknown error"
         }
         app.push_error("retry failed: \{detail}")
-        app.set_idle()
       }
     Loop(loop_event) =>
       match loop_event {
@@ -447,8 +498,20 @@ fn SessionHost::on_event(
             Some(usage) => app.set_usage(usage)
             None => ()
           }
-          if message.stop_reason is Error {
-            app.set_idle()
+        }
+        MessageEnd(User(message)) => {
+          for i, pending in self.pending {
+            if physical_equal(pending.message.content, message.content) {
+              ignore(self.pending.remove(i))
+              self.show_pending(app)
+              break
+            }
+          }
+          for block in message.content {
+            match block {
+              Text(text) => app.replay_user(text)
+              Image(..) => app.replay_user("[image]")
+            }
           }
         }
         MessageEnd(_) => ()
@@ -471,7 +534,7 @@ fn SessionHost::on_event(
           }
         }
         TurnEnd(_, _) => ()
-        AgentEnd(_) => app.set_idle()
+        AgentEnd(_) => ()
       }
   }
 }
@@ -484,8 +547,11 @@ pub async fn SessionHost::prompt(
   app : TuiApp,
 ) -> Unit {
   app.begin_work("thinking")
+  defer {
+    self.restore_pending(app)
+    app.set_idle()
+  }
   self.session.prompt(input) catch {
     err => app.push_error("prompt failed: \{err}")
   }
-  app.set_idle()
 }

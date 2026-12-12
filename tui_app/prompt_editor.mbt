@@ -56,6 +56,15 @@ pub fn PromptEditor::text(self : PromptEditor) -> String {
 }
 
 ///|
+fn PromptEditor::expanded_text(self : PromptEditor) -> String {
+  get_editor_expanded_text(self.editor.handle)
+}
+
+///|
+extern "js" fn get_editor_expanded_text(editor : Value) -> String =
+  #| (editor) => editor.getExpandedText()
+
+///|
 /// 把文本填回输入框(例如把排队消息取回来编辑)。
 pub fn PromptEditor::set_text(self : PromptEditor, text : String) -> Unit {
   self.editor.set_text(text)

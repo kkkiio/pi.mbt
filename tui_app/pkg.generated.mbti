@@ -150,6 +150,7 @@ pub fn Object::to_value(Self) -> Value
 
 pub struct PendingList {
   theme : Theme
+  mut steering : Array[String]
   mut lines : Array[String]
 }
 pub fn PendingList::invalidate(Self) -> Unit
@@ -195,6 +196,7 @@ pub struct SessionHost {
   mut session : @agent_session.AgentSession
   mut close_journal : () -> Unit
   mut session_path : String?
+  // private fields
 }
 pub fn SessionHost::attach(Self, TuiApp) -> Unit
 pub fn SessionHost::close(Self) -> Unit
@@ -371,12 +373,14 @@ pub struct TuiApp {
   mut footer : Footer
   editor : PromptEditor
   pending : @ref.Ref[PendingList]
-  submissions : @aqueue.Queue[(String, Bool)]
+  submissions : @aqueue.Queue[String]
+  mut queue_submission : (String, String, Bool) -> Bool
   quit : @semaphore.Semaphore
   mut running : Bool
   mut shutting_down : Bool
   mut interrupt_handler : () -> Unit
   mut last_ctrl_c_ms : Double
+  // private fields
 }
 pub fn TuiApp::assistant_delta(Self, String, Bool) -> Unit
 pub fn TuiApp::assistant_end(Self, String, String?) -> Unit
@@ -401,7 +405,7 @@ pub fn TuiApp::set_session_name(Self, String?) -> Unit
 pub fn TuiApp::set_usage(Self, @agent_loop.Usage, update_cache_hit? : Bool) -> Unit
 pub fn TuiApp::start(Self) -> Unit
 pub fn TuiApp::stop(Self) -> Unit
-pub fn TuiApp::submit(Self, String) -> Unit
+pub fn TuiApp::submit(Self, String, follow_up? : Bool) -> Unit
 pub async fn TuiApp::take_submission(Self) -> String
 pub fn TuiApp::tick(Self) -> Unit
 pub fn TuiApp::tool_call(Self, String, @json.Json, id~ : String, timed? : Bool) -> Unit

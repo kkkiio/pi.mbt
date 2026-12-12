@@ -5,6 +5,8 @@ priv suberror ListenerError {
 
 ///|
 /// Runs model turns and tools, delivering ordered events through `event_sink`.
+/// `steer_channel` supplies messages for the next turn. `follow_up_channel` supplies
+/// messages when the agent would otherwise finish. Each returns an empty view when idle.
 /// Provider errors become Error messages; extension errors propagate unchanged.
 /// Cancellation seals the current turn and delivers remaining terminal events.
 pub async fn run_agent_loop(
@@ -16,6 +18,7 @@ pub async fn run_agent_loop(
   hosted_tools~ : ArrayView[HostedTool] = [],
   tool_executor~ : async (ToolCall, ToolExecUpdateCallback) -> ToolResult,
   steer_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
+  follow_up_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   event_sink~ : EventSink = (_, _) => (),
   finish_turn_hook~ : FinishTurnHook = (_, _) => None,
 ) -> Unit {
@@ -311,6 +314,10 @@ pub async fn run_agent_loop(
         if tool_results.length() > 0 || pending_prompts.length() > 0 {
           continue
         }
+        pending_prompts = follow_up_channel()
+        if pending_prompts.length() > 0 {
+          continue
+        }
       }
       agent_ended = true
       event_sink(AgentEnd(messages), context)
@@ -340,6 +347,7 @@ pub async fn run_agent_loop_continue(
   hosted_tools~ : ArrayView[HostedTool] = [],
   tool_executor~ : async (ToolCall, ToolExecUpdateCallback) -> ToolResult,
   steer_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
+  follow_up_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   event_sink~ : EventSink = (_, _) => (),
   finish_turn_hook~ : FinishTurnHook = (_, _) => None,
 ) -> Unit {
@@ -359,6 +367,7 @@ pub async fn run_agent_loop_continue(
     hosted_tools~,
     tool_executor~,
     steer_channel~,
+    follow_up_channel~,
     event_sink~,
     finish_turn_hook~,
   )

@@ -11,6 +11,8 @@ pub struct Agent {
   mut system_prompt_cache : (String, Array[String])?
   mut messages : Array[@agent_loop.AgentMessage]
   mut finish_turn_hook : @agent_loop.FinishTurnHook
+  steering : @deque.Deque[@agent_loop.UserMessage]
+  follow_ups : @deque.Deque[@agent_loop.UserMessage]
   on_active_tools_changed : (ArrayView[String]) -> Unit
 }
 
@@ -36,6 +38,8 @@ pub fn Agent::Agent(
     system_prompt_cache: None,
     messages: messages.to_owned(),
     finish_turn_hook,
+    steering: @deque.Deque([]),
+    follow_ups: @deque.Deque([]),
     on_active_tools_changed,
   }
 }
@@ -137,6 +141,16 @@ pub async fn Agent::run(
   prompts : ArrayView[@agent_loop.UserMessage],
   on_event~ : @agent_loop.EventSink,
 ) -> Unit {
+  ignore(self.run_attempt(prompts, on_event~, queued_prompt=false))
+}
+
+///|
+async fn Agent::run_attempt(
+  self : Agent,
+  prompts : ArrayView[@agent_loop.UserMessage],
+  on_event~ : @agent_loop.EventSink,
+  queued_prompt~ : Bool,
+) -> Bool {
   let tools : Array[@tools.ToolDefinition] = []
   for name in self.active_tools {
     guard self.tool_registry.get_tool(name) is Some(tool) else {
@@ -155,6 +169,23 @@ pub async fn Agent::run(
     constrained_sampling: d.constrained_sampling,
   })
   let system_prompt = self.system_prompt()
+  let mut skip_initial_steering = queued_prompt
+  let steer_channel : () -> ArrayView[@agent_loop.UserMessage] = () => {
+    if skip_initial_steering {
+      skip_initial_steering = false
+      []
+    } else {
+      take_message(self.steering)
+    }
+  }
+  let follow_up_channel = () => take_message(self.follow_ups)
+  let hook = self.finish_turn_hook
+  let mut ended_by_hook = false
+  let finish_turn_hook : @agent_loop.FinishTurnHook = (messages, results) => {
+    let decision = hook(messages, results)
+    ended_by_hook = decision is Some(End)
+    decision
+  }
   let sink : @agent_loop.EventSink = (event, context) => {
     match event {
       MessageEnd(User(message)) => self.messages.push(User(message))
@@ -174,8 +205,10 @@ pub async fn Agent::run(
       prompts,
       hosted_tools=self.hosted_tools,
       tool_executor=(c, hook) => @tools.run_tool(tool_map, c, hook),
+      steer_channel~,
+      follow_up_channel~,
       event_sink=sink,
-      finish_turn_hook=self.finish_turn_hook,
+      finish_turn_hook~,
     )
   } else {
     @agent_loop.run_agent_loop_continue(
@@ -185,8 +218,21 @@ pub async fn Agent::run(
       agent_tools,
       hosted_tools=self.hosted_tools,
       tool_executor=(c, hook) => @tools.run_tool(tool_map, c, hook),
+      steer_channel~,
+      follow_up_channel~,
       event_sink=sink,
-      finish_turn_hook=self.finish_turn_hook,
+      finish_turn_hook~,
     )
+  }
+  ended_by_hook
+}
+
+///|
+fn take_message(
+  queue : @deque.Deque[@agent_loop.UserMessage],
+) -> ArrayView[@agent_loop.UserMessage] {
+  match queue.pop_front() {
+    Some(message) => [message]
+    None => []
   }
 }
