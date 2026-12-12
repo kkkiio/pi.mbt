@@ -61,6 +61,7 @@ pub struct TuiApp {
   editor : PromptEditor
   pending : Ref[PendingList]
   submissions : @aqueue.Queue[String]
+  priv mut pending_submissions : Int32
   mut queue_submission : (String, String, Bool) -> Bool
   quit : @semaphore.Semaphore
   /// agent 是否正在跑(决定是否把新消息放进"排队中")。
@@ -99,6 +100,7 @@ pub async fn TuiApp::load(
     editor,
     pending: Ref(PendingList::new(theme)),
     submissions: @aqueue.Queue(kind=@aqueue.Unbounded),
+    pending_submissions: 0,
     queue_submission: (_, _, _) => false,
     quit: @semaphore.Semaphore(1, initial_value=0),
     running: false,
@@ -271,7 +273,7 @@ pub fn TuiApp::request_exit(self : TuiApp) -> Unit {
   }
   self.shutting_down = true
   (self.interrupt_handler)()
-  let _ = self.submissions.try_put("") catch { _ => false }
+  self.enqueue_submission("")
   self.quit.release()
 }
 
@@ -284,7 +286,17 @@ pub fn TuiApp::is_shutting_down(self : TuiApp) -> Bool {
 ///|
 /// 等待下一条需要由命令任务处理的输入。
 pub async fn TuiApp::take_submission(self : TuiApp) -> String {
-  self.submissions.get()
+  let text = self.submissions.get()
+  self.pending_submissions -= 1
+  text
+}
+
+///|
+fn TuiApp::enqueue_submission(self : TuiApp, text : String) -> Unit {
+  let accepted = self.submissions.try_put(text) catch { _ => false }
+  if accepted {
+    self.pending_submissions += 1
+  }
 }
 
 ///|
@@ -325,15 +337,16 @@ pub fn TuiApp::submit(
   self.editor.add_to_history(trimmed)
   if trimmed == "/new" || trimmed == "/resume" || trimmed.has_prefix("/resume ") {
     self.replay_user(trimmed)
-    let _ = self.submissions.try_put(trimmed) catch { _ => false }
+    self.enqueue_submission(trimmed)
     return
   }
   let prompt = @coding_agent.expand_skill_command(
     trimmed,
     cwd=self.footer.cwd(),
   )
-  if !(self.queue_submission)(trimmed, prompt, follow_up) {
-    let _ = self.submissions.try_put(prompt) catch { _ => false }
+  if self.pending_submissions > 0 ||
+    !(self.queue_submission)(trimmed, prompt, follow_up) {
+    self.enqueue_submission(prompt)
   }
 }
 

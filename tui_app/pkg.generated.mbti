@@ -380,6 +380,7 @@ pub struct TuiApp {
   mut shutting_down : Bool
   mut interrupt_handler : () -> Unit
   mut last_ctrl_c_ms : Double
+  // private fields
 }
 pub fn TuiApp::assistant_delta(Self, String, Bool) -> Unit
 pub fn TuiApp::assistant_end(Self, String, String?) -> Unit

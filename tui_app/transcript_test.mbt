@@ -279,6 +279,7 @@ async test "resumed same-name tool calls retain their live output pairing" {
 struct QueuedInputLLM {
   app : @tui_app.TuiApp
   inner : @faux.FauxLLM
+  submissions : Array[(String, Bool)]
   mut submitted : Bool
 }
 
@@ -290,8 +291,9 @@ impl @agent_loop.LLM for QueuedInputLLM with fn generate(
 ) -> @agent_loop.AssistantMessage {
   if !self.submitted {
     self.submitted = true
-    self.app.submit("afterward", follow_up=true)
-    self.app.submit("change direction")
+    for (text, follow_up) in self.submissions {
+      self.app.submit(text, follow_up~)
+    }
   }
   self.inner.generate(context, sink~)
 }
@@ -306,7 +308,12 @@ async test "live transcript shows queued inputs once in delivery order" {
     @faux.faux_message([@faux.faux_text("steering answer")]),
     @faux.faux_message([@faux.faux_text("follow-up answer")]),
   ])
-  let llm = QueuedInputLLM::{ app, inner, submitted: false, }
+  let llm = QueuedInputLLM::{
+    app,
+    inner,
+    submissions: [("afterward", true), ("change direction", false)],
+    submitted: false,
+  }
   let host = @tui_app.SessionHost::new(llm, "/tmp", None, active_tools=[])
   defer host.close()
   app.reset_transcript()
@@ -344,7 +351,12 @@ async test "a failed response restores queued text without overwriting the draft
     ),
     @faux.faux_message([@faux.faux_text("next answer")]),
   ])
-  let llm = QueuedInputLLM::{ app, inner, submitted: false, }
+  let llm = QueuedInputLLM::{
+    app,
+    inner,
+    submissions: [("afterward", true), ("change direction", false)],
+    submitted: false,
+  }
   let host = @tui_app.SessionHost::new(llm, "/tmp", None, active_tools=[])
   defer host.close()
   app.reset_transcript()
@@ -376,6 +388,45 @@ async test "a failed response restores queued text without overwriting the draft
   assert_true(live.contains("next answer"))
   assert_false(live.contains("change direction"))
   assert_false(live.contains("afterward"))
+}
+
+///|
+async test "a deferred session switch stays ahead of later prompts" {
+  let app = @tui_app.TuiApp::load("test", "/tmp", "high")
+  defer app.stop()
+  let inner = @faux.FauxLLM()
+  inner.set_responses([@faux.faux_message([@faux.faux_text("first answer")])])
+  let llm = QueuedInputLLM::{
+    app,
+    inner,
+    submissions: [
+      ("/new", false),
+      ("for the new session", false),
+      ("also for the new session", true),
+    ],
+    submitted: false,
+  }
+  let host = @tui_app.SessionHost::new(llm, "/tmp", None, active_tools=[])
+  defer host.close()
+  app.reset_transcript()
+  host.attach(app)
+  host.prompt(
+    [
+      {
+        content: [@agent_loop.InputMessageContent::Text("start")],
+        timestamp: 0,
+      },
+    ],
+    app,
+  )
+  let live = render_rows(app.transcript, 60).join("\n")
+  assert_true(live.contains("first answer"))
+  assert_false(live.contains("for the new session"))
+  @async.with_timeout(1000, () => {
+    assert_eq(app.take_submission(), "/new")
+    assert_eq(app.take_submission(), "for the new session")
+    assert_eq(app.take_submission(), "also for the new session")
+  })
 }
 
 ///|
