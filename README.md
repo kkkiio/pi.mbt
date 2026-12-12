@@ -65,3 +65,15 @@ Or from environment variables:
 ```bash
 DEEPSEEK_API_KEY=sk-xxx pim -p "hi"
 ```
+
+## Session storage SDK
+
+Use `KKKIIO/pi/sdk/agent_session` with the built-in memory journal or implement
+`SessionJournal` for application-owned storage. For Pi v3 JSONL, import one of
+these packages.
+
+- `KKKIIO/pi/sdk/session_storage/jsonl` accepts a caller-owned writer and decodes
+  existing journal text.
+- `KKKIIO/pi/sdk/session_storage/session_files` provides `create(path, cwd~)`,
+  `open(path)`, `read(path)`, and `list(dir)` on Native and Node.js. Pass the
+  returned file journal to `AgentSession` and close it when the session ends.

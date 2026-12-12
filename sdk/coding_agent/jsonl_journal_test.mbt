@@ -43,7 +43,7 @@ async test "persists various entries in memory and as JSONL" {
       usage=None,
     ),
   }
-  let journal = @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
+  let journal = @jsonl.JsonlSessionJournal::JsonlSessionJournal(
     writer,
     entries=[preloaded],
     rand=@random.Rand::chacha8(),
@@ -196,7 +196,7 @@ async test "persists various entries in memory and as JSONL" {
   let file = @coding_agent.create_file(path, allow_existing=true)
   file.write(writer_text(writer))
   file.close()
-  let fetched = @coding_agent.fetch_entries(path)
+  let fetched = @session_files.read(path)
   // Round-trip: entries written to disk parse back into the same values.
   json_inspect(fetched, content=[
     {
@@ -296,17 +296,15 @@ async test "persists various entries in memory and as JSONL" {
 }
 
 ///|
-/// A crash can leave a half-written final line behind. Reading the journal drops
-/// that fragment *and* repairs the file, so resuming appends on a fresh line —
-/// glued to the fragment every later entry would be unreadable.
 async test "resuming over a torn tail repairs the file before appending" {
   let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-torn-tail-")
   let path = "\{temp_dir}/journal.jsonl"
-  @coding_agent.write_bytes_file(
-    path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"kept\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.007Z\",\"type\":\"custom\",\"customType\":\"kept\"}\n{\"id\":\"torn\",\"paren",
-  )
-  let entries = @coding_agent.fetch_entries(path)
+  let torn = b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"kept\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.007Z\",\"type\":\"custom\",\"customType\":\"kept\"}\n{\"id\":\"torn\",\"paren"
+  @coding_agent.write_bytes_file(path, torn)
+  let entries = @session_files.read(path)
   inspect(entries.length(), content="1")
+  assert_eq(@coding_agent.read_bytes_file(path), torn)
+  let journal = @session_files.open(path)
   inspect(
     @utf8.decode_lossy(@coding_agent.read_bytes_file(path)),
     content=(
@@ -314,14 +312,6 @@ async test "resuming over a torn tail repairs the file before appending" {
       #|{"id":"kept","parentId":null,"timestamp":"1970-01-01T00:00:00.007Z","type":"custom","customType":"kept"}
       #|
     ),
-  )
-  let file = @coding_agent.open_append_file(path)
-  let journal = @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
-    file,
-    rand=@random.Rand::chacha8(),
-    cwd="/tmp",
-    now=() => 8,
-    fresh=false,
   )
   let _stored = journal.append([
     {
@@ -332,9 +322,10 @@ async test "resuming over a torn tail repairs the file before appending" {
       ),
     },
   ])
-  file.close()
-  let resumed = @coding_agent.fetch_entries(path)
+  journal.close()
+  let resumed = @session_files.read(path)
   inspect(resumed.length(), content="2")
+  assert_eq(resumed[1].parent_id, Some("kept"))
   @coding_agent.remove_file(path)
   @coding_agent.remove_dir(temp_dir)
 }
@@ -350,10 +341,11 @@ async test "resuming follows the active parentId chain" {
   @coding_agent.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.000Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"a1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"type\":\"custom\",\"customType\":\"root\"}\n{\"id\":\"b1\",\"parentId\":\"a1\",\"timestamp\":\"1970-01-01T00:00:00.002Z\",\"type\":\"custom\",\"customType\":\"abandoned\"}\n{\"id\":\"c1\",\"parentId\":\"a1\",\"timestamp\":\"1970-01-01T00:00:00.003Z\",\"type\":\"custom\",\"customType\":\"active\"}\n",
   )
-  json_inspect(
-    @coding_agent.fetch_active_entries(path).map(entry => entry.id),
-    content=["a1", "c1"],
-  )
+  let journal = @session_files.open(path)
+  defer journal.close()
+  json_inspect(journal.get_entries().to_owned().map(entry => entry.id), content=[
+    "a1", "c1",
+  ])
   @coding_agent.remove_file(path)
   @coding_agent.remove_dir(temp_dir)
 }
@@ -366,7 +358,7 @@ async test "journal reader rejects a non-pi header without changing it" {
   let original = b"{\"kind\":\"header\",\"version\":4,\"id\":\"hdr\",\"createdAt\":1,\"cwd\":\"/tmp\"}\n"
   @coding_agent.write_bytes_file(path, original)
   let failed = try {
-    ignore(@coding_agent.fetch_entries(path))
+    ignore(@session_files.open(path))
     false
   } catch {
     _ => true
@@ -390,7 +382,7 @@ async test "appending to an existing journal keeps its header" {
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n",
   )
   let file = @coding_agent.open_append_file(path)
-  let journal = @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
+  let journal = @jsonl.JsonlSessionJournal::JsonlSessionJournal(
     file,
     rand=@random.Rand::chacha8(),
     cwd="/tmp",
@@ -408,7 +400,7 @@ async test "appending to an existing journal keeps its header" {
   ])
   file.close()
 
-  let entries = @coding_agent.fetch_entries(path)
+  let entries = @session_files.read(path)
   inspect(entries.length(), content="1")
   json_inspect(entries[0], content={
     "id": "disk1",
@@ -427,7 +419,7 @@ async test "appending to an existing journal keeps its header" {
 /// file, no file — behind.
 async test "a journal stays in memory until the first assistant message" {
   let writer = BufferWriter::BufferWriter()
-  let journal = @coding_agent.JsonlSessionJournal::JsonlSessionJournal(
+  let journal = @jsonl.JsonlSessionJournal::JsonlSessionJournal(
     writer,
     rand=@random.Rand::chacha8(),
     cwd="/workspaces/pi.mbt",
@@ -551,7 +543,7 @@ async test "a context_edit content replacement is rejected on read" {
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.000Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"e1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"type\":\"context_edit\",\"targetId\":\"e0\",\"replacement\":{\"content\":\"edited\"}}\n",
   )
   let error = try {
-    ignore(@coding_agent.fetch_entries(path))
+    ignore(@session_files.read(path))
     ""
   } catch {
     err => err.to_string()
@@ -573,7 +565,7 @@ async test "a user image entry survives a journal round trip" {
   @coding_agent.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"e1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.002Z\",\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"data\":\"aGVsbG8=\",\"mimeType\":\"image/png\"}],\"timestamp\":1}}\n",
   )
-  let entries = @coding_agent.fetch_entries(path)
+  let entries = @session_files.read(path)
   guard entries
     is [
       {

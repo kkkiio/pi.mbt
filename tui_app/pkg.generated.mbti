@@ -201,11 +201,11 @@ pub struct SessionHost {
 pub fn SessionHost::attach(Self, TuiApp) -> Unit
 pub fn SessionHost::close(Self) -> Unit
 pub fn SessionHost::interrupt(Self) -> Unit
-pub fn SessionHost::load_session(Self, String, TuiApp) -> Unit
+pub async fn SessionHost::load_session(Self, String, TuiApp) -> Unit
 pub fn SessionHost::new(&@agent_loop.LLM, String, String?, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool]) -> Self raise @coding_agent.FsError
 pub fn SessionHost::new_session(Self) -> Unit raise @coding_agent.FsError
 pub async fn SessionHost::prompt(Self, Array[@agent_loop.UserMessage], TuiApp) -> Unit
-pub fn SessionHost::resume_session(Self, String, TuiApp) -> Unit
+pub async fn SessionHost::resume_session(Self, String, TuiApp) -> Unit
 
 pub struct StackChild {
   component : Component

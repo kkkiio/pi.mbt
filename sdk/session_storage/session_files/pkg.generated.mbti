@@ -1,0 +1,31 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/session_storage/session_files"
+
+import {
+  "KKKIIO/pi/sdk/agent_session",
+}
+
+// Values
+pub fn create(String, cwd~ : String) -> FileJournal
+
+pub async fn list(String) -> Array[String]
+
+pub async fn open(String, cwd? : String) -> FileJournal
+
+pub async fn read(String) -> Array[@agent_session.SessionEntry]
+
+// Errors
+
+// Types and methods
+pub struct FileJournal {
+  // private fields
+}
+pub async fn FileJournal::append(Self, ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
+pub fn FileJournal::close(Self) -> Unit
+pub fn FileJournal::generate_id(Self) -> String
+pub fn FileJournal::get_entries(Self) -> ArrayView[@agent_session.SessionEntry]
+pub impl @agent_session.SessionJournal for FileJournal
+
+// Type aliases
+
+// Traits

@@ -14,13 +14,15 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/core/random",
 }
 
 import {
+  "KKKIIO/pi/sdk/session_storage/session_files",
+  "KKKIIO/pi/sdk/session_storage/jsonl",
   "KKKIIO/pi/sdk/providers/faux",
   "moonbitlang/async",
   "moonbitlang/core/buffer",
+  "moonbitlang/core/random",
 } for "test"
 
 supported_targets = "+js"
