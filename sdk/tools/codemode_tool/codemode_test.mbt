@@ -296,6 +296,7 @@ fn stub_tool(
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute,
   }
 }

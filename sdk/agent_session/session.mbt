@@ -29,6 +29,7 @@ pub fn AgentSession::AgentSession(
   retry_settings~ : RetrySettings = RetrySettings::default(),
   finish_turn_hook~ : @agent_loop.FinishTurnHook = (_, _) => None,
   auto_refresh_system_prompt~ : Bool = false,
+  tool_execution~ : @agent_loop.ToolExecutionMode = @agent_loop.ToolExecutionMode::Parallel,
   on_active_tools_changed~ : (ArrayView[String]) -> Unit = _ => (),
 ) -> AgentSession {
   let agent = Agent::Agent(
@@ -40,6 +41,7 @@ pub fn AgentSession::AgentSession(
     messages=project_messages(journal.get_entries()),
     finish_turn_hook~,
     auto_refresh_system_prompt~,
+    tool_execution~,
     on_active_tools_changed~,
   )
   AgentSession::{
@@ -127,7 +129,7 @@ pub async fn AgentSession::prompt(
                   }
                   Some(Message(msg))
                 }
-                ToolExecutionEnd(result) => Some(Message(ToolResult(result)))
+                MessageEnd(ToolResult(_) as message) => Some(Message(message))
                 _ => None
               }
               if content is Some(content) {

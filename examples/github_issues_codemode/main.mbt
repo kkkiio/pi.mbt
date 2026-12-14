@@ -100,14 +100,13 @@ extern "js" fn GhApiResult::spawn_error(self : GhApiResult) -> String = "(r) => 
 
 ///|
 fn github_list_issues_tool() -> @tools.ToolDefinition {
-  {
-    name: "github_list_issues",
-    label: "github_list_issues",
-    prompt_guidelines: [
+  @tools.ToolDefinition::new(
+    name="github_list_issues",
+    prompt_guidelines=[
       "Returns a JSON array of GitHub REST issue objects (up to 100 per page). Note that the issues endpoint includes pull requests (which have a `pull_request` field).",
     ],
-    description: "Fetch one page (100 items per page) of open issues from a GitHub repository.",
-    parameters: {
+    description="Fetch one page (100 items per page) of open issues from a GitHub repository.",
+    parameters={
       "type": "object",
       "properties": {
         "owner": { "type": "string", "description": "Repository owner" },
@@ -120,15 +119,12 @@ fn github_list_issues_tool() -> @tools.ToolDefinition {
       "required": ["owner", "repo", "page"],
       "additionalProperties": false,
     },
-    output_schema: Some({
+    output_schema=Some({
       "type": "array",
       "items": { "type": "object", "additionalProperties": true },
     }),
-    exposure: @tools.ToolExposure::Codemode,
-    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
-      strict=true,
-    ),
-    execute: (_, args, _) => {
+    exposure=@tools.ToolExposure::Codemode,
+    execute=(_, args, _) => {
       guard args
         is {
           "owner": String(owner),
@@ -161,5 +157,5 @@ fn github_list_issues_tool() -> @tools.ToolDefinition {
         usage: None,
       }
     },
-  }
+  )
 }

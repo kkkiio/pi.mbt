@@ -20,14 +20,13 @@ pub fn new_codemode_tool_definition(
   write_temp_file~ : TempFileWriter? = None,
   declared~ : Ref[Array[String]] = Ref([]),
 ) -> @tools.ToolDefinition {
-  {
-    name: CODEMODE_TOOL_NAME,
-    label: CODEMODE_TOOL_NAME,
-    prompt_guidelines: [
+  @tools.ToolDefinition::new(
+    name=CODEMODE_TOOL_NAME,
+    prompt_guidelines=[
       "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.",
     ],
-    description: codemode_description(tools, write_temp_file~),
-    parameters: {
+    description=codemode_description(tools, write_temp_file~),
+    parameters={
       "type": "object",
       "properties": {
         "code": { "type": "string", "description": "Raw JavaScript source." },
@@ -35,12 +34,8 @@ pub fn new_codemode_tool_definition(
       "required": ["code"],
       "additionalProperties": false,
     },
-    output_schema: None,
-    exposure: @tools.ToolExposure::ModelOnly,
-    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
-      strict=true,
-    ),
-    execute: (id, input, on_update) => {
+    exposure=@tools.ToolExposure::ModelOnly,
+    execute=(id, input, on_update) => {
       execute_codemode_tool(
         launcher,
         tools,
@@ -53,7 +48,7 @@ pub fn new_codemode_tool_definition(
         on_update,
       )
     },
-  }
+  )
 }
 
 ///|
