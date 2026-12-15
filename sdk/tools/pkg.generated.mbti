@@ -40,6 +40,7 @@ pub fn ToolExposure::not_equal(Self, Self) -> Bool
 type ToolRegistry
 pub fn ToolRegistry::ToolRegistry() -> Self
 pub fn ToolRegistry::get_tool(Self, String) -> ToolDefinition?
+pub fn ToolRegistry::list_tools(Self) -> Array[ToolDefinition]
 pub fn ToolRegistry::register_tool(Self, ToolDefinition) -> Unit
 
 // Type aliases

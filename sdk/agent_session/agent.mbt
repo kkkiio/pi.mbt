@@ -74,9 +74,12 @@ pub fn Agent::set_active_tools(
     }
   }
   let next = names.to_owned()
-  self.active_tools.clear()
-  for name in next {
-    self.active_tools.push(name)
+  if self.active_tools != next {
+    self.active_tools.clear()
+    for name in next {
+      self.active_tools.push(name)
+    }
+    self.system_prompt_cache = None
   }
   (self.on_active_tools_changed)(self.active_tools)
 }
@@ -102,7 +105,7 @@ pub fn Agent::has_tool(self : Agent, name : String) -> Bool {
 }
 
 ///|
-/// Returns the assembled system prompt, recomputing only when `auto_refresh_system_prompt` is enabled.
+/// Returns the assembled system prompt, recomputing when `auto_refresh_system_prompt` is enabled or active tools changed.
 pub fn Agent::system_prompt(self : Agent) -> String {
   let contributions = () => {
     let parts = self.system_prompt_contributes.filter_map(f => {

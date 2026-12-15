@@ -11,6 +11,7 @@ import {
 }
 
 import {
+  "KKKIIO/pi/sdk/providers/faux",
   "moonbitlang/core/async/http",
   "moonbitlang/core/async/socket",
 } for "test"

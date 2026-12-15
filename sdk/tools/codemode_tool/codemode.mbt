@@ -7,11 +7,13 @@ pub const CODEMODE_TOOL_NAME = "codemode"
 pub type TempFileWriter = (String, Bytes) -> Result[String, String]
 
 ///|
-/// `declared` names the tools declared to the model (the active tool set),
-/// read at every execution so a shared ref stays correct across
-/// `Agent::set_active_tools`: `direct`-exposed tools are callable from
-/// scripts only while declared. The `Nested tools:` listing shows
-/// `codemode`-exposed tools instead.
+/// Creates the codemode tool definition.
+/// `tools` are the registered tools scripts may call, `declared` names the
+/// tools declared to the model and is read at every execution so `direct`
+/// tools are callable only while active, and `journal` persists `store()`
+/// writes when present.
+/// The tool description is stable; callable tools are listed in the system
+/// prompt's `codemode` section.
 pub fn new_codemode_tool_definition(
   launcher : async () -> &@codemode.VmChannel,
   tools~ : ArrayView[@tools.ToolDefinition],
@@ -26,7 +28,7 @@ pub fn new_codemode_tool_definition(
     prompt_guidelines=[
       "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.",
     ],
-    description=codemode_description(tools, write_temp_file~),
+    description=codemode_description(write_temp_file~),
     parameters={
       "type": "object",
       "properties": {
@@ -53,12 +55,11 @@ pub fn new_codemode_tool_definition(
 }
 
 ///|
-/// pi's `prepareCodemodeLoadout` for mode "on": the description of every tool
-/// that is both declared and callable is rewritten to say how scripts call
-/// it, so the same declaration is not repeated under `Nested tools:`. `tools`
-/// are the definitions being registered and `declared` the names declared to
-/// the model (the active tool set). Returns `tools` unchanged when codemode
-/// itself is not declared.
+/// Rewrites the descriptions of tools that are both declared and callable to
+/// say how scripts call them.
+/// `tools` are the definitions being registered and `declared` the names
+/// declared to the model. Returns `tools` unchanged when `codemode` is not
+/// declared.
 pub fn prepare_codemode_loadout(
   tools : ArrayView[@tools.ToolDefinition],
   declared~ : ArrayView[String],
@@ -182,6 +183,7 @@ fn collapse_whitespace(text : String) -> String {
 const DESCRIPTION_INTRO : String =
   #|Run JavaScript that calls other tools. The input is raw JavaScript (not JSON, no code fence), run as an async function body in a QuickJS sandbox: top-level `await` and `return` work. No Node, file system, network, or timers.
   #|- `await tools.<name>({ ...args })` resolves to a string, or an object if the tool's declaration says so, and rejects with an Error on failure. A tool whose declaration returns an object resolves on failure too when it returned that object; check its fields. Calls still running when the script ends are cancelled.
+  #|- The tools scripts can call are listed in the `codemode` section of the system prompt.
   #|- Optional first line: `// @options: {"max_output_tokens": 10000, "timeout_ms": 60000}`
 
 ///|
@@ -238,27 +240,41 @@ fn render_tool_section(tool : @codemode.CodemodeTool) -> String {
 }
 
 ///|
-fn codemode_description(
-  tools : ArrayView[@tools.ToolDefinition],
-  write_temp_file~ : TempFileWriter?,
-) -> String {
-  let sections : Array[String] = [
-    DESCRIPTION_INTRO,
-    describe_globals(write_temp_file),
-  ]
-  let tool_sections : Array[String] = []
+fn codemode_description(write_temp_file~ : TempFileWriter?) -> String {
+  [DESCRIPTION_INTRO, describe_globals(write_temp_file)].join("\n\n")
+}
+
+///|
+/// Creates a system prompt contributor listing the tools scripts can call in
+/// the `codemode` section while `codemode` is active.
+/// `tool_registry` supplies the registered tools, listed in registration
+/// order with `Codemode` exposure only.
+/// Returns an empty string when `codemode` is inactive or nothing is listed.
+pub fn codemode_system_prompt_contributor(
+  tool_registry : @tools.ToolRegistry,
+) -> (ArrayView[String]) -> String {
+  tools => {
+    if !tools.contains(CODEMODE_TOOL_NAME) {
+      return ""
+    }
+    codemode_system_prompt(tool_registry.list_tools())
+  }
+}
+
+///|
+fn codemode_system_prompt(tools : ArrayView[@tools.ToolDefinition]) -> String {
+  let sections : Array[String] = []
   for tool in tools {
     if tool.name == CODEMODE_TOOL_NAME ||
       tool.exposure != @tools.ToolExposure::Codemode {
       continue
     }
-    tool_sections.push(render_tool_section(to_codemode_declaration(tool)))
+    sections.push(render_tool_section(to_codemode_declaration(tool)))
   }
-  if !tool_sections.is_empty() {
-    tool_sections.insert(0, "Nested tools:")
-    sections.push(tool_sections.join("\n\n"))
+  if sections.is_empty() {
+    return ""
   }
-  sections.join("\n\n")
+  "<codemode>\n\{sections.join("\n\n")}\n</codemode>\n"
 }
 
 ///|

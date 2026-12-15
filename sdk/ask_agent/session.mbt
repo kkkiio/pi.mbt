@@ -31,7 +31,10 @@ pub fn new_ask_agent_session(
   tool_registry.register_tool(codemode_tool)
   @agent_session.AgentSession(
     llm,
-    system_prompt_contributes~,
+    system_prompt_contributes=[
+      ..system_prompt_contributes,
+      @codemode_tool.codemode_system_prompt_contributor(tool_registry),
+    ],
     journal~,
     tool_registry~,
     active_tools~,

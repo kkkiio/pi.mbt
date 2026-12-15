@@ -81,6 +81,115 @@ test "global agents contributor is empty when the file is missing" {
 }
 
 ///|
+fn prompt_test_tool(
+  name : String,
+  exposure : @tools.ToolExposure,
+) -> @tools.ToolDefinition {
+  @tools.ToolDefinition::new(
+    name~,
+    description="\{name} tool",
+    parameters={ "type": "object", "properties": {} },
+    execute=(_, _, _) => {
+      content: [],
+      details: {},
+      is_error: false,
+      structured_content: None,
+      usage: None,
+    },
+    exposure~,
+  )
+}
+
+///|
+async test "codemode section is absent when codemode is not active" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-inactive-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("search", @tools.ToolExposure::Codemode)],
+    active_tools=["bash"],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_false(prompt.contains("<codemode>"))
+  assert_false(prompt.contains("### `search`"))
+}
+
+///|
+async test "codemode section lists only codemode-exposed tools in registration order" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-active-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[
+      prompt_test_tool("first_visible", @tools.ToolExposure::Codemode),
+      prompt_test_tool("deferred_tool", @tools.ToolExposure::Deferred),
+      prompt_test_tool("direct_tool", @tools.ToolExposure::Direct),
+      prompt_test_tool("hidden_tool", @tools.ToolExposure::Hidden),
+      prompt_test_tool("model_only_tool", @tools.ToolExposure::ModelOnly),
+      prompt_test_tool("second_visible", @tools.ToolExposure::Codemode),
+    ],
+    active_tools=[
+      "bash", "codemode", "deferred_tool", "direct_tool", "hidden_tool", "model_only_tool",
+    ],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_true(prompt.contains("<codemode>"))
+  assert_true(prompt.contains("### `first_visible`"))
+  assert_true(prompt.contains("### `second_visible`"))
+  assert_true(prompt.contains("declare const tools"))
+  assert_false(prompt.contains("### `codemode`"))
+  assert_false(prompt.contains("### `deferred_tool`"))
+  assert_false(prompt.contains("### `direct_tool`"))
+  assert_false(prompt.contains("### `hidden_tool`"))
+  assert_false(prompt.contains("### `model_only_tool`"))
+  let first = prompt.find("### `first_visible`").unwrap()
+  let second = prompt.find("### `second_visible`").unwrap()
+  assert_true(first < second)
+}
+
+///|
+async test "codemode section is omitted when codemode lists no tools" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-empty-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("direct_tool", @tools.ToolExposure::Direct)],
+    active_tools=["bash", "codemode", "direct_tool"],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_false(prompt.contains("<codemode>"))
+  assert_false(prompt.contains("### `direct_tool`"))
+}
+
+///|
+async test "enabling codemode after a run adds the codemode system prompt section" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-enable-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("search", @tools.ToolExposure::Codemode)],
+    active_tools=["bash"],
+  )
+  session.prompt([user_message("without codemode")])
+  assert_false(llm.prompts[0].contains("<codemode>"))
+  session.set_active_tools(["bash", "codemode"])
+  session.prompt([user_message("with codemode")])
+  assert_true(llm.prompts[1].contains("<codemode>"))
+  assert_true(llm.prompts[1].contains("### `search`"))
+}
+
+///|
 struct PromptCapturingLLM {
   cwd : String
   prompts : Array[String]
@@ -107,11 +216,9 @@ impl @agent_loop.LLM for PromptCapturingLLM with fn generate(
 }
 
 ///|
-/// The session assembles the system prompt once and keeps it stable across
-/// `set_active_tools` — only the offered tools change. Refreshing the prompt
-/// mid-session is deferred until mid-conversation system messages land, so
-/// that provider prefix caches keep hitting.
-async test "coding session keeps a stable prompt as active tools change" {
+/// Changing active tools invalidates the cached system prompt so active-tool
+/// contributors reflect the new set on the next run.
+async test "coding session refreshes the prompt as active tools change" {
   let cwd = @coding_agent.create_temp_dir("pim-prompt-tools-")
   defer @coding_agent.remove_dir(cwd)
   let path = "\{cwd}/AGENTS.md"
@@ -124,15 +231,15 @@ async test "coding session keeps a stable prompt as active tools change" {
   session.prompt([user_message("enable bash")])
   session.set_active_tools([])
   session.prompt([user_message("disable bash")])
-  assert_eq(llm.prompts[0], llm.prompts[1])
-  assert_eq(llm.prompts[1], llm.prompts[2])
+  assert_eq(llm.prompts[0], llm.prompts[2])
+  assert_true(llm.prompts[1] != llm.prompts[0])
   json_inspect(llm.requests, content=[
     {
       "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
       "tools": [],
     },
     {
-      "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
+      "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nGuidelines:\n- Use bash for file operations like ls, rg, find\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
       "tools": ["bash"],
     },
     {

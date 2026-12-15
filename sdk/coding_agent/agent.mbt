@@ -41,6 +41,7 @@ pub fn new_coding_session(
       project_context_system_prompt_contributor(cwd~),
       skills_system_prompt_contributor(cwd~),
       cwd_system_prompt_contributor(cwd~),
+      @codemode_tool.codemode_system_prompt_contributor(tool_registry),
     ],
     journal~,
     tool_registry~,

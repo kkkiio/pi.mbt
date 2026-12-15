@@ -719,10 +719,10 @@ async test "malformed codemode-store entries are skipped when reading the store"
 }
 
 ///|
-/// 工具自身的 description:INTRO + Globals + `Nested tools:` 下每个 callable
-/// 工具一节 `### \`id\``(id 与原名不同附原名)加 declaration sample;送进
-/// VM 的 `Tool.description`(ALL_TOOLS 条目)带 `codemode tool declaration:`。
-async test "codemode description embeds declarations for its nested tools" {
+/// 工具自身的 description 是静态的脚本环境与 globals,不含具体工具声明,并指向
+/// system prompt 的 `codemode` section;送进 VM 的 `Tool.description`
+/// (ALL_TOOLS 条目)仍带 `codemode tool declaration:`。
+async test "codemode description is stable and points to the codemode section" {
   let unused = stub_tool("unused", (_id, _args, _on_update) => {
     content: [@agent_loop.InputMessageContent::Text("unused")],
     details: {},
@@ -767,17 +767,13 @@ async test "codemode description embeds declarations for its nested tools" {
     sent: [],
   }
   let tool = codemode_tool_with(vm, [bash, web, read_source])
-  assert_true(tool.description.contains("Nested tools:"))
-  assert_true(tool.description.contains("### `bash`"))
-  assert_true(tool.description.contains("### `web_search` (`web-search`)"))
-  assert_true(tool.description.contains("### `read_source`"))
-  assert_true(tool.description.contains("declare const tools"))
-  assert_true(tool.description.contains(": Promise<string>;"))
-  assert_true(
-    tool.description.contains(
-      "read_source(args: { page: number; }): Promise<{ blocks: Array<{ id: string; text: string; }>; page: number; }>;",
-    ),
-  )
+  let empty = codemode_tool_with(FakeVm::{ feed: [], sent: [], }, [])
+  assert_eq(tool.description, empty.description)
+  assert_true(tool.description.contains("`codemode` section"))
+  assert_false(tool.description.contains("Nested tools:"))
+  assert_false(tool.description.contains("### `bash`"))
+  assert_false(tool.description.contains("### `web_search`"))
+  assert_false(tool.description.contains("declare const tools"))
   let result = run_codemode(tool, "work()")
   assert_false(result.is_error)
   guard vm.sent[0] is { "data": { "tools": Array(nested_tools), .. }, .. } else {
@@ -792,6 +788,13 @@ async test "codemode description embeds declarations for its nested tools" {
     }
     assert_true(description.contains("codemode tool declaration:"))
   }
+  assert_true(
+    Json::array(nested_tools)
+    .stringify()
+    .contains(
+      "read_source(args: { page: number; }): Promise<{ blocks: Array<{ id: string; text: string; }>; page: number; }>;",
+    ),
+  )
 }
 
 ///|
@@ -1164,7 +1167,7 @@ test "prepare_codemode_loadout rewrites declared callable descriptions" {
   )
   // echo:direct 但未声明 → 不可调用,描述不改写。
   assert_eq(rewritten[1].description, "echo tool")
-  // mcp_search:codemode 曝光但不在 declared → 不改写(由 Nested tools 列出)。
+  // mcp_search:codemode 曝光但不在 declared → 不改写。
   assert_eq(rewritten[2].description, "mcp__docs__search tool")
   // codemode 未声明:全部原样返回。
   let untouched = @codemode_tool.prepare_codemode_loadout([bash], declared=[
@@ -1175,8 +1178,8 @@ test "prepare_codemode_loadout rewrites declared callable descriptions" {
 
 ///|
 /// 曝光决定脚本可见性:direct 未声明不可调用,codemode/deferred 注册即可调用,
-/// model-only/hidden 永不可调用;`Nested tools:` 只列 codemode 曝光。
-async test "exposure controls script reachability and the nested listing" {
+/// model-only/hidden 永不可调用。
+async test "exposure controls script reachability" {
   let exec : async (String, Json, @agent_loop.ToolExecUpdateCallback) -> @agent_loop.ToolResult = (
     _,
     _,
@@ -1207,8 +1210,7 @@ async test "exposure controls script reachability and the nested listing" {
     closed: false,
   }
   let tool = codemode_tool_with(vm, [inactive, callable, quiet, walled])
-  // 只有 codemode 曝光的 callable 进 Nested tools;deferred 的发现靠 ALL_TOOLS。
-  assert_true(tool.description.contains("### `callable`"))
+  assert_false(tool.description.contains("### `callable`"))
   assert_false(tool.description.contains("### `inactive`"))
   assert_false(tool.description.contains("### `quiet`"))
   assert_false(tool.description.contains("### `walled`"))
