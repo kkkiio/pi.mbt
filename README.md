@@ -4,7 +4,7 @@
 
 A subset of the [pi](https://github.com/earendil-works/pi) coding agent reimplemented in MoonBit, exposed as a native [Agent Client Protocol](https://agentclientprotocol.com/) (ACP) agent.
 
-![pim running as an ACP agent in Zed: streaming answer, bash tool call and result](docs/assets/zed-session.png)
+![pim in Zed explaining how concurrent prompts are queued alongside the MoonBit source](docs/assets/zed-session.png)
 
 ## Install
 
