@@ -55,6 +55,7 @@ async fn ServerState::new_session(
     journal~,
     active_tools=self.config.active_tools,
     hosted_tools=self.config.hosted_tools,
+    global_agents_path=self.config.global_agents_path,
   )
   let acp_session = AcpSession::AcpSession(id, session, close_journal)
   self.sessions.set(id, acp_session)
@@ -264,6 +265,7 @@ async fn ServerState::load_session(
     journal~,
     active_tools=self.config.active_tools,
     hosted_tools=self.config.hosted_tools,
+    global_agents_path=self.config.global_agents_path,
   )
   let acp_session = AcpSession::AcpSession(params.session_id, agent_session, () => {
     file.close()

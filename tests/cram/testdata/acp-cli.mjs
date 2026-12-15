@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sseResponse } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-acp-cli-"));
+const xdg = join(dir, "xdg");
+mkdirSync(join(xdg, "agents"), { recursive: true });
+writeFileSync(join(xdg, "agents", "AGENTS.md"), "Global guidance from XDG.");
 const tool = {
   type: "function_call", id: "fc_acp", call_id: "call_acp",
   name: "bash", arguments: '{"command":"echo acp-offline"}', status: "completed",
@@ -25,6 +28,8 @@ const server = http.createServer((req, res) => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       assert.equal(req.url, "/v1/responses");
       assert.equal(body.stream, true);
+      assert.ok(body.instructions.includes("<global_context>"));
+      assert.ok(body.instructions.includes("Global guidance from XDG."));
       let events;
       if (++calls === 1) {
         events = [
@@ -78,6 +83,7 @@ class AcpClient {
           DEEPSEEK_BASE_URL: `http://127.0.0.1:${port}`,
           PIM_CONFIG_DIR: join(dir, "config"),
           PIM_SESSION_DIR: join(dir, "sessions"),
+          XDG_CONFIG_HOME: xdg,
           DEEPSEEK_API_KEY: "offline-fixture-key",
         },
         stdio: ["pipe", "pipe", "pipe"],

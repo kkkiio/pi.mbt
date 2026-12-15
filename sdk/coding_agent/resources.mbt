@@ -37,6 +37,31 @@ fn agents_file_names() -> Array[String] {
 }
 
 ///|
+/// Returns the default global AGENTS.md path.
+///
+/// Uses `$XDG_CONFIG_HOME/agents/AGENTS.md` when `XDG_CONFIG_HOME` is set to an
+/// absolute path, otherwise `~/.config/agents/AGENTS.md`.
+pub fn default_global_agents_path() -> String {
+  let config_home = match @env.get_env_var("XDG_CONFIG_HOME") {
+    Some(dir) if !dir.is_empty() && dir.has_prefix("/") => dir
+    _ => "\{home_dir()}/.config"
+  }
+  "\{config_home}/agents/AGENTS.md"
+}
+
+///|
+/// Loads a single context file at `path`.
+///
+/// Returns `None` when the path is missing, not a regular file, or unreadable.
+pub fn load_agents_file(path : String) -> ProjectContextFile? {
+  if !path_exists(path) || !is_regular_file(path) {
+    return None
+  }
+  let content = read_text_file(path) catch { _ => return None }
+  Some({ path, content, })
+}
+
+///|
 /// Walk upward from `cwd` looking for AGENTS.md / AGENTS.override.md /
 /// CLAUDE.md. Returns files from the repository root toward `cwd`.
 pub fn load_agents_files(cwd : String) -> Array[ProjectContextFile] {

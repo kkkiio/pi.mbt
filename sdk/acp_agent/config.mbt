@@ -11,6 +11,7 @@ pub struct AcpConfig {
   priv hosted_tools : Array[@agent_loop.HostedTool]
   priv version : String
   priv prompt_image : Bool
+  priv global_agents_path : String?
 }
 
 ///|
@@ -25,6 +26,7 @@ pub fn AcpConfig::AcpConfig(
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
   version~ : String = "0.1.0",
   prompt_image~ : Bool = true,
+  global_agents_path~ : String? = None,
 ) -> AcpConfig {
   {
     llm,
@@ -33,5 +35,6 @@ pub fn AcpConfig::AcpConfig(
     hosted_tools: hosted_tools.to_owned(),
     version,
     prompt_image,
+    global_agents_path,
   }
 }
