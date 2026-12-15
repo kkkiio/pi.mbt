@@ -41,18 +41,14 @@ fn normalize_input_schema(schema : Json) -> Json {
 }
 
 ///|
-fn mcp_tool_description(
-  server : String,
-  tool : @mcp_sdk.ToolDefinition,
-) -> String {
-  match tool.description {
-    Some(description) if !description.trim().is_empty() =>
-      description.trim().to_owned()
-    _ =>
-      match tool.title {
-        Some(title) if !title.trim().is_empty() => title.trim().to_owned()
-        _ => "MCP tool \{tool.name} from server \{server}"
-      }
+fn mcp_tool_description(server : String, tool : @mcp_sdk.McpTool) -> String {
+  if !tool.description.trim().is_empty() {
+    tool.description.trim().to_owned()
+  } else {
+    match tool.title {
+      Some(title) if !title.trim().is_empty() => title.trim().to_owned()
+      _ => "MCP tool \{tool.name} from server \{server}"
+    }
   }
 }
 
@@ -61,9 +57,9 @@ fn mcp_tool_description(
 pub(all) struct McpToolBinding {
   server : String
   timeout_ms : Int32
-  tool : @mcp_sdk.ToolDefinition
+  tool : @mcp_sdk.McpTool
   /// Sends a tools/call request for the tool and its JSON arguments.
-  call : async (String, Json) -> @mcp_sdk.ToolResult
+  call : async (String, Json) -> @mcp_sdk.CallToolResult
 }
 
 ///|
@@ -81,7 +77,7 @@ fn new_mcp_tool_definition(
     output_schema=Some(create_mcp_result_schema(tool.output_schema)),
     exposure=@tools.ToolExposure::Codemode,
     execute=(_, input, _) => {
-      let outcome : Result[@mcp_sdk.ToolResult, Error] = Ok(
+      let outcome : Result[@mcp_sdk.CallToolResult, Error] = Ok(
         (binding.call)(tool.name, input),
       ) catch {
         err if @async.is_being_cancelled() => raise err
@@ -144,22 +140,22 @@ pub fn build_mcp_tool_definitions(
 }
 
 ///|
-/// Lists every MCP tool from `client`, following `nextCursor` pages until complete.
-pub async fn list_all_mcp_tools(
-  client : @mcp_sdk.MCPClient,
-) -> Array[@mcp_sdk.ToolDefinition] {
-  let tools : Array[@mcp_sdk.ToolDefinition] = []
-  let mut cursor : String? = None
-  for ;; {
-    let listed = match cursor {
-      None => client.list_tools()
-      Some(cursor) => client.list_tools(cursor~)
-    }
-    tools.append(listed.tools)
-    match listed.next_cursor {
-      Some(next) if !next.is_empty() => cursor = Some(next)
-      _ => break
-    }
-  }
-  tools
+/// Binds discovered tools to a live client under a server name.
+/// Each call has an independent timeout. Keep the client open while using the bindings.
+pub fn bind_tools(
+  client : @mcp_sdk.McpClient,
+  tools : ArrayView[@mcp_sdk.McpTool],
+  server~ : String,
+  timeout_ms~ : Int32 = 60000,
+) -> Array[McpToolBinding] {
+  tools.map(tool => McpToolBinding::{
+    server,
+    timeout_ms,
+    tool,
+    call: async fn(tool_name, input) {
+      @async.with_timeout(timeout_ms, () => {
+        client.call_tool(name=tool_name, arguments=input)
+      })
+    },
+  })
 }

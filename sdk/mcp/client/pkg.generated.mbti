@@ -1,0 +1,59 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp/client"
+
+import {
+  "KKKIIO/pi/sdk/jsonrpc",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+pub suberror McpError {
+  Protocol(String)
+}
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub struct CallToolResult {
+  content : Array[@json.Json]
+  structured_content : @json.Json?
+  is_error : Bool
+  raw : @json.Json
+}
+pub fn CallToolResult::render_text(Self) -> String
+pub fn CallToolResult::text(String) -> Self
+
+#derive(Eq, @debug.Debug)
+pub struct InitializeResult {
+  protocol_version : String
+  server_name : String?
+  server_version : String?
+  instructions : String?
+}
+
+type McpClient
+pub fn McpClient::McpClient(@jsonrpc.Client, list_before_call? : Bool) -> Self
+pub async fn McpClient::call_tool(Self, name~ : String, arguments~ : @json.Json) -> CallToolResult
+pub fn McpClient::close(Self) -> Unit
+pub async fn McpClient::discover(Self, client_name~ : String, client_version~ : String) -> InitializeResult
+pub async fn McpClient::initialize(Self, client_name~ : String, client_version~ : String) -> InitializeResult
+pub fn McpClient::is_closed(Self) -> Bool
+pub async fn McpClient::list_tools(Self) -> Array[McpTool]
+pub fn McpClient::set_close_handler(Self, () -> Unit) -> Unit
+
+#derive(Eq, @debug.Debug)
+pub struct McpTool {
+  name : String
+  title : String?
+  description : String
+  annotations : @json.Json?
+  input_schema : @json.Json
+  output_schema : @json.Json?
+}
+pub fn McpTool::new(String, @json.Json) -> Self
+
+// Type aliases
+
+// Traits
