@@ -11,7 +11,7 @@ let calls = 0;
 let releaseFirst = null;
 const requests = [];
 
-function textResponse(text) {
+function textResponse(text, deltas = [text]) {
   const message = {
     type: "message", id: "msg_" + text, role: "assistant", status: "completed",
     content: [{ type: "output_text", text, annotations: [] }],
@@ -19,7 +19,7 @@ function textResponse(text) {
   return sseResponse([
     ["response.created", { response: { status: "in_progress" } }],
     ["response.output_item.added", { output_index: 0, item: { ...message, content: [], status: "in_progress" } }],
-    ["response.output_text.delta", { output_index: 0, delta: text }],
+    ...deltas.map(delta => ["response.output_text.delta", { output_index: 0, delta }]),
     ["response.output_item.done", { output_index: 0, item: message }],
     ["response.completed", { response: {
       status: "completed", output: [message], error: null, incomplete_details: null,
@@ -45,7 +45,12 @@ const server = http.createServer((req, res) => {
       requests.push(text);
       res.on("error", () => {});
       res.writeHead(200, { "Content-Type": "text/event-stream" });
-      if (text.includes("queue-first")) {
+      if (text === "stream") {
+        const events = textResponse("first-middle-last", ["first", "-middle", "-last"]);
+        const boundary = events.lastIndexOf("event: response.output_text.delta");
+        res.write(events.slice(0, boundary));
+        releaseFirst = () => res.end(events.slice(boundary));
+      } else if (text.includes("queue-first")) {
         releaseFirst = () => res.end(textResponse("first-reply"));
       } else if (text.includes("cancel-first")) {
         releaseFirst = () => {
@@ -140,7 +145,20 @@ async function waitUntil(predicate, message, timeoutMs = 2000) {
 try {
   const client = new AcpClient();
   await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  const streamSession = await client.request("session/new", { cwd: dir, mcpServers: [] });
+  const stream = client.request("session/prompt", {
+    sessionId: streamSession.sessionId, prompt: [{ type: "text", text: "stream" }],
+  });
+  const streamed = () => client.notifications
+    .filter(n => n.params.sessionId === streamSession.sessionId && n.params.update?.sessionUpdate === "agent_message_chunk")
+    .map(n => n.params.update.content.text).join("");
+  await waitUntil(() => streamed() === "first-middle", "text before the provider completes");
+  releaseFirst();
+  assert.equal((await stream).stopReason, "end_turn");
+  assert.equal(streamed(), "first-middle-last");
+
   const queueSession = await client.request("session/new", { cwd: dir, mcpServers: [] });
+  const initialCalls = calls;
   const first = client.request("session/prompt", {
     sessionId: queueSession.sessionId,
     prompt: [{ type: "text", text: "queue-first" }],
@@ -151,12 +169,12 @@ try {
     prompt: [{ type: "text", text: "queue-second" }],
   });
   await new Promise(resolve => setTimeout(resolve, 50));
-  assert.equal(calls, 1, "second prompt must wait behind the active turn");
+  assert.equal(calls, initialCalls + 1, "second prompt must wait behind the active turn");
   releaseFirst();
   const [firstResult, secondResult] = await Promise.all([first, second]);
   assert.equal(firstResult.stopReason, "end_turn");
   assert.equal(secondResult.stopReason, "end_turn");
-  await waitUntil(() => calls === 2, "second model request");
+  await waitUntil(() => calls === initialCalls + 2, "second model request");
   assert.deepEqual(requests.slice(-2), ["queue-first", "queue-second"]);
 
   for (const action of ["cancel", "close", "load"]) {
