@@ -1,0 +1,28 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/providers/openai_completions"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Chat {
+  endpoint : String
+  provider : String
+  model : String
+  headers : Map[String, String]
+  reasoning_effort : String?
+}
+pub async fn[R : @io.BinaryReader] Chat::read_stream(Self, R, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.AssistantMessage
+pub fn Chat::request(Self, @agent_loop.Context) -> @json.Json raise
+pub impl @agent_loop.LLM for Chat
+
+// Type aliases
+
+// Traits

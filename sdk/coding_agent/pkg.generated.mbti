@@ -6,6 +6,7 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
+  "KKKIIO/pi/sdk/tools/bash_tool",
   "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -49,7 +50,7 @@ pub fn is_regular_file(String) -> Bool
 
 pub fn load_agents_files(String) -> Array[ProjectContextFile]
 
-pub fn new_bash_tool_definition(cwd? : String, exec? : async (BashExecParams) -> Int32) -> @tools.ToolDefinition
+pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExecParams) -> Int32) -> @tools.ToolDefinition
 
 pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
@@ -96,14 +97,6 @@ pub fn tools_guidelines_system_prompt_contributor(@tools.ToolRegistry) -> (Array
 pub fn write_bytes_file(String, Bytes) -> Unit raise FsError
 
 // Errors
-pub(all) suberror BashExecError {
-  TimedOut(Int32)
-  Aborted
-}
-pub fn BashExecError::output(Self, &Logger) -> Unit
-pub fn BashExecError::to_string(Self) -> String
-pub impl Show for BashExecError
-
 #derive(@debug.Debug)
 pub(all) suberror FsError {
   FsError(String)
@@ -122,15 +115,6 @@ pub struct AttachedImage {
 pub fn AttachedImage::equal(Self, Self) -> Bool
 pub fn AttachedImage::not_equal(Self, Self) -> Bool
 pub fn AttachedImage::to_repr(Self) -> @debug.Repr
-
-pub(all) struct BashExecParams {
-  command : String
-  cwd : String
-  timeout : Int32?
-  on_data : ((BytesView) -> Unit)?
-  override_envs : Map[String, String]
-  inherit_env : Bool
-}
 
 type BashToolDetails
 pub fn BashToolDetails::to_json(Self) -> @json.Json
@@ -300,5 +284,8 @@ pub fn TruncationResult::to_repr(Self) -> @debug.Repr
 pub impl @json.ToJson for TruncationResult
 
 // Type aliases
+pub using @bash_tool {type BashExecError}
+
+pub using @bash_tool {type BashExecParams}
 
 // Traits

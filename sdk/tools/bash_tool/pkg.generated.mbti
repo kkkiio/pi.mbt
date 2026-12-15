@@ -1,0 +1,41 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/tools/bash_tool"
+
+import {
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub const BASH_TOOL_NAME : String = "bash"
+
+pub async fn local_bash_exec(BashExecParams) -> Int32
+
+pub fn new_bash_tool_definition(cwd? : String, exec? : async (BashExecParams) -> Int32) -> @tools.ToolDefinition
+
+// Errors
+pub(all) suberror BashExecError {
+  TimedOut(Int32)
+  Aborted
+}
+pub fn BashExecError::output(Self, &Logger) -> Unit
+pub fn BashExecError::to_string(Self) -> String
+pub impl Show for BashExecError
+
+// Types and methods
+pub(all) struct BashExecParams {
+  command : String
+  cwd : String
+  timeout : Int32?
+  on_data : ((BytesView) -> Unit)?
+  override_envs : Map[String, String]
+  inherit_env : Bool
+}
+
+#derive(@json.FromJson)
+type BashToolInput
+pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+// Type aliases
+
+// Traits
