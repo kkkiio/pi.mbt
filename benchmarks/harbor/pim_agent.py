@@ -1,6 +1,6 @@
 """Harbor adapter for pim, the MoonBit reimplementation of the pi coding agent.
 
-pim is a self-contained single-file executable (a bun-compiled js bundle) built
+pim is a self-contained single-file native executable built
 by CI on the runner, so install uploads the binary instead of installing a
 package. The provider credential arrives via DEEPSEEK_API_KEY and is injected
 only into the agent process env.

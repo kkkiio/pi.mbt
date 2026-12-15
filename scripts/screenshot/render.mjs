@@ -25,7 +25,7 @@ const browser = await chromium.launch({
 });
 try {
   const page = await browser.newPage({
-    viewport: { width: 1200, height: 850 },
+    viewport: { width: 1600, height: 1200 },
     deviceScaleFactor: 2,
   });
   // Serve only these local npm assets; rendering does not need a server or CDN.
@@ -39,11 +39,15 @@ try {
   await page.waitForFunction(() => typeof window.render === 'function');
   await page.evaluate(capture => window.render(capture), capture);
   const box = await page.locator('#window').boundingBox();
-  await page.setViewportSize({
-    width: Math.ceil(box.x + box.width + 56),
-    height: Math.ceil(box.y + box.height + 64),
+  await page.screenshot({
+    path: output,
+    clip: {
+      x: 0,
+      y: 0,
+      width: Math.ceil(box.x + box.width + 56),
+      height: Math.ceil(box.y + box.height + 64),
+    },
   });
-  await page.screenshot({ path: output });
 } finally {
   await browser.close();
 }

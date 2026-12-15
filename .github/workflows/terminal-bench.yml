@@ -51,36 +51,19 @@ jobs:
           path: |
             _build
             .mooncakes
-          key: pim-build-js-${{ hashFiles('**/*.mbt', '**/moon.pkg', 'moon.mod') }}
-          restore-keys: pim-build-js-
+          key: pim-build-native-${{ hashFiles('**/*.mbt', '**/moon.pkg', 'moon.mod') }}
+          restore-keys: pim-build-native-
 
       - uses: ./.github/actions/setup
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Install js dependencies
-        # The js bundle imports pi-tui at runtime, and `bun build` below bundles
-        # it from node_modules.
-        run: npm ci
-
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.0
-
-      - name: Build pim as a self-contained executable
-        # Task images have no node, so bundle the js output together with the
-        # bun runtime into a single file. The libc floor comes from bun's
-        # prebuilt runtime (glibc 2.28+), not from the runner's glibc, so this
-        # no longer needs a container build against an old glibc.
+      - name: Build the native pim executable
         run: |
           moon update
-          moon check --target js --deny-warn
-          moon build --target js --release
-          bun build --compile --target=bun-linux-x64 \
-            --outfile "$RUNNER_TEMP/pim" \
-            _build/js/release/build/cmd/pim/pim.js
+          moon check --deny-warn
+          moon build --release
+          mkdir -p "$RUNNER_TEMP/bin"
+          moon install --bin "$RUNNER_TEMP/bin" ./cmd/pim
+          cp "$RUNNER_TEMP/bin/pim" "$RUNNER_TEMP/pim"
           "$RUNNER_TEMP/pim" --help >/dev/null
 
       - uses: astral-sh/setup-uv@v5

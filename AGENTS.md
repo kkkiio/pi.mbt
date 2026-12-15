@@ -10,35 +10,31 @@
 ├── README.md
 ├── justfile
 ├── moon.mod
-├── package.json
-├── dist/                     # gitignore;npm 交付物
+├── package.json              # dev/test deps for codemode sidecar + README screenshot
 ├── scripts/
-│   └── pack-npm.sh           # 生成 dist/pim.js(npm 包根 = 仓库根)
+│   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
+│   └── screenshot/           # Toad tmux capture + xterm renderer
 ├── cmd/
-│   └── pim/                  # pim 可执行入口:print 模式 + 全屏 TUI(moon 包,无 npm manifest)
+│   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
-│       └── config.mbt        # 用户配置目录与凭证读取(PIM_CONFIG_DIR / auth.json)
-├── tui_app/                  # 全屏 TUI(pi-tui 绑定 + 组件 + 会话接线)
-│   ├── README.mbt.md         # 组件树与数据流
-│   ├── app.mbt               # TuiApp:视图状态 / mutator / 输入与退出
-│   ├── session_host.mbt      # 会话所有权:journal、多会话、事件 → 视图
-│   ├── run.mbt               # 装配 + 斜杠命令循环 + 收尾
-│   ├── app_test.mbt
-│   ├── transcript_test.mbt
-│   ├── theme/light.json
-│   └── theme_builtin_gen.mbt # 由 `moon tool embed` 生成
+│       ├── config.mbt        # 用户配置目录与凭证读取(PIM_CONFIG_DIR / auth.json)
+│       └── io.mbt            # native stdout/stderr
 ├── sdk/                      # 库代码(agent 组装与 provider 集成)
+│   ├── acp_agent/            # ACP v1 agent server: session/prompt 队列、事件翻译
 │   ├── agent_loop/           # agent 事件循环与消息类型
 │   ├── agent_session/        # 会话、journal、listener、tool registry
 │   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、输出累加
+│   ├── codemode/             # JS sandbox 协议与执行
 │   ├── providers/            # LLM provider
 │   │   └── faux/             # 脚本化假 provider(测试基建)
-│   └── tools/                # 工具定义
-│       └── codemode_tool/    # codemode 工具:描述、执行、输出整形
+│   ├── session_storage/      # JSONL journal 与 session files
+│   ├── tools/                # 工具定义
+│   │   └── codemode_tool/    # codemode 工具:描述、执行、输出整形
+│   └── transcript/           # 会话记录渲染
 └── tests/
-    ├── cram/                 # CLI 契约离线测试转录(由 moon cram test 执行)
+    ├── cram/                 # CLI/ACP 契约离线测试转录(由 moon cram test 执行)
     │   ├── cli.md
-    │   └── testdata/         # 入库的只读 fixture(PIM_CONFIG_DIR 用的隔离配置目录)
+    │   └── testdata/         # 隔离配置目录 + 本地 mock HTTP 桩
     └── live/                 # 真实 provider 测试转录(opt-in,需 DEEPSEEK_API_KEY)
         └── deepseek.md
 ```
@@ -47,12 +43,14 @@
 
 - [Pi](https://github.com/earendil-works/pi)
 - [openseek](https://github.com/moonbitlang/openseek)
+- [ACP SDK](https://github.com/colmugx/acp.mbt)
 
 ## Domain Language
 
 - **pi** — 上游 TypeScript coding agent(https://github.com/earendil-works/pi),pim 的行为对齐目标。
-- **pim** — 本项目的 tui CLI 可执行文件产物。
-- **codemode** — 在 sandbox 中运行 js 代码的机制。
+- **pim** — 本项目的 native CLI 产物,通过 `pim acp` 提供 ACP agent,也保留 `-p` print 模式。
+- **ACP** — Agent Client Protocol;第三方 UI（Toad、Zed、Devin 等）通过 stdio JSON-RPC 驱动 pim。
+- **codemode** — 在 sandbox 中运行 js 代码的机制;CLI 默认不启用 codemode 工具,主要作为 SDK 能力保留。
 
 ## Policies & Mandatory Rules
 
@@ -67,6 +65,7 @@ CLI 契约由 `tests/cram/` 下的 `mooncram` 转录持续验证.
 
 - 在对应的转录文件(`tests/cram/cli.md` 等)中同步行为.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
+- 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
 
 ### Live Provider Test Policy
 
@@ -97,6 +96,12 @@ just check
 just fmt
 just test
 just build
+```
+
+README 截图（需要 Toad、tmux、Chromium/Playwright）:
+
+```bash
+just screenshot
 ```
 
 跑真实 provider 的 live 测试(需要 `DEEPSEEK_API_KEY`):

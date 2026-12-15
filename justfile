@@ -6,7 +6,6 @@ default:
 
 check:
     moon check --deny-warn
-    moon check --deny-warn --target js
 
 fmt:
     moon fmt
@@ -17,20 +16,19 @@ build:
 
 test:
     moon test
-    moon test --target js
     just cram
 
-# Build dist/pim.js, the npm dist of the root package (see scripts/pack-npm.sh).
-package:
-    bash scripts/pack-npm.sh
+# Install the native pim binary from this checkout.
+install:
+    moon install ./cmd/pim
 
-# Replay the offline fixture and regenerate the README TUI image.
+# Replay the offline fixture in Toad and regenerate the README image.
 screenshot:
     python3 scripts/screenshot/capture.py
 
 cram:
-    moon build --target js
+    moon build
     moon cram test --work-directory . tests/cram
 
 eval:
-    moon build --target js && moon cram test --work-directory . tests/live
+    moon build && moon cram test --work-directory . tests/live

@@ -51,7 +51,7 @@
     <i class="dot" style="background: #ff5f57"></i>
     <i class="dot" style="background: #febc2e"></i>
     <i class="dot" style="background: #28c840"></i>
-    <span class="title">pim — Project tour</span>
+    <span class="title">pim — ACP agent in Toad</span>
   </div>
   <div id="terminal"></div>
 </div>
@@ -65,8 +65,8 @@
     }
     await document.fonts.ready;
     const terminal = new Terminal({
-      cols: 100,
-      rows: 32,
+      cols: 120,
+      rows: 36,
       fontFamily: 'JetBrains Mono',
       fontSize: 14,
       lineHeight: 1,
@@ -86,7 +86,7 @@
     const input = capture.replace(/\n$/, '');
     // Hide xterm's own cursor. pim's inverse-video editor cursor is in the input.
     await new Promise(resolve => terminal.write(input + '\x1b[?25l', resolve));
-    const rendered = Array.from({ length: 32 }, (_, row) =>
+    const rendered = Array.from({ length: 36 }, (_, row) =>
       terminal.buffer.active.getLine(row).translateToString(true).trimEnd()).join('\n');
     const expected = input.replace(/\x1b\[[0-9;]*m/g, '')
       .split('\n').map(line => line.trimEnd()).join('\n');

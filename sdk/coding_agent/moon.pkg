@@ -6,14 +6,16 @@ import {
   "KKKIIO/pi/sdk/tools/codemode_tool",
   "moonbitlang/core/async",
   "moonbitlang/core/async/io",
-  "moonbitlang/core/async/js_async",
   "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/random",
+  "moonbitlang/x/fs" @xfs,
 }
 
 import {
@@ -25,13 +27,13 @@ import {
   "moonbitlang/core/random",
 } for "test"
 
-supported_targets = "+js"
+supported_targets = "+native"
 
 options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/io",
-    "moonbitlang/core/async/js_async",
     "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/process",
   ],
 )
