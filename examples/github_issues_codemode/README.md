@@ -7,7 +7,7 @@ Example of using `codemode` with a custom `github_list_issues` tool to count and
 Requires `gh` (authenticated with GitHub) and a DeepSeek API key (`DEEPSEEK_API_KEY`, `.env`, or `~/.pim/auth.json`):
 
 ```bash
-moon run --target js examples/github_issues_codemode
+moon run examples/github_issues_codemode
 ```
 
 ## Output

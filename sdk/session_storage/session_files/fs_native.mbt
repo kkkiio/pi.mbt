@@ -7,15 +7,6 @@ async fn read_bytes(path : String) -> Bytes {
 }
 
 ///|
-async fn list_names(dir : String) -> Array[String] {
-  if @fs.exists(dir) {
-    @fs.readdir(dir, include_hidden=true)
-  } else {
-    []
-  }
-}
-
-///|
 async fn open_file(path : String, existing : Bool) -> File {
   @fs.open(
     path,
@@ -43,7 +34,7 @@ async fn write_file_chunk(
 async fn replace_file(path : String, bytes : Bytes) -> Unit {
   let temp = "\{path}.tmp-\{@random.Rand().uint64()}"
   let file = @fs.create(temp, permission=0o600)
-  errdefer (@fs.remove(temp, allow_missing=true) catch { _ => () })
+  errdefer (@xfs.remove_file(temp) catch { _ => () })
   {
     defer file.close()
     file.write(bytes)

@@ -1,5 +1,70 @@
 ///|
+fn acp_enabled_tools() -> Array[String] {
+  let raw = match @env.get_env_var("PIM_TOOLS") {
+    Some(value) if !value.trim().is_empty() => value
+    _ => "bash,web_search"
+  }
+  let names : Array[String] = []
+  for name in raw.split(",") {
+    let name = name.trim()
+    if !name.is_empty() {
+      names.push(name.to_owned())
+    }
+  }
+  names
+}
+
+///|
+async fn run_acp() -> Unit {
+  let api_key = resolve_deepseek_api_key() catch {
+    AuthConfigError(message) => fatal("Error: \{message}")
+  }
+  let deepseek = match api_key {
+    Some(api_key) => @providers.DeepSeekProvider(api_key~)
+    None => fatal("Error: \{missing_api_key_message()}")
+  }
+  let llm = deepseek.new_llm("deepseek-v4-flash", thinking="high")
+  let enabled_tools = acp_enabled_tools()
+  let active_tools = enabled_tools.filter(name => name != "web_search")
+  let hosted_tools : Array[@agent_loop.HostedTool] = if enabled_tools.contains(
+      "web_search",
+    ) {
+    [WebSearch]
+  } else {
+    []
+  }
+  let session_dir_override = match @env.get_env_var("PIM_SESSION_DIR") {
+    Some(dir) if !dir.trim().is_empty() => Some(dir)
+    _ => None
+  }
+  let config = @acp_agent.AcpConfig::AcpConfig(
+    llm~,
+    session_dir=fn(cwd) {
+      match session_dir_override {
+        Some(dir) => Some(dir)
+        None => Some(default_session_dir(cwd))
+      }
+    },
+    active_tools~,
+    hosted_tools~,
+    version="0.5.1",
+    prompt_image=true,
+  )
+  defer @coding_agent.close_codemode_sidecar()
+  @acp_agent.serve(config) catch {
+    err => fatal("Error: \{clean_error_message(err.to_string())}")
+  }
+}
+
+///|
 async fn main {
+  match @env.args() {
+    [_, "acp", ..] => {
+      run_acp()
+      return
+    }
+    _ => ()
+  }
   let matches = @argparse.parse(
     Command(
       "pim",
@@ -38,7 +103,7 @@ async fn main {
           "tools",
           long="tools",
           env="PIM_TOOLS",
-          about="comma-separated tools to enable (default: bash,codemode,web_search)",
+          about="comma-separated tools to enable (default: bash,web_search)",
         ),
       ],
       positionals=[
@@ -82,15 +147,8 @@ async fn main {
       }
     _ => Text
   }
-  // 交互与否只看 `-p`(对应 pi 的 --print flag):位置参数在有 TTY 时是 TUI
-  // 的 initial messages,不是 print 触发器。
-  let interactive = print_values.length() == 0 &&
-    @tui_app.stdin_is_tty() &&
-    @tui_app.stdout_is_tty()
-  if !interactive && prompts.length() == 0 && file_args.length() == 0 {
-    fatal(
-      "Error: no prompt (pass -p <prompt>, or run in a terminal for the TUI)",
-    )
+  if prompts.length() == 0 && file_args.length() == 0 {
+    fatal("Error: no prompt (pass -p <prompt>)")
   }
   let no_session = matches.flags.get("no_session").unwrap_or(false)
   let continue_session = matches.flags.get("continue").unwrap_or(false)
@@ -157,10 +215,8 @@ async fn main {
       })
     }
   }
-  if !interactive && messages.is_empty() {
-    fatal(
-      "Error: no prompt (pass -p <prompt>, or run in a terminal for the TUI)",
-    )
+  if messages.is_empty() {
+    fatal("Error: no prompt (pass -p <prompt>)")
   }
   let session_dir = if no_session {
     None
@@ -209,12 +265,7 @@ async fn main {
       }
       names
     }
-    _ =>
-      [
-        @coding_agent.BASH_TOOL_NAME,
-        @coding_agent.CODEMODE_TOOL_NAME,
-        "web_search",
-      ]
+    _ => [@coding_agent.BASH_TOOL_NAME, "web_search"]
   }
   let active_tools = enabled_tools.filter(name => name != "web_search")
   let hosted_tools : Array[@agent_loop.HostedTool] = if enabled_tools.contains(
@@ -223,23 +274,6 @@ async fn main {
     [WebSearch]
   } else {
     []
-  }
-  // TUI 模式:会话(含 journal)由 tui_app 的 SessionHost 负责,这里不再自建。
-  if interactive {
-    @tui_app.run(
-      llm,
-      "deepseek-v4-flash",
-      cwd,
-      thinking,
-      session_dir,
-      resume_path~,
-      initial=messages,
-      active_tools~,
-      hosted_tools~,
-    ) catch {
-      err => fatal("Error: \{clean_error_message("\{err}")}")
-    }
-    return
   }
   let (journal, cleanup) = match resume_path {
     Some(path) => {
@@ -279,9 +313,6 @@ async fn main {
         err => fatal("Error: \{clean_error_message("\{err}")}")
       }
       write_stdout(line.stringify())
-      // Like pi's JSON subscriber, wait for the stdout queue between events:
-      // a slow reader then throttles the stream instead of buffering it.
-      flush_output()
     })
   } else {
     session.subscribe(event => {
@@ -362,7 +393,5 @@ fn clean_error_message(error_text : String) -> String {
 /// returns).
 async fn[T] fatal(message : String) -> T {
   write_stderr(message)
-  flush_output()
-  proc_exit_ffi(1)
-  panic()
+  @env.exit(1)
 }

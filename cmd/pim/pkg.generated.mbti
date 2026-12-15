@@ -2,11 +2,11 @@
 package "KKKIIO/pi/cmd/pim"
 
 // Values
-pub async fn flush_output() -> Unit
+pub fn flush_output() -> Unit
 
-pub fn write_stderr(String) -> Unit
+pub async fn write_stderr(String) -> Unit
 
-pub fn write_stdout(String) -> Unit
+pub async fn write_stdout(String) -> Unit
 
 // Errors
 type AuthConfigError

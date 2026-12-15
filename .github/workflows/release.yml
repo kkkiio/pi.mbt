@@ -1,6 +1,5 @@
 name: Release packages
 
-# npm/OIDC: earendil-works/pi, .github/workflows/build-binaries.yml
 # Mooncakes: moonbitlang/async, .github/workflows/publish.yml
 on:
   release:
@@ -49,49 +48,10 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # The gate itself is shared with `check.yml`: formatting, type-checking on
-      # both targets, the offline suites, the CLI contract tests, the Mooncakes
-      # listing, and the npm tarball smoke test. Anything published below was
-      # checked by the same steps a pull request runs.
+      # The gate itself is shared with `check.yml`: formatting, type-checking,
+      # the offline suites, the CLI/ACP contract tests, the Mooncakes listing,
+      # and the native install smoke test.
       - uses: ./.github/actions/verify
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: npm-package
-          path: ${{ runner.temp }}/npm-package/*.tgz
-          if-no-files-found: error
-          retention-days: 7
-
-  publish-npm:
-    if: github.event_name == 'release'
-    needs: verify
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: npm-publish
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.verify.outputs.commit }}
-          persist-credentials: false
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-          registry-url: https://registry.npmjs.org
-
-      - name: Upgrade npm for trusted publishing
-        run: npm install --global npm@11.16.0 --ignore-scripts
-
-      - uses: actions/download-artifact@v4
-        with:
-          name: npm-package
-          path: ${{ runner.temp }}/npm-package
-
-      - name: Publish to npm with OIDC
-        run: npm publish "$RUNNER_TEMP"/npm-package/*.tgz --access public --provenance
 
   publish-mooncakes:
     if: github.event_name == 'release'

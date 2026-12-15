@@ -39,15 +39,14 @@ jobs:
         with:
           node-version: 22
 
-      # tui_app's blackbox tests import @earendil-works/pi-tui at runtime, so the
-      # js dependencies must be installed before `moon test` runs.
+      # The codemode SDK test launches the Node sidecar from node_modules.
       - name: Install js dependencies
         run: npm ci
 
       # Offline suite only: `tests/live` needs DEEPSEEK_API_KEY and is opt-in.
       # `moon cram` does not emit coverage traces, so `just cram` is not run here.
       - name: moon test
-        run: moon test --target js --enable-coverage
+        run: moon test --target native --enable-coverage
 
       - name: coverage report
         run: |

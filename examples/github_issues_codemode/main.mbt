@@ -67,38 +67,6 @@ fn resolve_deepseek_api_key() -> String raise {
 }
 
 ///|
-#external
-priv type GhApiResult
-
-///|
-extern "js" fn gh_api(endpoint : String) -> GhApiResult =
-  #| (endpoint) => {
-  #|   const r = process.getBuiltinModule("node:child_process")
-  #|     .spawnSync("gh", ["api", endpoint], {
-  #|       encoding: "utf8",
-  #|       maxBuffer: 64 * 1024 * 1024,
-  #|     });
-  #|   return {
-  #|     status: r.status ?? -1,
-  #|     stdout: r.stdout ?? "",
-  #|     stderr: r.stderr ?? "",
-  #|     error: r.error ? String(r.error.message ?? r.error) : "",
-  #|   };
-  #| }
-
-///|
-extern "js" fn GhApiResult::status(self : GhApiResult) -> Int32 = "(r) => r.status"
-
-///|
-extern "js" fn GhApiResult::stdout(self : GhApiResult) -> String = "(r) => r.stdout"
-
-///|
-extern "js" fn GhApiResult::stderr(self : GhApiResult) -> String = "(r) => r.stderr"
-
-///|
-extern "js" fn GhApiResult::spawn_error(self : GhApiResult) -> String = "(r) => r.error"
-
-///|
 fn github_list_issues_tool() -> @tools.ToolDefinition {
   {
     name: "github_list_issues",
@@ -140,21 +108,27 @@ fn github_list_issues_tool() -> @tools.ToolDefinition {
       }
       let page = page_num.to_int()
       let endpoint = "repos/\{owner}/\{repo}/issues?state=open&per_page=100&page=\{page}"
-      let result = gh_api(endpoint)
-      if !result.spawn_error().is_empty() {
-        fail(
-          "`gh api` failed to run (is `gh` installed?): \{result.spawn_error()}",
-        )
+      let result = @process.run(
+        "gh",
+        ["api", endpoint],
+        stdout=Collect,
+        stderr=Collect,
+      ) catch {
+        err => fail("`gh api` failed to run (is `gh` installed?): \{err}")
       }
-      guard result.status() == 0 else {
-        fail("`gh api \{endpoint}` failed: \{result.stderr()}")
+      guard result.exit_code == 0 else {
+        let detail = result.stderr_text() catch { _ => "" }
+        fail("`gh api \{endpoint}` failed: \{detail}")
+      }
+      let stdout = result.stdout_text() catch {
+        _ => fail("`gh api \{endpoint}` returned non-UTF-8 output")
       }
       {
-        content: [@agent_loop.InputMessageContent::Text(result.stdout())],
+        content: [@agent_loop.InputMessageContent::Text(stdout)],
         details: {},
         is_error: false,
         structured_content: Some(
-          @json.parse(result.stdout()) catch {
+          @json.parse(stdout) catch {
             _ => Json::null()
           },
         ),

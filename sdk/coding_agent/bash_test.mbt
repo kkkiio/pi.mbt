@@ -104,9 +104,8 @@ async test "bash tool streams throttled updates and a terminal update" {
     "usage": null,
   })
   // The terminal update replays exactly what the tool returned; `> 2` also pins
-  // that a mid-stream update arrived while the command was still running (the
-  // JS timer's job). How many arrive depends on timing, so only the threshold
-  // is asserted.
+  // that a mid-stream update arrived while the command was still running.
+  // How many arrive depends on timing, so only the threshold is asserted.
   assert_eq(Json(updates[updates.length() - 1]), Json(result.content))
   assert_true(updates.length() > 2)
 }

@@ -1,26 +1,16 @@
 ///|
-using @node_fs {type File}
+using @xfs {type File}
 
 ///|
 #warnings("-unused_async")
 async fn read_bytes(path : String) -> Bytes {
-  @node_fs.read_file(path)
-}
-
-///|
-#warnings("-unused_async")
-async fn list_names(dir : String) -> Array[String] {
-  if @node_fs.path_exists(dir) {
-    @node_fs.read_dir(dir).to_owned()
-  } else {
-    []
-  }
+  @xfs.read_file(path)
 }
 
 ///|
 #warnings("-unused_async")
 async fn open_file(path : String, existing : Bool) -> File {
-  @node_fs.open(
+  @xfs.open(
     path,
     mode=WriteOnly,
     append=existing,
@@ -63,8 +53,8 @@ extern "js" fn try_rename(
 #warnings("-unused_async")
 async fn replace_file(path : String, bytes : Bytes) -> Unit {
   let temp = "\{path}.tmp-\{@random.Rand().uint64()}"
-  let file = @node_fs.create(temp, permission=0o600)
-  errdefer (@node_fs.remove_file(temp) catch { _ => () })
+  let file = @xfs.create(temp, permission=0o600)
+  errdefer (@xfs.remove_file(temp) catch { _ => () })
   {
     defer file.close()
     file.write(bytes[:])
