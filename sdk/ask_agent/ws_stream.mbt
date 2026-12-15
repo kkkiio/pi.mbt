@@ -100,6 +100,10 @@ pub async fn WsStreams::run(self : WsStreams) -> Unit {
           _ => false
         }
         self.sending = false
+        if self.closed {
+          self.close_ws()
+          break
+        }
         if !sent {
           break
         }
