@@ -155,11 +155,10 @@ async test "finish turn end: stops the run and skips the next steering poll" {
   // Steering is polled once before the loop and never again.
   assert_eq(steer_polls.length(), 1)
   json_inspect(ordering, content=["execute:noop", "finish_turn:1"])
-  // pi wraps tool results in `message_start`/`message_end`; pi.mbt reports them
-  // only through `tool_execution_end`, so the sequence carries one pair less.
   json_inspect(events.map(end_hook_event_name), content=[
     "agent_start", "turn_start", "message_start", "message_end", "message_start",
-    "message_end", "tool_execution_start", "tool_execution_end", "turn_end", "agent_end",
+    "message_end", "tool_execution_start", "tool_execution_end", "message_start",
+    "message_end", "turn_end", "agent_end",
   ])
   json_inspect(messages.map(end_hook_message_role), content=[
     "user", "assistant", "toolResult",
@@ -212,7 +211,8 @@ async test "finish turn end: hook sees the transcript with tool results appended
   json_inspect(hook_roles, content=["user", "assistant", "toolResult"])
   json_inspect(events.map(end_hook_event_name), content=[
     "agent_start", "turn_start", "message_start", "message_end", "message_start",
-    "message_end", "tool_execution_start", "tool_execution_end", "turn_end", "agent_end",
+    "message_end", "tool_execution_start", "tool_execution_end", "message_start",
+    "message_end", "turn_end", "agent_end",
   ])
   json_inspect(messages.map(end_hook_message_role), content=[
     "user", "assistant", "toolResult",
@@ -516,8 +516,8 @@ async test "tool execution updates stream between start and end" {
   json_inspect(events.map(end_hook_event_name), content=[
     "agent_start", "turn_start", "message_start", "message_end", "message_start",
     "message_end", "tool_execution_start", "tool_execution_update", "tool_execution_update",
-    "tool_execution_end", "turn_end", "turn_start", "message_start", "message_end",
-    "turn_end", "agent_end",
+    "tool_execution_end", "message_start", "message_end", "turn_end", "turn_start",
+    "message_start", "message_end", "turn_end", "agent_end",
   ])
   let updates : Array[Json] = []
   for event in events {
@@ -624,4 +624,262 @@ async test "normal loop sink delivery reports its ordinary context" {
     },
   )
   assert_eq(count, 8)
+}
+
+///|
+fn end_hook_tool_def(
+  name : String,
+  execution_mode : @agent_loop.ToolExecutionMode,
+) -> @agent_loop.ToolDefinition {
+  {
+    name,
+    description: "\{name} tool",
+    parameters: { "type": "object", "properties": {} },
+    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
+      strict=true,
+    ),
+    execution_mode,
+  }
+}
+
+///|
+fn end_hook_tool_result_text(text : String) -> @agent_loop.ToolResult {
+  {
+    content: [@agent_loop.InputMessageContent::Text(text)],
+    details: {},
+    is_error: false,
+    structured_content: None,
+    usage: None,
+  }
+}
+
+///|
+async test "parallel tool calls run concurrently and keep tool results in source order" {
+  let llm = EndHookLLM::new([
+    end_hook_assistant(
+      [
+        end_hook_tool_call("echo", { "value": "first" }, id="tool-1"),
+        end_hook_tool_call("echo", { "value": "second" }, id="tool-2"),
+      ],
+      stop_reason=ToolUse,
+    ),
+  ])
+  let gate : @aqueue.Queue[Unit] = @aqueue.Queue(kind=@aqueue.Unbounded)
+  let started : Array[String] = []
+  let mut overlap = false
+  let hook_ids : Array[String] = []
+  let transcript_ids : Array[String] = []
+  let events : Array[@agent_loop.AgentEvent] = []
+  let messages : Array[@agent_loop.AgentMessage] = []
+  let tools = [
+    end_hook_tool_def("echo", @agent_loop.ToolExecutionMode::Parallel),
+  ]
+  @async.with_timeout(1000, () => {
+    @agent_loop.run_agent_loop(
+      llm,
+      "",
+      messages,
+      tools,
+      [end_hook_user("echo both")],
+      tool_executor=(call, _) => {
+        started.push(call.id)
+        if call.id == "tool-1" {
+          gate.get()
+          @async.sleep(1)
+        } else {
+          gate.put(())
+        }
+        if started.length() > 1 {
+          overlap = true
+        }
+        end_hook_tool_result_text("echo:\{call.id}")
+      },
+      finish_turn_hook=(transcript, results) => {
+        for result in results {
+          hook_ids.push(result.tool_call_id)
+        }
+        for message in transcript {
+          if message is ToolResult(result) {
+            transcript_ids.push(result.tool_call_id)
+          }
+        }
+        Some(End)
+      },
+      event_sink=(event, _) => events.push(event),
+    )
+  })
+  assert_true(overlap)
+  json_inspect(events.map(end_hook_event_name), content=[
+    "agent_start", "turn_start", "message_start", "message_end", "message_start",
+    "message_end", "tool_execution_start", "tool_execution_start", "tool_execution_end",
+    "tool_execution_end", "message_start", "message_end", "message_start", "message_end",
+    "turn_end", "agent_end",
+  ])
+  let end_ids = events.filter_map(event => {
+    if event is ToolExecutionEnd(result) {
+      Some(result.tool_call_id)
+    } else {
+      None
+    }
+  })
+  json_inspect(end_ids, content=["tool-2", "tool-1"])
+  let result_message_ids = events.filter_map(event => {
+    if event is MessageEnd(ToolResult(result)) {
+      Some(result.tool_call_id)
+    } else {
+      None
+    }
+  })
+  json_inspect(result_message_ids, content=["tool-1", "tool-2"])
+  json_inspect(hook_ids, content=["tool-1", "tool-2"])
+  json_inspect(transcript_ids, content=["tool-1", "tool-2"])
+  json_inspect(messages.map(end_hook_message_role), content=[
+    "user", "assistant", "toolResult", "toolResult",
+  ])
+}
+
+///|
+async test "tool_execution sequential runs the whole batch serially" {
+  let llm = EndHookLLM::new([
+    end_hook_assistant(
+      [
+        end_hook_tool_call("echo", { "value": "first" }, id="tool-1"),
+        end_hook_tool_call("echo", { "value": "second" }, id="tool-2"),
+      ],
+      stop_reason=ToolUse,
+    ),
+  ])
+  let log : Array[String] = []
+  let mut active = 0
+  let mut max_active = 0
+  let hook_ids : Array[String] = []
+  let messages : Array[@agent_loop.AgentMessage] = []
+  let tools = [
+    end_hook_tool_def("echo", @agent_loop.ToolExecutionMode::Parallel),
+  ]
+  @async.with_timeout(1000, () => {
+    @agent_loop.run_agent_loop(
+      llm,
+      "",
+      messages,
+      tools,
+      [end_hook_user("echo both")],
+      tool_execution=Sequential,
+      tool_executor=(call, _) => {
+        active += 1
+        if active > max_active {
+          max_active = active
+        }
+        log.push("\{call.id}:start")
+        @async.sleep(1)
+        log.push("\{call.id}:end")
+        active -= 1
+        end_hook_tool_result_text("echo:\{call.id}")
+      },
+      finish_turn_hook=(_, results) => {
+        for result in results {
+          hook_ids.push(result.tool_call_id)
+        }
+        Some(End)
+      },
+    )
+  })
+  assert_eq(max_active, 1)
+  json_inspect(log, content=[
+    "tool-1:start", "tool-1:end", "tool-2:start", "tool-2:end",
+  ])
+  json_inspect(hook_ids, content=["tool-1", "tool-2"])
+}
+
+///|
+async test "length-truncated assistant messages fail tool calls without executing them" {
+  let llm = EndHookLLM::new([
+    end_hook_assistant(
+      [end_hook_tool_call("echo", { "value": "hel" }, id="tool-1")],
+      stop_reason=Length,
+    ),
+    end_hook_assistant([end_hook_text("done")], stop_reason=Stop),
+  ])
+  let messages : Array[@agent_loop.AgentMessage] = []
+  let events : Array[@agent_loop.AgentEvent] = []
+  let mut executed = false
+  @async.with_timeout(1000, () => {
+    @agent_loop.run_agent_loop(
+      llm,
+      "",
+      messages,
+      [end_hook_tool_def("echo", @agent_loop.ToolExecutionMode::Parallel)],
+      [end_hook_user("echo something")],
+      tool_executor=(_, _) => {
+        executed = true
+        end_hook_tool_result()
+      },
+      event_sink=(event, _) => events.push(event),
+    )
+  })
+  assert_false(executed)
+  assert_eq(llm.cursor, 2)
+  let tool_ends = events.filter_map(event => {
+    match event {
+      @agent_loop.AgentEvent::ToolExecutionEnd(result) => Some(result)
+      _ => None
+    }
+  })
+  guard tool_ends is [result, ..] else { fail("missing tool execution end") }
+  assert_true(result.is_error)
+  assert_true(
+    match result.content {
+      [Text(text)] => text.contains("output token limit")
+      _ => false
+    },
+  )
+  json_inspect(messages.map(end_hook_message_role), content=[
+    "user", "assistant", "toolResult", "assistant",
+  ])
+}
+
+///|
+async test "a sequential tool forces the whole batch to run serially" {
+  let llm = EndHookLLM::new([
+    end_hook_assistant(
+      [
+        end_hook_tool_call("fast", {}, id="tool-1"),
+        end_hook_tool_call("slow", {}, id="tool-2"),
+      ],
+      stop_reason=ToolUse,
+    ),
+  ])
+  let log : Array[String] = []
+  let mut active = 0
+  let mut max_active = 0
+  let messages : Array[@agent_loop.AgentMessage] = []
+  let tools = [
+    end_hook_tool_def("fast", @agent_loop.ToolExecutionMode::Parallel),
+    end_hook_tool_def("slow", @agent_loop.ToolExecutionMode::Sequential),
+  ]
+  @async.with_timeout(1000, () => {
+    @agent_loop.run_agent_loop(
+      llm,
+      "",
+      messages,
+      tools,
+      [end_hook_user("run both")],
+      tool_executor=(call, _) => {
+        active += 1
+        if active > max_active {
+          max_active = active
+        }
+        log.push("\{call.id}:start")
+        @async.sleep(1)
+        log.push("\{call.id}:end")
+        active -= 1
+        end_hook_tool_result_text(call.name)
+      },
+      finish_turn_hook=(_, _) => Some(End),
+    )
+  })
+  assert_eq(max_active, 1)
+  json_inspect(log, content=[
+    "tool-1:start", "tool-1:end", "tool-2:start", "tool-2:end",
+  ])
 }

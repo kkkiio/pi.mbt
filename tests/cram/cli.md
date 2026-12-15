@@ -184,7 +184,7 @@ image-contract-ok
 fixture 禁止联网,并检查第二轮请求确实携带工具结果;配置目录和凭证都隔离。
 
 检查器验证子进程成功退出、stdout 每行都能解析为 JSON、最终回复和生命周期,
-然后保留完整的 `message_update` / `tool_execution_*` 行作为快照。
+然后保留完整的 `message_update` / `tool_execution_*` / toolResult message 行作为快照。
 换行与引号故意放在文本 delta 中,覆盖 JSONL 转义;不把时间戳纳入快照。
 真实 provider 的补充覆盖仍在 `tests/live/deepseek.md`。
 
@@ -197,7 +197,9 @@ $ node tests/cram/testdata/json-cli.mjs
 {"type":"tool_execution_start","toolCallId":"call_offline","toolName":"bash","args":{"command":"echo pim-offline"}}
 {"type":"tool_execution_update","toolCallId":"call_offline","toolName":"bash","args":{"command":"echo pim-offline"},"partialResult":{"content":[],"details":{}}}
 {"type":"tool_execution_update","toolCallId":"call_offline","toolName":"bash","args":{"command":"echo pim-offline"},"partialResult":{"content":[{"type":"text","text":"pim-offline\n"}],"details":{"truncation":null,"fullOutputPath":null}}}
-{"type":"tool_execution_end","toolCallId":"call_offline","toolName":"bash","content":[{"type":"text","text":"pim-offline\n"}],"isError":false}
+{"type":"tool_execution_end","toolCallId":"call_offline","toolName":"bash","result":{"content":[{"type":"text","text":"pim-offline\n"}],"details":{"truncation":null,"fullOutputPath":null}},"isError":false}
+{"type":"message_start","message":{"role":"toolResult","toolCallId":"call_offline","toolName":"bash","content":[{"type":"text","text":"pim-offline\n"}],"isError":false,"timestamp":0,"details":{"truncation":null,"fullOutputPath":null}}}
+{"type":"message_end","message":{"role":"toolResult","toolCallId":"call_offline","toolName":"bash","content":[{"type":"text","text":"pim-offline\n"}],"isError":false,"timestamp":0,"details":{"truncation":null,"fullOutputPath":null}}}
 {"type":"message_update","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_start","contentIndex":0}}
 {"type":"message_update","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"pim-offline"}}
 {"type":"message_update","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"\n\"complete\""}}

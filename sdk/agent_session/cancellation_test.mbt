@@ -119,6 +119,7 @@ async test "a tool result survives cancellation while its last update is being d
     output_schema: None,
     exposure: @tools.ToolExposure::Direct,
     constrained_sampling: @agent_loop.JsonSchema(strict=true),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (_, _, update) => {
       update([Text("progress")], {})
       {
@@ -554,6 +555,7 @@ async test "a tool update listener error cancels and cleans the running tool" {
     output_schema: None,
     exposure: @tools.ToolExposure::Direct,
     constrained_sampling: @agent_loop.JsonSchema(strict=true),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (_, _, update) => {
       defer {
         cleaned = true

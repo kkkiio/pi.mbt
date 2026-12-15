@@ -519,6 +519,7 @@ fn fake_tool(name : String) -> @tools.ToolDefinition {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: fake_tool_execute,
   }
 }
@@ -637,6 +638,7 @@ fn abort_batch_tools(log : Array[String]) -> @tools.ToolRegistry {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Sequential,
     execute: (_, _, on_update) => {
       log.push("started")
       defer log.push("cleanup")
@@ -654,6 +656,7 @@ fn abort_batch_tools(log : Array[String]) -> @tools.ToolRegistry {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Sequential,
     execute: (_, _, on_update) => {
       log.push("marker")
       blocking_execute("marker", {}, on_update)
@@ -721,6 +724,206 @@ async test "interrupt during a running tool cancels it and records aborted resul
 }
 
 ///|
+async test "parallel tool results keep source order when completion order differs" {
+  let gate = @async.Semaphore(1, initial_value=0)
+  let registry = @tools.ToolRegistry()
+  registry.register_tool(
+    @tools.ToolDefinition::new(
+      name="echo",
+      description="echo the id",
+      parameters={
+        "type": "object",
+        "properties": { "id": { "type": "string" } },
+        "required": ["id"],
+      },
+      execute=(_, args, _) => {
+        let id = match args {
+          { "id": String(id), .. } => id
+          _ => fail("missing id")
+        }
+        if id == "first" {
+          gate.acquire()
+          @async.sleep(1)
+        } else {
+          gate.release()
+        }
+        {
+          content: [@agent_loop.InputMessageContent::Text("echo:\{id}")],
+          details: {},
+          is_error: false,
+          structured_content: None,
+          usage: None,
+        }
+      },
+    ),
+  )
+  let inner = @faux.FauxLLM()
+  inner.set_responses([
+    @faux.faux_message(
+      [
+        @faux.faux_tool_call("echo", { "id": "first" }, id="call-1"),
+        @faux.faux_tool_call("echo", { "id": "second" }, id="call-2"),
+      ],
+      stop_reason=@agent_loop.StopReason::ToolUse,
+    ),
+    @faux.faux_message([@faux.faux_text("done")]),
+  ])
+  let llm = ContextCapturingLLM::{ inner, contexts: [], }
+  let journal = @agent_session.InMemorySessionJournal()
+  let session = @agent_session.AgentSession(
+    llm,
+    journal~,
+    tool_registry=registry,
+    active_tools=["echo"],
+  )
+  let end_ids : Array[String] = []
+  session.subscribe(event => {
+    if event is Loop(ToolExecutionEnd(result)) {
+      end_ids.push(result.tool_call_id)
+    }
+  })
+  @async.with_timeout(1000, () => session.prompt([user_message("start")]))
+  json_inspect(end_ids, content=["call-2", "call-1"])
+  assert_eq(
+    context_lines(llm.contexts[1]),
+    "user: start\nassistant: <non-text> <non-text>\ntoolResult: echo:first\ntoolResult: echo:second",
+  )
+  assert_eq(
+    context_lines(session.messages().to_owned()),
+    "user: start\nassistant: <non-text> <non-text>\ntoolResult: echo:first\ntoolResult: echo:second\nassistant: done",
+  )
+}
+
+///|
+async test "aborting a parallel batch during preflight answers every call in source order" {
+  let log : Array[String] = []
+  let registry = @tools.ToolRegistry()
+  registry.register_tool(
+    @tools.ToolDefinition::new(
+      name="slow",
+      description="must not execute after preflight abort",
+      parameters={ "type": "object", "properties": {} },
+      execute=(_, _, on_update) => {
+        log.push("started")
+        blocking_execute("slow", {}, on_update)
+      },
+    ),
+  )
+  let journal = @agent_session.InMemorySessionJournal()
+  let llm = @faux.FauxLLM::FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [
+        @faux.faux_tool_call("slow", {}, id="tool-1"),
+        @faux.faux_tool_call("slow", {}, id="tool-2"),
+        @faux.faux_tool_call("slow", {}, id="tool-3"),
+      ],
+      stop_reason=@agent_loop.StopReason::ToolUse,
+    ),
+  ])
+  let session = @agent_session.AgentSession(
+    llm,
+    journal~,
+    tool_registry=registry,
+    active_tools=["slow"],
+  )
+  let starts : Array[String] = []
+  session.subscribe(event => {
+    if event is Loop(ToolExecutionStart(call)) {
+      starts.push(call.id)
+      if call.id == "tool-2" {
+        session.abort()
+      }
+    }
+  })
+  @async.with_timeout(1000, () => session.prompt([user_message("go")]))
+  assert_eq(log, [])
+  json_inspect(starts, content=["tool-1", "tool-2", "tool-3"])
+  let results = journal
+    .get_entries()
+    .filter_map(entry => {
+      match entry.content {
+        Message(@agent_loop.AgentMessage::ToolResult(result)) => Some(result)
+        _ => None
+      }
+    })
+  assert_eq(results.map(result => result.tool_call_id), [
+    "tool-1", "tool-2", "tool-3",
+  ])
+  for result in results {
+    assert_true(result.is_error)
+    assert_eq(input_text(result.content), "Operation aborted")
+  }
+}
+
+///|
+async test "aborting a parallel tool batch answers every call in source order" {
+  let log : Array[String] = []
+  let registry = @tools.ToolRegistry()
+  for name in ["slow-a", "slow-b"] {
+    let tool_name = name
+    registry.register_tool(
+      @tools.ToolDefinition::new(
+        name=tool_name,
+        description="blocks until cancelled",
+        parameters={ "type": "object", "properties": {} },
+        execute=(_, _, on_update) => {
+          log.push("\{tool_name}:started")
+          defer log.push("\{tool_name}:cleanup")
+          blocking_execute(tool_name, {}, on_update)
+        },
+      ),
+    )
+  }
+  let journal = @agent_session.InMemorySessionJournal()
+  let llm = @faux.FauxLLM::FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [
+        @faux.faux_tool_call("slow-a", {}, id="call-a"),
+        @faux.faux_tool_call("slow-b", {}, id="call-b"),
+      ],
+      stop_reason=@agent_loop.StopReason::ToolUse,
+    ),
+  ])
+  let session = @agent_session.AgentSession(
+    llm,
+    journal~,
+    tool_registry=registry,
+    active_tools=["slow-a", "slow-b"],
+  )
+  @async.with_task_group() <| group => {
+    group.spawn_bg(async fn() {
+      @async.with_timeout(1000, () => {
+        while log.length() < 2 {
+          @async.pause()
+        }
+      })
+      session.abort()
+    })
+    session.prompt([user_message("go")])
+  }
+  let started = log.filter(item => item.has_suffix(":started"))
+  let cleaned = log.filter(item => item.has_suffix(":cleanup"))
+  assert_eq(started.length(), 2)
+  assert_eq(cleaned.length(), 2)
+  let results = journal
+    .get_entries()
+    .filter_map(entry => {
+      match entry.content {
+        Message(@agent_loop.AgentMessage::ToolResult(result)) => Some(result)
+        _ => None
+      }
+    })
+  assert_eq(results.length(), 2)
+  assert_eq(results.map(result => result.tool_call_id), ["call-a", "call-b"])
+  for result in results {
+    assert_true(result.is_error)
+    assert_eq(input_text(result.content), "Operation aborted")
+  }
+}
+
+///|
 async fn probe_execute(
   _id : String,
   _args : Json,
@@ -751,6 +954,7 @@ fn probe_tools(log : Array[String]) -> @tools.ToolRegistry {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (id, args, on_update) => {
       log.push("probe")
       probe_execute(id, args, on_update)
@@ -764,6 +968,16 @@ fn probe_tools(log : Array[String]) -> @tools.ToolRegistry {
 ///
 /// 投影可能 raise(snapshot 不合约的 `toolcall_start`),而闭包类型没有 raise,
 /// 所以这里用循环把 raise 留在函数体里。
+let tool_timestamp_pattern : @string.Regex = @string.Regex::unsafe_from_string(
+  "\"timestamp\":[0-9]+",
+)
+
+///|
+fn normalize_tool_timestamps(text : String) -> String {
+  tool_timestamp_pattern.replace_by(text, _ => "\"timestamp\":0").to_owned()
+}
+
+///|
 fn event_lines(
   events : Array[@agent_session.AgentSessionEvent],
 ) -> String raise {
@@ -773,7 +987,13 @@ fn event_lines(
     if !out.is_empty() {
       out.write_string("\n")
     }
-    out.write_string(@agent_session.to_pi_json(event).stringify())
+    let line = @agent_session.to_pi_json(event).stringify()
+    match event {
+      Loop(MessageStart(ToolResult(_)))
+      | Loop(MessageEnd(ToolResult(_)))
+      | Loop(TurnEnd(_, _)) => out.write_string(normalize_tool_timestamps(line))
+      _ => out.write_string(line)
+    }
   }
   out.to_string()
 }
@@ -1201,7 +1421,7 @@ async test "auto-retry window resets after each successful response" {
       #|{"type":"message_end","message":{"role":"user","content":[{"type":"text","text":"go"}],"timestamp":1786903823973}}
       #|{"type":"message_start","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"pending","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0}}
       #|{"type":"message_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"overloaded_error"}}
-      #|{"type":"turn_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"overloaded_error"},"toolCalls":[]}
+      #|{"type":"turn_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"overloaded_error"},"toolResults":[]}
       #|{"type":"agent_end"}
       #|{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":1,"errorMessage":"overloaded_error"}
       #|{"type":"agent_start"}
@@ -1210,12 +1430,14 @@ async test "auto-retry window resets after each successful response" {
       #|{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"call-probe","name":"probe","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"toolUse","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0}}
       #|{"type":"auto_retry_end","success":true,"attempt":1,"finalError":null}
       #|{"type":"tool_execution_start","toolCallId":"call-probe","toolName":"probe","args":{}}
-      #|{"type":"tool_execution_end","toolCallId":"call-probe","toolName":"probe","content":[{"type":"text","text":"probe-ok"}],"isError":false}
-      #|{"type":"turn_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"call-probe","name":"probe","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"toolUse","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0},"toolCalls":["probe"]}
+      #|{"type":"tool_execution_end","toolCallId":"call-probe","toolName":"probe","result":{"content":[{"type":"text","text":"probe-ok"}],"details":{}},"isError":false}
+      #|{"type":"message_start","message":{"role":"toolResult","toolCallId":"call-probe","toolName":"probe","content":[{"type":"text","text":"probe-ok"}],"isError":false,"timestamp":0,"details":{}}}
+      #|{"type":"message_end","message":{"role":"toolResult","toolCallId":"call-probe","toolName":"probe","content":[{"type":"text","text":"probe-ok"}],"isError":false,"timestamp":0,"details":{}}}
+      #|{"type":"turn_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"call-probe","name":"probe","arguments":{}}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"toolUse","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0},"toolResults":[{"role":"toolResult","toolCallId":"call-probe","toolName":"probe","content":[{"type":"text","text":"probe-ok"}],"isError":false,"timestamp":0,"details":{}}]}
       #|{"type":"turn_start"}
       #|{"type":"message_start","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"pending","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0}}
       #|{"type":"message_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"rate limit exceeded"}}
-      #|{"type":"turn_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"rate limit exceeded"},"toolCalls":[]}
+      #|{"type":"turn_end","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"error","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0,"errorMessage":"rate limit exceeded"},"toolResults":[]}
       #|{"type":"agent_end"}
       #|{"type":"auto_retry_start","attempt":1,"maxAttempts":3,"delayMs":1,"errorMessage":"rate limit exceeded"}
       #|{"type":"agent_start"}
@@ -1223,7 +1445,7 @@ async test "auto-retry window resets after each successful response" {
       #|{"type":"message_start","message":{"role":"assistant","content":[],"api":"faux","provider":"faux","model":"faux-1","stopReason":"pending","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0}}
       #|{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"stop","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0}}
       #|{"type":"auto_retry_end","success":true,"attempt":1,"finalError":null}
-      #|{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"stop","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0},"toolCalls":[]}
+      #|{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"stop","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0},"toolResults":[]}
       #|{"type":"agent_end"}
     ),
   )
