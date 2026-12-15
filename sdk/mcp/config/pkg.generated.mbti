@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp/config"
+
+import {
+  "KKKIIO/pi/sdk/mcp/local",
+  "KKKIIO/pi/sdk/mcp/remote",
+}
+
+// Values
+pub fn load_mcp_config(config_dir~ : String, cwd~ : String) -> McpConfig
+
+// Errors
+
+// Types and methods
+pub(all) struct McpConfig {
+  local_servers : Array[@local.LocalMcpServerConfig]
+  remote_servers : Array[@remote.RemoteMcpServerConfig]
+  errors : Array[String]
+}
+
+// Type aliases
+
+// Traits

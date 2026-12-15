@@ -1,5 +1,6 @@
 import {
   "KKKIIO/pi/sdk/session_storage/session_files",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
@@ -11,6 +12,11 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/acp_agent",
+  "KKKIIO/pi/sdk/mcp",
+  "KKKIIO/pi/sdk/mcp/config" @mcp_config,
+  "KKKIIO/pi/sdk/mcp/local" @mcp_local,
+  "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,
+  "KKKIIO/pi/sdk/tools",
 }
 
 pkgtype(kind: "executable")
@@ -18,5 +24,8 @@ pkgtype(kind: "executable")
 supported_targets = "+native"
 
 options(
-  "allow-experimental-packages": [ "moonbitlang/core/async/stdio" ],
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/stdio",
+  ],
 )

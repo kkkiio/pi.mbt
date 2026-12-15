@@ -1,0 +1,37 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp/local"
+
+import {
+  "KKKIIO/pi/sdk/mcp",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct LocalMcpManager {
+  // private fields
+}
+pub fn LocalMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
+pub async fn LocalMcpManager::close(Self) -> Unit
+pub async fn LocalMcpManager::connect(ArrayView[LocalMcpServerConfig], group~ : @async.TaskGroup) -> Self
+pub fn LocalMcpManager::errors(Self) -> Array[String]
+pub fn LocalMcpManager::tools(Self) -> Array[@tools.ToolDefinition]
+
+pub(all) struct LocalMcpServerConfig {
+  name : String
+  description : String
+  enabled : Bool
+  timeout_seconds : Double
+  command : String
+  args : Array[String]
+  env : Map[String, String]
+  cwd : String?
+}
+
+// Type aliases
+
+// Traits

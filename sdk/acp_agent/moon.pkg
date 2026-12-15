@@ -5,6 +5,7 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/session_storage/session_files",
   "moonbitlang/core/async",
   "moonbitlang/core/async/aqueue",

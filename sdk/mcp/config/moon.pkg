@@ -1,0 +1,14 @@
+import {
+  "KKKIIO/pi/sdk/mcp/local" @mcp_local,
+  "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/x/fs" @xfs,
+}
+
+supported_targets = "+native"
+
+import {
+  "KKKIIO/pi/sdk/coding_agent",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

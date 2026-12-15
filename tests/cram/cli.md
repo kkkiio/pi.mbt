@@ -240,3 +240,20 @@ acp-contract-ok
 $ node tests/cram/testdata/acp-queue-cli.mjs
 acp-queue-contract-ok
 ```
+
+## MCP 工具
+
+离线桩验证用户级 `mcp.json` 的连接、环境变量展开、失败 server 跳过，以及
+`codemode` 脚本调用 MCP 工具时拿到完整 `CallToolResult`（包括 `isError` 结果）：
+
+```mooncram
+$ node tests/cram/testdata/mcp-cli.mjs
+mcp-contract-ok
+```
+
+ACP 模式使用同一个配置连接 MCP，并把工具接入会话；进程退出时关闭 stdio 子进程：
+
+```mooncram
+$ node tests/cram/testdata/mcp-acp-cli.mjs
+mcp-acp-contract-ok
+```
