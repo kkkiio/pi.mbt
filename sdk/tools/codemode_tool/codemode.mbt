@@ -22,6 +22,7 @@ pub fn new_codemode_tool_definition(
 ) -> @tools.ToolDefinition {
   @tools.ToolDefinition::new(
     name=CODEMODE_TOOL_NAME,
+    execution_mode=if journal is Some(_) { Sequential } else { Parallel },
     prompt_guidelines=[
       "Use codemode to batch independent tool calls (Promise.allSettled), chain them, or filter large output, instead of many separate calls.",
     ],
