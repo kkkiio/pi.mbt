@@ -187,8 +187,12 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
     guard !c.id.is_empty() && !c.name.is_empty() else {
       fail("Incomplete tool call")
     }
-    let arguments = @json.parse(c.args.to_string())
-    guard arguments is Object(_) else { fail("Invalid tool arguments") }
+    let arguments = match
+      (Some(@json.parse(c.args.to_string())) catch { _ => None }) {
+      Some(Object(_) as args) => args
+      _ if reason is Length => Json::empty_object()
+      _ => fail("Invalid tool arguments")
+    }
     content[c.pos] = ToolCall(
       { id: c.id, name: c.name, arguments, },
       signature=null,
