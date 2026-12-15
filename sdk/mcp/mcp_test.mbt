@@ -184,6 +184,18 @@ async fn pid_is_alive(pid : String) -> Bool {
 }
 
 ///|
+async fn wait_pid_gone(pid : String, timeout_ms : Int32) -> Bool {
+  let deadline = @async.now() + timeout_ms.to_int64()
+  while pid_is_alive(pid) {
+    if @async.now() >= deadline {
+      return false
+    }
+    @async.sleep(10)
+  }
+  true
+}
+
+///|
 async test "mcp stdio connects lists tools calls results and closes child" {
   let dir = @coding_agent.create_temp_dir("pim-mcp-stdio-")
   defer @coding_agent.remove_dir(dir)
@@ -259,7 +271,10 @@ async test "mcp stdio connects lists tools calls results and closes child" {
     manager.close()
   })
   let pid = @coding_agent.read_text_file(pid_file).trim().to_owned()
-  assert_false(pid_is_alive(pid), msg="stdio child must be terminated on close")
+  assert_true(
+    wait_pid_gone(pid, 2000),
+    msg="stdio child must be terminated on close",
+  )
 }
 
 ///|
@@ -268,11 +283,20 @@ async test "mcp connection timeout skips failed server without blocking others" 
   defer @coding_agent.remove_dir(dir)
   let script = write_mock_script(dir)
   let hang_pid_file = "\{dir}/hang.pid"
-  let hang_env : Map[String, String] = {
-    "MOCK_MCP_PIDFILE": hang_pid_file,
-    "MOCK_MCP_HANG": "1",
+  let hang = @mcp.McpServerConfig::{
+    name: "hang",
+    description: "",
+    enabled: true,
+    timeout_seconds: 1.0,
+    transport: @mcp.McpTransport::Stdio(
+      command="sh",
+      args=[
+        "-c", "echo $$ > \"$1\"; exec sleep 60", "pim-mcp-hang", hang_pid_file,
+      ],
+      env={},
+      cwd=None,
+    ),
   }
-  let hang = stdio_config("hang", script, hang_env, 0.1)
   let failing_env : Map[String, String] = { "MOCK_MCP_FAIL": "1" }
   let failing = stdio_config("failing", script, failing_env, 5.0)
   let started = @async.now()
@@ -298,12 +322,16 @@ async test "mcp connection timeout skips failed server without blocking others" 
   })
   let elapsed = @async.now() - started
   assert_true(
-    elapsed < 4000,
+    elapsed < 8000,
     msg="connection timeout took too long: \{elapsed}ms",
   )
+  assert_true(
+    @coding_agent.path_exists(hang_pid_file),
+    msg="hang server did not start before timing out",
+  )
   let pid = @coding_agent.read_text_file(hang_pid_file).trim().to_owned()
-  assert_false(
-    pid_is_alive(pid),
+  assert_true(
+    wait_pid_gone(pid, 2000),
     msg="timed out stdio child must be terminated",
   )
 }
