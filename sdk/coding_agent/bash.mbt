@@ -1,70 +1,26 @@
 ///|
+pub using @bash_tool {type BashExecParams, type BashExecError}
+
+///|
 pub const BASH_TOOL_NAME = "bash"
 
 ///|
 pub fn new_bash_tool_definition(
   cwd~ : String = @env.current_dir().unwrap(),
-  exec~ : async (BashExecParams) -> Int32 = local_bash_exec,
+  exec~ : async (@bash_tool.BashExecParams) -> Int32 = @bash_tool.local_bash_exec,
 ) -> @tools.ToolDefinition {
-  @tools.ToolDefinition::new(
-    name=BASH_TOOL_NAME,
-    prompt_guidelines=["Use bash for file operations like ls, rg, find"],
-    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
-    parameters={
-      "type": "object",
-      "properties": {
-        "command": {
-          "type": "string",
-          "description": "The bash command to execute",
-        },
-        "timeout": {
-          "type": "integer",
-          "description": "Optional timeout in seconds",
-          "minimum": 1,
-        },
-      },
-      "required": ["command"],
-      "additionalProperties": false,
-    },
-    output_schema=Some(bash_output_schema),
-    execute=(_, input, on_update) => {
+  let tool = @bash_tool.new_bash_tool_definition(cwd~, exec~)
+  {
+    ..tool,
+    description: "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    execute: (_, input, on_update) => {
       execute_bash_tool(cwd, input, on_update~, exec~)
     },
-  )
-}
-
-///|
-let bash_output_schema : Json = {
-  "type": "object",
-  "properties": {
-    "output": {
-      "type": "string",
-      "description": "Combined stdout and stderr, possibly truncated",
-    },
-    "truncated": { "type": "boolean" },
-    "full_output_path": {
-      "type": "string",
-      "description": "Full output, when truncated",
-    },
-    "exit_code": { "type": "number" },
-    "wall_time_seconds": { "type": "number" },
-  },
-  "required": ["output", "truncated", "exit_code", "wall_time_seconds"],
+  }
 }
 
 ///|
 const STRUCTURED_OUTPUT_MAX_BYTES : Int32 = 1024 * 1024
-
-///|
-pub(all) struct BashExecParams {
-  command : String
-  cwd : String
-  timeout : Int32?
-  /// Synchronous callback invoked on stdout and stderr chunks.
-  on_data : ((BytesView) -> Unit)?
-  override_envs : Map[String, String]
-  inherit_env : Bool
-}
 
 ///|
 #derive(FromJson)

@@ -1,0 +1,14 @@
+import {
+  "moonbitlang/core/async",
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/tools",
+  "KKKIIO/pi/sdk/tools/bash_tool",
+  "KKKIIO/pi/sdk/providers/opencode",
+  "moonbitlang/core/env",
+} for "test"
+
+supported_targets = "native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
