@@ -6,7 +6,7 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
@@ -95,8 +95,6 @@ pub fn tools_guidelines_system_prompt_contributor(@tools.ToolRegistry) -> (Array
 
 pub fn write_bytes_file(String, Bytes) -> Unit raise FsError
 
-pub fn write_file_atomically(String, Bytes, permission? : Int32) -> Unit raise FsError
-
 // Errors
 pub(all) suberror BashExecError {
   TimedOut(Int32)
@@ -143,14 +141,14 @@ type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub struct FsFile {
-  fd : Int32
+  // private fields
 }
 pub fn FsFile::close(Self) -> Unit
-pub async fn FsFile::write(Self, &@io.Data) -> Unit
+pub async fn FsFile::flush_partial_data(Self) -> Unit
+pub async fn FsFile::write(Self, BytesView) -> Unit raise @io.WriterError
 pub fn FsFile::write_bytes(Self, Bytes) -> Unit raise FsError
-pub async fn FsFile::write_once(Self, Bytes, offset~ : Int32, len~ : Int32) -> Int32
-pub async fn FsFile::write_reader(Self, &@io.Reader) -> Unit
-pub impl @io.Writer for FsFile
+pub async fn FsFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for FsFile
 
 pub(all) struct FullOutput {
   content : String
@@ -162,12 +160,13 @@ pub struct LazyFile {
   append : Bool
   permission : Int32
   mut file : FsFile?
+  // private fields
 }
 pub fn LazyFile::close(Self) -> Unit
-pub async fn LazyFile::write(Self, &@io.Data) -> Unit
-pub async fn LazyFile::write_once(Self, Bytes, offset~ : Int32, len~ : Int32) -> Int32
-pub async fn LazyFile::write_reader(Self, &@io.Reader) -> Unit
-pub impl @io.Writer for LazyFile
+pub async fn LazyFile::flush_partial_data(Self) -> Unit
+pub async fn LazyFile::write(Self, BytesView) -> Unit raise @io.WriterError
+pub async fn LazyFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for LazyFile
 
 pub struct NdJsonStream {
   // private fields
@@ -183,7 +182,7 @@ pub struct NdJsonStreams[R, W] {
 pub fn[R, W] NdJsonStreams::close(Self[R, W]) -> Unit
 pub fn[R, W] NdJsonStreams::new(R, W) -> Self[R, W]
 pub fn[R, W] NdJsonStreams::new_stream(Self[R, W]) -> NdJsonStream
-pub async fn[R : @io.Reader, W : @io.Writer] NdJsonStreams::run(Self[R, W]) -> Unit
+pub async fn[R : @io.BinaryReader, W : @io.BinaryWriter] NdJsonStreams::run(Self[R, W]) -> Unit
 
 pub struct OutputAccumulator {
   max_lines : Int32
@@ -250,13 +249,6 @@ pub(all) enum SessionPick {
 pub fn SessionPick::equal(Self, Self) -> Bool
 pub fn SessionPick::not_equal(Self, Self) -> Bool
 pub fn SessionPick::to_repr(Self) -> @debug.Repr
-
-type SidecarProcess
-pub fn SidecarProcess::kill(Self) -> Unit
-pub fn SidecarProcess::spawn(String) -> Self
-
-type SidecarStdin
-pub impl @io.Writer for SidecarStdin
 
 #derive(@debug.Debug)
 pub struct Skill {

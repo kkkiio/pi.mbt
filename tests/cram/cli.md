@@ -13,7 +13,7 @@ defaults:
 `pim --help` 把用法输出到 stdout 并以 0 退出:
 
 ```mooncram
-$ moon run --target js cmd/pim -- --help
+$ moon run --target native cmd/pim -- --help
 Usage: pim [options] [args...]
 
 Arguments:
@@ -28,7 +28,7 @@ Options:
   --session-dir <session_dir>  directory to store session JSONL files (default: <config>/sessions/<cwd>) [env: PIM_SESSION_DIR]
   --mode <mode>                output mode: text or json (default text)
   --thinking <thinking>        thinking effort level: low, high (default), or max
-  --tools <tools>              comma-separated tools to enable (default: bash,codemode,web_search) [env: PIM_TOOLS]
+  --tools <tools>              comma-separated tools to enable (default: bash,web_search) [env: PIM_TOOLS]
 ```
 
 ## 会话参数
@@ -39,7 +39,7 @@ Options:
 两个参数互斥,这一条在参数阶段就被拒绝 —— 不读凭证、不碰网络:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- --no-session -c -p hi
+$ moon run --target native cmd/pim -- --no-session -c -p hi
 Error: --no-session cannot be combined with --continue/--resume
 [1]
 ```
@@ -47,7 +47,7 @@ Error: --no-session cannot be combined with --continue/--resume
 `-c` 与 `-r` 同理互斥 —— 隐式让其中一个优先会无声忽略用户指定的选择器:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- -c -r xyz -p hi
+$ moon run --target native cmd/pim -- -c -r xyz -p hi
 Error: --continue cannot be combined with --resume
 [1]
 ```
@@ -56,7 +56,7 @@ Error: --continue cannot be combined with --resume
 目录下自然一个会话都没有,所以**不需要新增任何 fixture**:
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent DEEPSEEK_API_KEY=sk-fake moon run --target js cmd/pim -- -r xyz -p hi
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent DEEPSEEK_API_KEY=sk-fake moon run --target native cmd/pim -- -r xyz -p hi
 Error: no session matches 'xyz'
 [1]
 ```
@@ -68,14 +68,13 @@ $ node tests/cram/testdata/session-cli.mjs
 session-contract-ok
 ```
 
-## 非终端且没有 -p
+## 没有 -p
 
-没有 `-p` 时:stdin/stdout 都是终端才进全屏 TUI,否则(这里是 cram 的非终端环境)
-按 print 模式处理,而 print 模式必须有提示词 —— 诊断写入 stderr,退出码为 1:
+没有 `-p` 时按 print 模式处理,必须有提示词 —— 诊断写入 stderr,退出码为 1:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim --
-Error: no prompt (pass -p <prompt>, or run in a terminal for the TUI)
+$ moon run --target native cmd/pim --
+Error: no prompt (pass -p <prompt>)
 [1]
 ```
 
@@ -84,7 +83,7 @@ Error: no prompt (pass -p <prompt>, or run in a terminal for the TUI)
 `--mode` 只支持 text/json(与 pi 一致,rpc 未实现),错误同样是单行诊断:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- --mode rpc -p hi
+$ moon run --target native cmd/pim -- --mode rpc -p hi
 Error: mode 'rpc' is not supported yet
 [1]
 ```
@@ -94,7 +93,7 @@ Error: mode 'rpc' is not supported yet
 `-p` 缺省值由 argparse 拒绝;诊断写入 stderr(丢弃 usage 块),退出码为 1:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- -p
+$ moon run --target native cmd/pim -- -p
 Error: a value is required for '-p' but none was supplied
 [1]
 ```
@@ -102,7 +101,7 @@ Error: a value is required for '-p' but none was supplied
 ## 未知选项
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- --bogus
+$ moon run --target native cmd/pim -- --bogus
 Error: unexpected argument '--bogus' found
 [1]
 ```
@@ -113,7 +112,7 @@ Error: unexpected argument '--bogus' found
 诊断写入 stderr,退出码为 1:
 
 ```mooncram {output_stream: stderr}
-$ moon run --target js cmd/pim -- --mode yaml -p hi
+$ moon run --target native cmd/pim -- --mode yaml -p hi
 Error: invalid mode 'yaml' (expected text or json)
 [1]
 ```
@@ -126,7 +125,7 @@ Error: invalid mode 'yaml' (expected text or json)
 目录存在但没有 `auth.json`、`DEEPSEEK_API_KEY` 也没配时失败,退出码 1:
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent moon run --target js cmd/pim -- -p hi
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent moon run --target native cmd/pim -- -p hi
 Error: no DeepSeek API key (set DEEPSEEK_API_KEY, or add a "deepseek" entry to tests/cram/testdata/auth-absent/auth.json)
 [1]
 ```
@@ -134,7 +133,7 @@ Error: no DeepSeek API key (set DEEPSEEK_API_KEY, or add a "deepseek" entry to t
 `auth.json` 存在但 JSON 损坏时明确报错(不静默降级到环境变量):
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-invalid-json moon run --target js cmd/pim -- -p hi
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-invalid-json moon run --target native cmd/pim -- -p hi
 Error: tests/cram/testdata/auth-invalid-json/auth.json is not valid JSON: Invalid character 'n' at line 1, column 2
 [1]
 ```
@@ -143,7 +142,7 @@ Error: tests/cram/testdata/auth-invalid-json/auth.json is not valid JSON: Invali
 悄悄兜住,用户很难解释“为什么换了 key 没生效”:
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-oauth-credential moon run --target js cmd/pim -- -p hi
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-oauth-credential moon run --target native cmd/pim -- -p hi
 Error: tests/cram/testdata/auth-oauth-credential/auth.json: "deepseek" is not an api_key credential (expected {"type": "api_key", "key": "sk-..."})
 [1]
 ```
@@ -151,7 +150,7 @@ Error: tests/cram/testdata/auth-oauth-credential/auth.json: "deepseek" is not an
 `key` 为空同样不算凭证:
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-empty-key moon run --target js cmd/pim -- -p hi
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-empty-key moon run --target native cmd/pim -- -p hi
 Error: tests/cram/testdata/auth-empty-key/auth.json: "deepseek" is not an api_key credential (expected {"type": "api_key", "key": "sk-..."})
 [1]
 ```
@@ -163,7 +162,7 @@ Error: tests/cram/testdata/auth-empty-key/auth.json: "deepseek" is not an api_ke
 两者都只挂在首条消息上。不存在的路径是单行错误:
 
 ```mooncram {output_stream: stderr}
-$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent DEEPSEEK_API_KEY=sk-fake moon run --target js cmd/pim -- --no-session -p hi @missing.png
+$ PIM_CONFIG_DIR=tests/cram/testdata/auth-absent DEEPSEEK_API_KEY=sk-fake moon run --target native cmd/pim -- --no-session -p hi @missing.png
 Error: File not found: */missing.png (glob)
 [1]
 ```
@@ -216,4 +215,24 @@ $ node tests/cram/testdata/json-cli.mjs bash,codemode > /dev/null
 
 ```mooncram
 $ node tests/cram/testdata/json-cli.mjs bash,web_search > /dev/null
+```
+
+## ACP agent 契约
+
+`pim acp` 通过 stdio 走 ACP v1。离线桩覆盖：initialize、session/new、
+session/prompt（工具调用流式更新与最终文本）、session/load 恢复空会话或重放当前分支。
+
+```mooncram
+$ node tests/cram/testdata/acp-cli.mjs
+acp-contract-ok
+```
+
+## ACP prompt 队列与取消
+
+同一 session 上并发 `session/prompt` 按 FIFO 串行执行；`session/cancel` 同时
+取消正在执行的 turn 和队列里的等待请求。关闭或重新加载会话时，两类请求也都会收到取消结果。
+
+```mooncram
+$ node tests/cram/testdata/acp-queue-cli.mjs
+acp-queue-contract-ok
 ```

@@ -78,6 +78,16 @@ pub fn create(path : String, cwd~ : String) -> FileJournal {
 }
 
 ///|
+/// Creates a new journal at `path` and writes its header for `cwd` immediately.
+/// Raises if the file already exists or the header cannot be written.
+pub async fn create_persistent(path : String, cwd~ : String) -> FileJournal {
+  let file = create(path, cwd~)
+  errdefer file.close()
+  file.journal.flush()
+  file
+}
+
+///|
 /// Closes a journal and releases its file handle. May be called more than once.
 pub fn FileJournal::close(self : FileJournal) -> Unit {
   self.writer.closed = true
@@ -198,9 +208,11 @@ pub async fn open(path : String, cwd~ : String = "") -> FileJournal {
 ///|
 /// Lists session names without the `.jsonl` suffix in descending name order.
 /// A missing directory yields an empty list.
+#warnings("-unused_async")
 pub async fn list(dir : String) -> Array[String] {
+  guard @xfs.path_exists(dir) else { return [] }
   let names = []
-  for name in list_names(dir) {
+  for name in @xfs.read_dir(dir) {
     if name.has_suffix(".jsonl") {
       names.push(name[:name.length() - 6].to_owned())
     }

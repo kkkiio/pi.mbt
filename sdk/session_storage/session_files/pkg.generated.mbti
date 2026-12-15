@@ -8,6 +8,8 @@ import {
 // Values
 pub fn create(String, cwd~ : String) -> FileJournal
 
+pub async fn create_persistent(String, cwd~ : String) -> FileJournal
+
 pub async fn list(String) -> Array[String]
 
 pub async fn open(String, cwd? : String) -> FileJournal
