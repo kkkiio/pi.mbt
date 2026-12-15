@@ -88,7 +88,7 @@ pub extend JsonlSessionJournal with @agent_session.SessionJournal::{
 ///|
 /// Appends one batch. Entries become visible after any required writer call
 /// succeeds. A failed writer may have written a prefix, so reopen before retrying.
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn append(self, provisioned) {
   guard !self.appending && !self.failed else {
@@ -138,7 +138,7 @@ pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
       output.write_char('\n')
     }
     self.failed = true
-    self.writer.write(output.to_string())
+    self.writer.write(@utf8.encode(output.to_string()))
     self.failed = false
     self.flushed = true
   }
@@ -150,14 +150,14 @@ pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
 }
 
 ///|
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn get_entries(self) {
   self.entries
 }
 
 ///|
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn generate_id(self) {
   make_id(self.rand, self.ids)

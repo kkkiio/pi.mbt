@@ -30,7 +30,9 @@ async test "openai web-page streaming example" {
 
   let messages = []
   let final_message = @providers.read_responses_sse_stream(
-    @io.MemoryReader::MemoryReader() <| w => { w.write(response) },
+    @io.MemoryReader::MemoryReader(async fn(w) {
+      w.write(@utf8.encode(response))
+    }),
     sink=event => messages.push(event),
     api="openai-responses",
     provider="deepseek",
@@ -192,7 +194,9 @@ async test "sse comment lines are ignored" {
 
   let messages = []
   let final_message = @providers.read_responses_sse_stream(
-    @io.MemoryReader::MemoryReader(async fn(w) { w.write(response) }),
+    @io.MemoryReader::MemoryReader(async fn(w) {
+      w.write(@utf8.encode(response))
+    }),
     sink=event => messages.push(event),
     api="openai-responses",
     provider="deepseek",
@@ -204,7 +208,7 @@ async test "sse comment lines are ignored" {
 
 ///|
 async test "a stalled responses stream can be cancelled promptly" {
-  let (reader, writer) = @io.pipe()
+  let (reader, writer) = @io.memory_pipe()
   let active : Ref[@async.Task[@agent_loop.AssistantMessage?]?] = Ref(None)
   let messages : Array[@agent_loop.GenerationEvent] = []
   let start = @async.now()
@@ -213,23 +217,25 @@ async test "a stalled responses stream can be cancelled promptly" {
     // 这个任务永远不结束,不能挡住 group 收尾。
     group.spawn_bg(no_wait=true) <| async fn() {
       writer.write(
-        (
-          #|event: response.created
-          #|data: {"type":"response.created","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","error":null,"incomplete_details":null,"instructions":"You are a helpful assistant.","max_output_tokens":null,"model":"deepseek-v4-flash","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"store":true,"temperature":1.0,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
-          #|
-          #|event: response.in_progress
-          #|data: {"type":"response.in_progress","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","error":null,"incomplete_details":null,"instructions":"You are a helpful assistant.","max_output_tokens":null,"model":"deepseek-v4-flash","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"store":true,"temperature":1.0,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
-          #|
-          #|event: response.output_item.added
-          #|data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","status":"in_progress","role":"assistant","content":[]}}
-          #|
-          #|event: response.content_part.added
-          #|data: {"type":"response.content_part.added","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}
-          #|
-          #|event: response.output_text.delta
-          #|data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Hello"}
-          #|
-          #|
+        @utf8.encode(
+          (
+            #|event: response.created
+            #|data: {"type":"response.created","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","error":null,"incomplete_details":null,"instructions":"You are a helpful assistant.","max_output_tokens":null,"model":"deepseek-v4-flash","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"store":true,"temperature":1.0,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+            #|
+            #|event: response.in_progress
+            #|data: {"type":"response.in_progress","response":{"id":"resp_1","object":"response","created_at":1741290958,"status":"in_progress","error":null,"incomplete_details":null,"instructions":"You are a helpful assistant.","max_output_tokens":null,"model":"deepseek-v4-flash","output":[],"parallel_tool_calls":true,"previous_response_id":null,"reasoning":{"effort":null,"summary":null},"store":true,"temperature":1.0,"text":{"format":{"type":"text"}},"tool_choice":"auto","tools":[],"top_p":1.0,"truncation":"disabled","usage":null,"user":null,"metadata":{}}}
+            #|
+            #|event: response.output_item.added
+            #|data: {"type":"response.output_item.added","output_index":0,"item":{"id":"msg_1","type":"message","status":"in_progress","role":"assistant","content":[]}}
+            #|
+            #|event: response.content_part.added
+            #|data: {"type":"response.content_part.added","item_id":"msg_1","output_index":0,"content_index":0,"part":{"type":"output_text","text":"","annotations":[]}}
+            #|
+            #|event: response.output_text.delta
+            #|data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Hello"}
+            #|
+            #|
+          ),
         ),
       )
     }

@@ -1,6 +1,6 @@
 import {
   "KKKIIO/pi/sdk/session_storage/session_files",
-  "moonbitlang/async/js_async",
+  "moonbitlang/core/async/js_async",
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
@@ -15,3 +15,7 @@ import {
 pkgtype(kind: "executable")
 
 supported_targets = "+js"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async/js_async" ],
+)

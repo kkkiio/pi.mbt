@@ -3,12 +3,12 @@ package "KKKIIO/pi/sdk/providers"
 
 import {
   "KKKIIO/pi/sdk/agent_loop",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/json",
 }
 
 // Values
-pub async fn[R : @io.Reader] read_responses_sse_stream(R, sink~ : async (@agent_loop.GenerationEvent) -> Unit, api~ : String, provider~ : String, model~ : String, custom_tool_input_properties? : Map[String, String], now? : () -> UInt64) -> @agent_loop.AssistantMessage
+pub async fn[R : @io.BinaryReader] read_responses_sse_stream(R, sink~ : async (@agent_loop.GenerationEvent) -> Unit, api~ : String, provider~ : String, model~ : String, custom_tool_input_properties? : Map[String, String], now? : () -> UInt64) -> @agent_loop.AssistantMessage
 
 pub fn transform_messages(ArrayView[@agent_loop.AgentMessage], supports_images~ : Bool, now? : () -> UInt64) -> Array[@agent_loop.AgentMessage]
 

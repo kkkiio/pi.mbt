@@ -11,6 +11,9 @@ pub struct WsStreams {
   priv send_slots : @aqueue.Queue[Unit]
   priv recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
   priv mut closed : Bool
+  priv mut running : Bool
+  priv mut sending : Bool
+  priv mut ws_closed : Bool
 }
 
 ///|
@@ -31,6 +34,9 @@ pub fn WsStreams::WsStreams(ws : @websocket.Conn) -> WsStreams {
     send_slots,
     recv_queue_map: Map([]),
     closed: false,
+    running: false,
+    sending: false,
+    ws_closed: false,
   }
 }
 
@@ -50,11 +56,13 @@ pub async fn WsStreams::connect(url~ : String) -> WsStreams {
 /// `f` returns or raises; a pump failure or `f`'s error propagates.
 pub async fn[X] with_ws_streams(url~ : String, f : async (WsStreams) -> X) -> X {
   let streams = WsStreams::connect(url~)
+  let result : Ref[X?] = Ref(None)
   @async.with_task_group(tg => {
     tg.spawn_bg(no_wait=true, () => streams.run())
     defer streams.close()
-    f(streams)
+    result.val = Some(f(streams))
   })
+  result.val.unwrap()
 }
 
 ///|
@@ -66,6 +74,11 @@ pub async fn[X] with_ws_streams(url~ : String, f : async (WsStreams) -> X) -> X 
 /// stream queue is closed so pending `recv` raises, then returns
 /// normally. A binary message or malformed frame fails.
 pub async fn WsStreams::run(self : WsStreams) -> Unit {
+  self.running = true
+  defer {
+    self.running = false
+    self.close_ws()
+  }
   @async.with_task_group(tg => {
     tg.spawn_bg(() => {
       while true {
@@ -76,8 +89,23 @@ pub async fn WsStreams::run(self : WsStreams) -> Unit {
         if reserved {
           ignore(self.send_slots.try_put(()) catch { _ => false })
         }
-        self.ws.send_text(msg.stringify()) catch {
-          _ => break
+        if self.closed {
+          break
+        }
+        self.sending = true
+        let sent = try {
+          self.ws.send_text(msg.stringify())
+          true
+        } catch {
+          _ => false
+        }
+        self.sending = false
+        if self.closed {
+          self.close_ws()
+          break
+        }
+        if !sent {
+          break
         }
       }
     })
@@ -94,7 +122,7 @@ pub async fn WsStreams::run(self : WsStreams) -> Unit {
       guard message.kind is Text else {
         fail("ws streams: unexpected binary message")
       }
-      let text = message.read_all().text() catch { _ => break }
+      let text = message.text.read_all() catch { _ => break }
       let frame = @json.parse(text)
       guard frame is { "stream_id": Number(stream_id, ..), .. } else {
         fail("ws streams: invalid frame \{frame.stringify()}")
@@ -150,7 +178,17 @@ pub fn WsStreams::close(self : WsStreams) -> Unit {
   }
   self.send_queue.close()
   self.send_slots.close()
-  self.ws.close()
+  if !self.running || !self.sending {
+    self.close_ws()
+  }
+}
+
+///|
+fn WsStreams::close_ws(self : WsStreams) -> Unit {
+  if !self.ws_closed {
+    self.ws_closed = true
+    self.ws.close()
+  }
 }
 
 ///|

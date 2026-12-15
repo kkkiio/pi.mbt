@@ -1,7 +1,7 @@
 import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/tools",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/deque",
   "moonbitlang/core/json",
   "moonbitlang/core/env",
@@ -13,3 +13,7 @@ import {
 import {
   "KKKIIO/pi/sdk/providers/faux",
 } for "test"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

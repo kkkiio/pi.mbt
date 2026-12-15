@@ -44,7 +44,7 @@ pub async fn FanOutListener::on_event(
           ignore(@async.handle_cancellation(() => gate.acquire()))
           listener(event)
         })
-        group.return_immediately(())
+        group.return_immediately()
       }
     } else {
       listener(event)

@@ -3,22 +3,49 @@
 /// Used instead of a real file so tests can snapshot the written JSONL.
 struct BufferWriter {
   buf : @buffer.Buffer
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
 pub fn BufferWriter::BufferWriter() -> BufferWriter {
-  { buf: @buffer.Buffer::Buffer(), }
+  { buf: @buffer.Buffer::Buffer(), ctrl: @io.BinaryWriterController(), }
 }
 
 ///|
-pub impl @io.Writer for BufferWriter with fn write_once(
-  self : BufferWriter,
-  bytes : Bytes,
-  offset~ : Int32,
-  len~ : Int32,
-) -> Int32 {
+impl @io.BinaryWriterImpl for BufferWriter with fn name(_self) {
+  "BufferWriter"
+}
+
+///|
+impl @io.BinaryWriterImpl for BufferWriter with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for BufferWriter with fn raw_write_impl(
+  self,
+  bytes,
+  offset~,
+  len~,
+) {
   self.buf.write_bytesview(bytes[offset:offset + len])
   len
+}
+
+///|
+impl @io.BinaryWriterImpl for BufferWriter with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+impl @io.BinaryWriter for BufferWriter
+
+///|
+#warnings("-unused_value")
+extend BufferWriter with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
 }
 
 ///|
@@ -194,7 +221,7 @@ async test "persists various entries in memory and as JSONL" {
   let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-roundtrip-")
   let path = "\{temp_dir}/journal.jsonl"
   let file = @coding_agent.create_file(path, allow_existing=true)
-  file.write(writer_text(writer))
+  file.write_bytes(@utf8.encode(writer_text(writer)))
   file.close()
   let fetched = @session_files.read(path)
   // Round-trip: entries written to disk parse back into the same values.

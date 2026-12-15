@@ -1251,15 +1251,16 @@ async test "a completing tool call returns and records its result" {
     tool_registry=registry,
     active_tools=["probe"],
   )
-  let finished = @async.with_task_group() <| group => {
+  let finished = Ref(false)
+  @async.with_task_group() <| group => {
     group.spawn_bg(no_wait=true) <| async fn() {
       @async.sleep(2000)
-      group.return_immediately(false)
+      group.return_immediately()
     }
     session.prompt([user_message("go")])
-    true
+    finished.val = true
   }
-  assert_true(finished)
+  assert_true(finished.val)
   assert_eq(log, ["probe"])
   let results = journal
     .get_entries()
@@ -1398,18 +1399,19 @@ async test "interrupt cancels retry backoff without starting another attempt" {
         _ => ()
       }
     })
-    let finished = @async.with_task_group() <| group => {
+    let finished = Ref(false)
+    @async.with_task_group() <| group => {
       group.spawn_bg(no_wait=true) <| async fn() {
         started.acquire()
         @async.sleep(20)
         session.abort()
         @async.sleep(200)
-        group.return_immediately(false)
+        group.return_immediately()
       }
       session.prompt([user_message("first")])
-      true
+      finished.val = true
     }
-    assert_true(finished)
+    assert_true(finished.val)
     assert_eq(ends, [(attempt, false, Some("Retry cancelled"))])
     assert_eq(llm.pending_responses(), 1)
     // Raw history keeps the completed failures; cancellation adds no fake turn.

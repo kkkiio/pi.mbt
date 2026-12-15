@@ -1,12 +1,20 @@
 import {
   "KKKIIO/pi/sdk/agent_session",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
   "moonbitlang/core/random",
 }
 
 import {
   "KKKIIO/pi/sdk/providers/faux",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
 } for "test"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async",
+  ],
+)

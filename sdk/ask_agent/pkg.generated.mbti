@@ -6,7 +6,7 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
-  "moonbitlang/async/websocket",
+  "moonbitlang/core/async/websocket",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
 }

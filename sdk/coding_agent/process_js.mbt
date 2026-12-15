@@ -60,7 +60,11 @@ pub fn SidecarProcess::spawn(script : String) -> SidecarProcess {
   let child = node_spawn([script], sidecar_spawn_options())
   let stdout = @js_async.ReadableStream::from_js(child.stdout_to_web())
   child.on_stdin_error(() => stdout.close())
-  { child, stdout, stdin: SidecarStdin::{ child, }, }
+  {
+    child,
+    stdout,
+    stdin: SidecarStdin::{ child, ctrl: @io.BinaryWriterController(), },
+  }
 }
 
 ///|
@@ -70,12 +74,23 @@ pub fn SidecarProcess::kill(self : SidecarProcess) -> Unit {
 }
 
 ///|
-struct SidecarStdin {
+priv struct SidecarStdin {
   child : JsSidecarChild
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
-pub impl @io.Writer for SidecarStdin with fn write_once(
+impl @io.BinaryWriterImpl for SidecarStdin with fn name(_self) {
+  "SidecarStdin"
+}
+
+///|
+impl @io.BinaryWriterImpl for SidecarStdin with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for SidecarStdin with fn raw_write_impl(
   self,
   buf,
   offset~,
@@ -86,6 +101,17 @@ pub impl @io.Writer for SidecarStdin with fn write_once(
 }
 
 ///|
-#deprecated
-#doc(hidden)
-pub extend SidecarStdin with @io.Writer::{write_once, write, write_reader}
+impl @io.BinaryWriterImpl for SidecarStdin with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+impl @io.BinaryWriter for SidecarStdin
+
+///|
+#warnings("-unused_value")
+extend SidecarStdin with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
+}

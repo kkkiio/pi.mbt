@@ -3,16 +3,16 @@
 /// `try_put` 不挂起,被取消的协程也能把帧送到线上。
 async test "closing a stream emits a close frame on the wire" {
   @async.with_task_group(group => {
-    let (remote_read, _remote_write) = @io.pipe()
-    let (client_read, client_write) = @io.pipe()
+    let (remote_read, _remote_write) = @io.memory_pipe()
+    let (client_read, client_write) = @io.memory_pipe()
     let streams = @coding_agent.NdJsonStreams::new(remote_read, client_write)
     group.spawn_bg(no_wait=true, () => streams.run() catch { _ => () })
     let stream = streams.new_stream()
     stream.close()
-    guard client_read.read_until("\n") is Some(line) else {
+    guard client_read.read_until(b"\n") is Some(line) else {
       fail("no frame reached the wire")
     }
-    let frame = @json.parse(line)
+    let frame = @json.parse(@utf8.decode(line))
     guard frame is { "stream_id": Number(1, ..), "close": True, .. } else {
       fail("unexpected frame \{frame.stringify()}")
     }
@@ -23,8 +23,8 @@ async test "closing a stream emits a close frame on the wire" {
 async test "cancelled streams retain close frames when all send slots are occupied" {
   @async.with_timeout(3000, () => {
     @async.with_task_group(group => {
-      let (remote_read, _remote_write) = @io.pipe()
-      let (client_read, client_write) = @io.pipe()
+      let (remote_read, _remote_write) = @io.memory_pipe()
+      let (client_read, client_write) = @io.memory_pipe()
       let streams = @coding_agent.NdJsonStreams::new(remote_read, client_write)
       let stream = streams.new_stream()
       for i in 0..<10 {
@@ -44,10 +44,10 @@ async test "cancelled streams retain close frames when all send slots are occupi
       stream.close()
       group.spawn_bg(no_wait=true, () => streams.run())
       for i in 0..<11 {
-        guard client_read.read_until("\n") is Some(line) else {
+        guard client_read.read_until(b"\n") is Some(line) else {
           fail("missing frame")
         }
-        let frame = @json.parse(line)
+        let frame = @json.parse(@utf8.decode(line))
         if i < 10 {
           assert_true(
             frame is { "data": { "n": Number(n, ..), .. }, .. } &&
@@ -65,8 +65,8 @@ async test "cancelled streams retain close frames when all send slots are occupi
 ///|
 async test "closing the demultiplexer unblocks the pump" {
   @async.with_timeout(3000, () => {
-    let (remote_read, _remote_write) = @io.pipe()
-    let (_client_read, client_write) = @io.pipe()
+    let (remote_read, _remote_write) = @io.memory_pipe()
+    let (_client_read, client_write) = @io.memory_pipe()
     let streams = @coding_agent.NdJsonStreams::new(remote_read, client_write)
     @async.with_task_group(group => {
       let task = group.spawn(() => streams.run())
