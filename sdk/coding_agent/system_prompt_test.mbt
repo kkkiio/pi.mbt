@@ -171,6 +171,25 @@ async test "codemode section is omitted when codemode lists no tools" {
 }
 
 ///|
+async test "enabling codemode after a run adds the codemode system prompt section" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-enable-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("search", @tools.ToolExposure::Codemode)],
+    active_tools=["bash"],
+  )
+  session.prompt([user_message("without codemode")])
+  assert_false(llm.prompts[0].contains("<codemode>"))
+  session.set_active_tools(["bash", "codemode"])
+  session.prompt([user_message("with codemode")])
+  assert_true(llm.prompts[1].contains("<codemode>"))
+  assert_true(llm.prompts[1].contains("### `search`"))
+}
+
+///|
 struct PromptCapturingLLM {
   cwd : String
   prompts : Array[String]
@@ -197,11 +216,9 @@ impl @agent_loop.LLM for PromptCapturingLLM with fn generate(
 }
 
 ///|
-/// The session assembles the system prompt once and keeps it stable across
-/// `set_active_tools` — only the offered tools change. Refreshing the prompt
-/// mid-session is deferred until mid-conversation system messages land, so
-/// that provider prefix caches keep hitting.
-async test "coding session keeps a stable prompt as active tools change" {
+/// Changing active tools invalidates the cached system prompt so active-tool
+/// contributors reflect the new set on the next run.
+async test "coding session refreshes the prompt as active tools change" {
   let cwd = @coding_agent.create_temp_dir("pim-prompt-tools-")
   defer @coding_agent.remove_dir(cwd)
   let path = "\{cwd}/AGENTS.md"
@@ -214,15 +231,15 @@ async test "coding session keeps a stable prompt as active tools change" {
   session.prompt([user_message("enable bash")])
   session.set_active_tools([])
   session.prompt([user_message("disable bash")])
-  assert_eq(llm.prompts[0], llm.prompts[1])
-  assert_eq(llm.prompts[1], llm.prompts[2])
+  assert_eq(llm.prompts[0], llm.prompts[2])
+  assert_true(llm.prompts[1] != llm.prompts[0])
   json_inspect(llm.requests, content=[
     {
       "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
       "tools": [],
     },
     {
-      "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
+      "prompt": "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n\nGuidelines:\n- Use bash for file operations like ls, rg, find\n\n<project_context>\n\nProject-specific instructions and guidelines:\n<project_instructions path=\"/work/AGENTS.md\">\n\nKeep project guidance.\n\n</project_instructions>\n</project_context>\n\nCurrent working directory: /work\n",
       "tools": ["bash"],
     },
     {
