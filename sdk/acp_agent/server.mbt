@@ -2,12 +2,13 @@
 priv struct ServerState {
   config : AcpConfig
   sessions : Map[String, AcpSession]
+  transitioning : Set[String]
   mut next_session_seq : UInt64
 }
 
 ///|
 fn ServerState::ServerState(config : AcpConfig) -> ServerState {
-  { config, sessions: Map([]), next_session_seq: 0, }
+  { config, sessions: Map([]), transitioning: Set([]), next_session_seq: 0, }
 }
 
 ///|
@@ -43,7 +44,7 @@ async fn ServerState::new_session(
           )
       }
       let path = "\{dir}/\{id}.jsonl"
-      let file = @session_files.create(path, cwd~)
+      let file = @session_files.create_persistent(path, cwd~)
       (file as &@agent_session.SessionJournal, () => file.close())
     }
     None => (@agent_session.InMemorySessionJournal(), () => ())
@@ -95,7 +96,7 @@ async fn ServerState::cancel(
 
 ///|
 async fn replay_history(
-  entries : Array[@agent_session.SessionEntry],
+  entries : ArrayView[@agent_session.SessionEntry],
   context : @acp.AgentContext,
   session_id : String,
 ) -> Unit {
@@ -245,18 +246,10 @@ async fn ServerState::load_session(
       message="Unknown sessionId: \{params.session_id}",
     )
   }
-  let entries = @session_files.read(path) catch {
-    err =>
-      raise @acp.HandlerError::InvalidParams(
-        message="cannot read session: \{err}",
-      )
-  }
-  match self.sessions.get(params.session_id) {
-    Some(existing) => {
-      existing.close()
-      self.sessions.remove(params.session_id)
-    }
-    None => ()
+  self.begin_transition(params.session_id)
+  defer self.transitioning.remove(params.session_id)
+  if self.sessions.remove_and_get(params.session_id) is Some(existing) {
+    existing.close()
   }
   let file = @session_files.open(path, cwd~) catch {
     err =>
@@ -275,8 +268,9 @@ async fn ServerState::load_session(
   let acp_session = AcpSession::AcpSession(params.session_id, agent_session, () => {
     file.close()
   })
+  errdefer file.close()
+  replay_history(file.get_entries(), context, params.session_id)
   self.sessions.set(params.session_id, acp_session)
-  replay_history(entries, context, params.session_id)
   {
     modes: @acp.ProtocolNullable::Omitted,
     config_options: @acp.ProtocolNullable::Omitted,
@@ -285,12 +279,21 @@ async fn ServerState::load_session(
 }
 
 ///|
+fn ServerState::begin_transition(self : ServerState, id : String) -> Unit raise {
+  if self.transitioning.contains(id) {
+    raise @acp.HandlerError::InvalidParams(message="Session is busy: \{id}")
+  }
+  self.transitioning.insert(id)
+}
+
+///|
 async fn ServerState::close_session(
   self : ServerState,
   _context : @acp.AgentContext,
   params : @acp.CloseSessionParams,
 ) -> @acp.CloseSessionResult {
-  @async.pause()
+  self.begin_transition(params.session_id)
+  defer self.transitioning.remove(params.session_id)
   match self.sessions.remove_and_get(params.session_id) {
     Some(session) => session.close()
     None => ()

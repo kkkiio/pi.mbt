@@ -159,24 +159,31 @@ try {
   await waitUntil(() => calls === 2, "second model request");
   assert.deepEqual(requests.slice(-2), ["queue-first", "queue-second"]);
 
-  const cancelSession = await client.request("session/new", { cwd: dir, mcpServers: [] });
-  const beforeCancelCalls = calls;
-  const cancelling = client.request("session/prompt", {
-    sessionId: cancelSession.sessionId,
-    prompt: [{ type: "text", text: "cancel-first" }],
-  });
-  await waitUntil(() => requests.includes("cancel-first"), "cancel turn request");
-  const queued = client.request("session/prompt", {
-    sessionId: cancelSession.sessionId,
-    prompt: [{ type: "text", text: "cancel-second" }],
-  });
-  await new Promise(resolve => setTimeout(resolve, 50));
-  client.notify("session/cancel", { sessionId: cancelSession.sessionId });
-  const [cancelled, queuedCancelled] = await Promise.all([cancelling, queued]);
-  assert.equal(cancelled.stopReason, "cancelled");
-  assert.equal(queuedCancelled.stopReason, "cancelled");
-  assert.equal(calls, beforeCancelCalls + 1, "queued prompt must not start after cancel");
-  releaseFirst?.();
+  for (const action of ["cancel", "close", "load"]) {
+    const { sessionId } = await client.request("session/new", { cwd: dir, mcpServers: [] });
+    const before = calls;
+    const prompt = text => client.request("session/prompt", {
+      sessionId, prompt: [{ type: "text", text }],
+    });
+    const active = prompt("cancel-first-" + action);
+    await waitUntil(() => requests.includes("cancel-first-" + action), action + " active turn");
+    const queued = prompt("cancel-second-" + action);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const transition = action === "cancel"
+      ? client.notify("session/cancel", { sessionId })
+      : client.request("session/" + action, action === "load"
+          ? { sessionId, cwd: dir, mcpServers: [] } : { sessionId });
+    const [first, second] = await Promise.all([active, queued, transition]);
+    assert.equal(first.stopReason, "cancelled");
+    assert.equal(second.stopReason, "cancelled");
+    assert.equal(calls, before + 1);
+    releaseFirst();
+    if (action === "close") {
+      await assert.rejects(prompt("after-close"), /Unknown sessionId/);
+    } else {
+      assert.equal((await prompt("after-" + action)).stopReason, "end_turn");
+    }
+  }
   await client.close();
   console.log("acp-queue-contract-ok");
 } finally {

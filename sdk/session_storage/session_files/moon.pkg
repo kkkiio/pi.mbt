@@ -5,16 +5,12 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/random",
   "moonbitlang/core/json",
+  "moonbitlang/x/fs" @xfs,
 }
 
 #cfg(target = "native")
 import {
   "moonbitlang/core/async/fs",
-}
-
-#cfg(target = "js")
-import {
-  "moonbitlang/x/fs" @node_fs,
 }
 
 import {

@@ -220,7 +220,7 @@ $ node tests/cram/testdata/json-cli.mjs bash,web_search > /dev/null
 ## ACP agent 契约
 
 `pim acp` 通过 stdio 走 ACP v1。离线桩覆盖：initialize、session/new、
-session/prompt（工具调用流式更新与最终文本）、session/load 历史重放。
+session/prompt（工具调用流式更新与最终文本）、session/load 恢复空会话或重放当前分支。
 
 ```mooncram
 $ node tests/cram/testdata/acp-cli.mjs
@@ -230,7 +230,7 @@ acp-contract-ok
 ## ACP prompt 队列与取消
 
 同一 session 上并发 `session/prompt` 按 FIFO 串行执行；`session/cancel` 同时
-取消正在执行的 turn 和队列里的等待请求：
+取消正在执行的 turn 和队列里的等待请求。关闭或重新加载会话时，两类请求也都会收到取消结果。
 
 ```mooncram
 $ node tests/cram/testdata/acp-queue-cli.mjs

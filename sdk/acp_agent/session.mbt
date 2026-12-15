@@ -34,6 +34,7 @@ priv struct AcpSession {
   close_journal : () -> Unit
   pending : Array[PendingPrompt]
   mut next_prompt_id : Int32
+  mut drained : @aqueue.Queue[Unit]?
   mut active : Bool
   mut cancelled : Bool
   mut current_context : @acp.AgentContext?
@@ -54,6 +55,7 @@ fn AcpSession::AcpSession(
     close_journal,
     pending: [],
     next_prompt_id: 1,
+    drained: None,
     active: false,
     cancelled: false,
     current_context: None,
@@ -66,7 +68,13 @@ fn AcpSession::AcpSession(
 }
 
 ///|
-fn AcpSession::close(self : AcpSession) -> Unit {
+async fn AcpSession::close(self : AcpSession) -> Unit {
+  self.cancel()
+  if self.active || !self.pending.is_empty() {
+    let drained = @aqueue.Queue(kind=@aqueue.Unbounded)
+    self.drained = Some(drained)
+    @async.protect_from_cancel(async fn() { drained.get() })
+  }
   (self.close_journal)()
 }
 
@@ -653,6 +661,11 @@ async fn AcpSession::queue_prompt(
     cancelled: false,
   }
   self.next_prompt_id += 1
+  defer (if !self.active &&
+    self.pending.is_empty() &&
+    self.drained is Some(drained) {
+    ignore(drained.try_put(()) catch { _ => false })
+  })
   self.pending.push(pending)
   while true {
     if pending.cancelled {

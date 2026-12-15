@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sseResponse } from "./cli-harness.mjs";
@@ -139,6 +139,7 @@ try {
   assert.equal(init.agentInfo.name, "pim");
   assert.equal(init.agentCapabilities.promptCapabilities.image, true);
 
+  const empty = await client.request("session/new", { cwd: dir, mcpServers: [] });
   const session = await client.request("session/new", { cwd: dir, mcpServers: [] });
   assert.ok(session.sessionId);
   const result = await client.request("session/prompt", {
@@ -159,8 +160,18 @@ try {
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
   await client.close();
 
+  const path = join(dir, "sessions", session.sessionId + ".jsonl");
+  const entries = readFileSync(path, "utf8").trim().split("\n").map(JSON.parse);
+  const user = entries.find(entry => entry.message?.role === "user");
+  const other = structuredClone(user);
+  other.id = "other";
+  other.message.content = [{ type: "text", text: "abandoned" }];
+  entries.splice(entries.indexOf(user), 0, other);
+  writeFileSync(path, entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
+
   const resumed = new AcpClient();
   await resumed.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  await resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
   await resumed.request("session/load", {
     sessionId: session.sessionId,
     cwd: dir,
@@ -169,7 +180,8 @@ try {
   const replayed = resumed.notifications
     .filter(n => n.method === "session/update")
     .map(n => n.params.update);
-  assert.ok(replayed.some(u => u.sessionUpdate === "user_message_chunk"));
+  assert.deepEqual(replayed.filter(u => u.sessionUpdate === "user_message_chunk")
+    .map(u => u.content.text), ["offline-acp"]);
   assert.ok(replayed.some(u =>
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
   await resumed.close();
