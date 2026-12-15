@@ -98,12 +98,12 @@ async fn ServerState::prompt(
 ///|
 async fn ServerState::cancel(
   self : ServerState,
-  _context : @acp.AgentContext,
+  context : @acp.AgentContext,
   params : @acp.CancelParams,
 ) -> Unit {
   @async.pause()
   match self.sessions.get(params.session_id) {
-    Some(session) => session.cancel()
+    Some(session) => session.cancel(context)
     None => ()
   }
 }

@@ -195,6 +195,14 @@ try {
     assert.equal(first.stopReason, "cancelled");
     assert.equal(second.stopReason, "cancelled");
     assert.equal(calls, before + 1);
+    const notices = client.notifications
+      .filter(n => n.params.sessionId === sessionId && n.params.update?.sessionUpdate === "agent_message_chunk")
+      .map(n => n.params.update.content.text);
+    if (action === "cancel") {
+      assert.deepEqual(notices, ["Cleared queued prompts."], "cancel announces the cleared queue");
+    } else {
+      assert.deepEqual(notices, [], action + " does not announce the cleared queue");
+    }
     releaseFirst();
     if (action === "close") {
       await assert.rejects(prompt("after-close"), /Unknown sessionId/);
