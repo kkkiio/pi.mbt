@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { sseResponse } from "./cli-harness.mjs";
@@ -14,6 +14,7 @@ const configDir = join(dir, "config");
 const scriptPath = join(dir, "mock-mcp.cjs");
 const pidPath = join(dir, "pid");
 const startLogPath = join(dir, "starts.log");
+const cwdPath = join(dir, "started-cwd");
 mkdirSync(startDir, { recursive: true });
 mkdirSync(join(projectDir, ".pim"), { recursive: true });
 mkdirSync(otherDir, { recursive: true });
@@ -23,13 +24,16 @@ const readline = require("node:readline");
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
 fs.appendFileSync(${JSON.stringify(startLogPath)}, String(process.pid) + "\\n");
+fs.writeFileSync(${JSON.stringify(cwdPath)}, process.cwd());
 const rl = readline.createInterface({ input: process.stdin });
 function send(value) { process.stdout.write(JSON.stringify(value) + "\\n"); }
 rl.on("line", (line) => {
   if (!line.trim()) return;
   const msg = JSON.parse(line);
   if (msg.method === "server/discover") {
-    send({ jsonrpc: "2.0", id: msg.id, result: { supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });
+    setTimeout(() => {
+      send({ jsonrpc: "2.0", id: msg.id, result: { supportedVersions: ["2026-07-28"], capabilities: { tools: {} } } });
+    }, 200);
   } else if (msg.method === "tools/list") {
     send({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "echo", description: "Echo", inputSchema: { type: "object", properties: { text: { type: "string" } } } }] } });
   } else if (msg.method === "tools/call") {
@@ -182,7 +186,16 @@ class AcpClient {
 try {
   const client = new AcpClient();
   await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-  const session = await client.request("session/new", { cwd: projectDir, mcpServers: [] });
+  const [session, raceSession] = await Promise.all([
+    client.request("session/new", { cwd: projectDir, mcpServers: [] }),
+    client.request("session/new", { cwd: projectDir, mcpServers: [] }),
+  ]);
+  assert.ok(session.sessionId && raceSession.sessionId);
+  assert.equal(
+    readFileSync(startLogPath, "utf8").trim().split("\n").length,
+    1,
+    "concurrent session/new for the same cwd must start one MCP server",
+  );
   const first = await client.request("session/prompt", {
     sessionId: session.sessionId,
     prompt: [{ type: "text", text: "offline-acp with-mcp-1" }],
@@ -193,6 +206,13 @@ try {
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
     JSON.stringify(u.content).includes("acp-mcp-1")));
+
+  client.notifications.length = 0;
+  const raced = await client.request("session/prompt", {
+    sessionId: raceSession.sessionId,
+    prompt: [{ type: "text", text: "offline-acp with-mcp-1" }],
+  });
+  assert.equal(raced.stopReason, "end_turn");
 
   client.notifications.length = 0;
   await client.request("session/load", {
@@ -221,15 +241,18 @@ try {
 
   await client.close();
   assert.ok(existsSync(pidPath));
-  assert.equal(readFileSync(startLogPath, "utf8").trim().split("\n").length, 1,
-    "same session cwd must reuse one MCP connection");
-  const pid = Number(readFileSync(pidPath, "utf8"));
-  let alive = true;
-  try { process.kill(pid, 0); } catch { alive = false; }
-  assert.equal(alive, false, "MCP stdio child must stop when pim acp exits");
+  const starts = readFileSync(startLogPath, "utf8").trim().split("\n").map(Number);
+  assert.equal(starts.length, 1, "same session cwd must reuse one MCP connection");
+  for (const pid of starts) {
+    let alive = true;
+    try { process.kill(pid, 0); } catch { alive = false; }
+    assert.equal(alive, false, "MCP stdio child must stop when pim acp exits");
+  }
+  assert.equal(readFileSync(cwdPath, "utf8"), realpathSync(projectDir),
+    "stdio MCP server without cwd must run in the session cwd");
   assert.ok(client.stderr.includes('MCP server "broken" failed to connect'), client.stderr);
   assert.ok(client.stderr.includes('server "bad"'), client.stderr);
-  assert.ok(requests >= 5);
+  assert.ok(requests >= 7);
   console.log("mcp-acp-contract-ok");
 } finally {
   await new Promise(resolve => server.close(resolve));

@@ -41,7 +41,18 @@ async fn run_acp() -> Unit {
     let tools_by_cwd : Map[String, Array[@tools.ToolDefinition]] = Map([])
     let managers_by_cwd : Map[String, @mcp.McpManager] = Map([])
     let manager_order : Array[String] = []
+    let cwd_locks : Map[String, @async.Mutex] = Map([])
     let load_tools : @acp_agent.ToolsProvider = async fn(cwd) {
+      let lock = match cwd_locks.get(cwd) {
+        Some(lock) => lock
+        None => {
+          let created = @async.Mutex::Mutex()
+          cwd_locks.set(cwd, created)
+          created
+        }
+      }
+      lock.acquire()
+      defer lock.release()
       match tools_by_cwd.get(cwd) {
         Some(tools) => tools.copy()
         None => {

@@ -162,3 +162,38 @@ test "mcp config reports malformed file and still loads the other scope" {
   assert_eq(loaded.errors.length(), 1)
   assert_true(loaded.errors[0].contains("\{config_dir}/mcp.json"))
 }
+
+///|
+test "mcp stdio cwd defaults to session cwd and keeps explicit overrides" {
+  let dir = @coding_agent.create_temp_dir("pim-mcp-config-cwd-")
+  defer @coding_agent.remove_dir(dir)
+  let config_dir = "\{dir}/config"
+  let project_dir = "\{dir}/project"
+  @coding_agent.create_dir(config_dir)
+  @coding_agent.create_dir(project_dir)
+  let explicit_abs = project_dir + "/explicit"
+  write_test_file(
+    "\{config_dir}/mcp.json",
+    "{\n" +
+    "  \"mcpServers\": {\n" +
+    "    \"default-cwd\": { \"command\": \"node\" },\n" +
+    "    \"relative-cwd\": { \"command\": \"node\", \"cwd\": \"sub\" },\n" +
+    "    \"absolute-cwd\": { \"command\": \"node\", \"cwd\": \"" +
+    explicit_abs +
+    "\" }\n" +
+    "  }\n" +
+    "}",
+  )
+  let loaded = @mcp.load_mcp_config(config_dir~, cwd=project_dir)
+  assert_true(loaded.errors.is_empty(), msg=loaded.errors.join("\n"))
+  let cwds : Map[String, String?] = Map([])
+  for server in loaded.servers {
+    match server.transport {
+      @mcp.McpTransport::Stdio(cwd~, ..) => cwds.set(server.name, cwd)
+      _ => fail("expected stdio transport")
+    }
+  }
+  assert_eq(cwds.get("default-cwd"), Some(Some(project_dir)))
+  assert_eq(cwds.get("relative-cwd"), Some(Some("\{project_dir}/sub")))
+  assert_eq(cwds.get("absolute-cwd"), Some(Some(explicit_abs)))
+}

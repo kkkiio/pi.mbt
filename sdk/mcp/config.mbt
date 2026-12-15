@@ -286,11 +286,21 @@ fn parse_transport(
       Some(String(value)) => Some(value)
       Some(_) => raise config_error("cwd must be a string")
     }
-    let cwd = match configured_cwd {
-      None | Some("") => None
-      Some(value) => Some(join_path(cwd, expand_home(value)))
+    let resolved_cwd = match configured_cwd {
+      None | Some("") => cwd
+      Some(value) => join_path(cwd, expand_home(value))
     }
-    McpTransport::Stdio(command=expand_home(command), args~, env~, cwd~)
+    let stdio_cwd = if resolved_cwd.is_empty() {
+      None
+    } else {
+      Some(resolved_cwd)
+    }
+    McpTransport::Stdio(
+      command=expand_home(command),
+      args~,
+      env~,
+      cwd=stdio_cwd,
+    )
   }
 }
 
