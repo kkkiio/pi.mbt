@@ -1,7 +1,7 @@
 ///|
 priv struct OpenTool {
   id : String
-  mut args_text : String
+  args_text : StringBuilder
   mut announced : Bool
   mut completed : Bool
   mut last_emit_ms : UInt64
@@ -37,7 +37,7 @@ priv struct AcpSession {
   mut drained : @aqueue.Queue[Unit]?
   mut active : Bool
   mut cancelled : Bool
-  mut current_context : @acp.AgentContext?
+  mut stream : DeltaStream?
   mut last_stop : @agent_loop.StopReason?
   mut last_error : String?
   mut translation : TranslationState
@@ -58,7 +58,7 @@ fn AcpSession::AcpSession(
     drained: None,
     active: false,
     cancelled: false,
-    current_context: None,
+    stream: None,
     last_stop: None,
     last_error: None,
     translation: TranslationState::TranslationState(),
@@ -83,9 +83,16 @@ async fn AcpSession::on_event(
   self : AcpSession,
   event : @agent_session.AgentSessionEvent,
 ) -> Unit {
-  match self.current_context {
-    None => ()
-    Some(context) => self.handle_event(context, event)
+  guard self.stream is Some(stream) else { return }
+  match event {
+    Loop(MessageUpdate(ThinkingDelta(delta~, ..))) =>
+      stream.push(delta, thought=true)
+    Loop(MessageUpdate(TextDelta(delta~, ..))) =>
+      stream.push(delta, thought=false)
+    _ => {
+      stream.flush()
+      self.handle_event(stream.context, event)
+    }
   }
 }
 
@@ -169,26 +176,6 @@ async fn AcpSession::handle_generation_event(
   event : @agent_loop.GenerationEvent,
 ) -> Unit {
   match event {
-    @agent_loop.GenerationEvent::ThinkingDelta(delta~, ..) =>
-      if !delta.is_empty() {
-        send_update(
-          context,
-          self.id,
-          @acp.SessionUpdate::AgentThoughtChunk(
-            content_chunk(text_block(delta)),
-          ),
-        )
-      }
-    @agent_loop.GenerationEvent::TextDelta(delta~, ..) =>
-      if !delta.is_empty() {
-        send_update(
-          context,
-          self.id,
-          @acp.SessionUpdate::AgentMessageChunk(
-            content_chunk(text_block(delta)),
-          ),
-        )
-      }
     @agent_loop.GenerationEvent::ToolCallStart(content_index~, partial~) =>
       self.on_tool_call_start(context, content_index, partial)
     @agent_loop.GenerationEvent::ToolCallDelta(content_index~, delta~, ..) =>
@@ -226,7 +213,7 @@ fn AcpSession::find_or_create_tool(
       let _ = name
       let tool = OpenTool::{
         id,
-        args_text: "",
+        args_text: StringBuilder(),
         announced: false,
         completed: false,
         last_emit_ms: 0,
@@ -283,10 +270,9 @@ async fn AcpSession::on_tool_call_delta(
       match self.translation.tools.get(id) {
         None => ()
         Some(tool) => {
-          tool.args_text += delta
+          tool.args_text.write_string(delta)
           let now = @env.now()
-          if now >= tool.last_emit_ms + 100 ||
-            tool.args_text.length() >= 16 * 1024 {
+          if now >= tool.last_emit_ms + 100 {
             tool.last_emit_ms = now
             send_update(
               context,
@@ -297,7 +283,7 @@ async fn AcpSession::on_tool_call_delta(
                   Some(@acp.ToolCallStatus::Pending),
                   None,
                   None,
-                  Some(parse_partial_args(tool.args_text)),
+                  Some(parse_partial_args(tool.args_text.to_string())),
                   None,
                 ),
               ),
@@ -316,7 +302,6 @@ async fn AcpSession::on_tool_call_end(
   call : @agent_loop.ToolCall,
 ) -> Unit {
   let tool = self.find_or_create_tool(call.id, call.name)
-  tool.args_text = call.arguments.stringify()
   self.translation.by_content.set(content_index, call.id)
   if !tool.announced {
     tool.announced = true
@@ -372,7 +357,6 @@ async fn AcpSession::handle_assistant_end(
       @agent_loop.AssistantMessageContent::ToolCall(call, ..) =>
         if !self.translation.tools.contains(call.id) {
           let tool = self.find_or_create_tool(call.id, call.name)
-          tool.args_text = call.arguments.stringify()
           if !tool.announced {
             tool.announced = true
             send_update(
@@ -402,7 +386,6 @@ async fn AcpSession::handle_tool_execution_start(
   call : @agent_loop.ToolCall,
 ) -> Unit {
   let tool = self.find_or_create_tool(call.id, call.name)
-  tool.args_text = call.arguments.stringify()
   if tool.announced {
     send_update(
       context,
@@ -599,19 +582,25 @@ async fn AcpSession::run_prompt(
   self.last_stop = None
   self.last_error = None
   self.translation = TranslationState::TranslationState()
-  self.current_context = Some(context)
+  defer {
+    self.stream = None
+  }
   let message : @agent_loop.UserMessage = {
     content: prompt_content_blocks(params.prompt),
     timestamp: @env.now(),
   }
   let outcome : Result[Unit, Error] = try {
-    self.session.prompt([message])
+    @async.with_task_group(group => {
+      let stream = DeltaStream::new(group, context, self.id)
+      self.stream = Some(stream)
+      defer @async.protect_from_cancel(() => stream.flush())
+      self.session.prompt([message])
+    })
     Ok(())
   } catch {
     err => Err(err)
   }
   self.finish_prompt_updates(context)
-  self.current_context = None
   match outcome {
     Err(err) => raise @acp.HandlerError::Application(message=err.to_string())
     Ok(_) => ()
@@ -684,7 +673,13 @@ async fn AcpSession::queue_prompt(
       ignore(self.pending.remove(0))
       break
     }
-    ignore(pending.gate.get() catch { _ => () })
+    errdefer {
+      self.remove_pending(pending.id)
+      if !self.active && self.pending.length() > 0 {
+        ignore(self.pending[0].gate.try_put(()) catch { _ => false })
+      }
+    }
+    pending.gate.get()
   }
   self.active = true
   defer {

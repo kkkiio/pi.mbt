@@ -241,6 +241,9 @@ async fn ServerState::load_session(
         message="session persistence is disabled",
       )
   }
+  if params.session_id.contains("/") || params.session_id.contains("\u0000") {
+    raise @acp.HandlerError::InvalidParams(message="Invalid sessionId")
+  }
   let path = "\{dir}/\{params.session_id}.jsonl"
   if !@coding_agent.path_exists(path) {
     raise @acp.HandlerError::InvalidParams(
@@ -323,7 +326,10 @@ pub async fn serve(config : AcpConfig) -> Unit {
       load=async fn(context, params) { state.load_session(context, params) },
       close=async fn(context, params) { state.close_session(context, params) },
     ),
-    support=@acp.agent_support(prompt_image=state.config.prompt_image),
+    support=@acp.agent_support(
+      prompt_image=state.config.prompt_image,
+      prompt_embedded_context=true,
+    ),
   )
   let endpoint = @acp.agent_endpoint_from_spec(spec)
   let protocol_config : @acp.AgentProtocolConfig = {
@@ -331,55 +337,10 @@ pub async fn serve(config : AcpConfig) -> Unit {
     auth_methods: endpoint.auth_methods(),
     agent_info: @acp.ProtocolNullable::Omitted,
   }
-  let base_ports = @acp_runtime.runtime_stdio_ports()
-  let pending : Ref[Bytes] = Ref(b"")
-  let output : Ref[Bytes] = Ref(b"")
-  let eof = Ref(false)
-  let reader : @acp_runtime.RuntimeReaderPort = {
-    read: async fn(max_len) {
-      while output.val.is_empty() && !eof.val {
-        let next = (base_ports.reader.read)(max_len)
-        match next {
-          Some(chunk) => {
-            let bytes = pending.val + chunk
-            pending.val = b""
-            let mut start = 0
-            for i, byte in bytes {
-              if byte == b'\n' {
-                let line = bytes[start:i].to_owned()
-                let normalized = normalize_initialize_frame(line)
-                output.val = output.val + normalized + b"\n"
-                start = i + 1
-              }
-            }
-            if start < bytes.length() {
-              pending.val = bytes[start:].to_owned()
-            }
-          }
-          None => {
-            eof.val = true
-            if !pending.val.is_empty() {
-              output.val = normalize_initialize_frame(pending.val)
-              pending.val = b""
-            }
-          }
-        }
-      }
-      if output.val.is_empty() {
-        None
-      } else {
-        let take = if output.val.length() > max_len {
-          max_len
-        } else {
-          output.val.length()
-        }
-        let chunk = output.val[:take].to_owned()
-        output.val = output.val[take:].to_owned()
-        Some(chunk)
-      }
-    },
-  }
-  let ports : @acp_runtime.RuntimePorts = { ..base_ports, reader, }
+  let ports = stdio_ports()
+  defer (for _, session in state.sessions {
+    (session.close_journal)()
+  })
   @acp_core_agent.agent_runtime_run_with_outbound(
     endpoint~,
     context_factory=channel => @acp.agent_context_over_channel(channel~),
@@ -387,6 +348,10 @@ pub async fn serve(config : AcpConfig) -> Unit {
       protocol=@acp.agent_protocol_state_new(config=protocol_config),
     ),
     ports~,
-    options=@acp_runtime.runtime_default_options(),
+    options={
+      ..@acp_runtime.runtime_default_options(),
+      max_frame_bytes: MAX_FRAME_BYTES,
+      read_chunk_bytes: MAX_FRAME_BYTES + 2,
+    },
   )
 }
