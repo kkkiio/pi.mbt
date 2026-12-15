@@ -140,7 +140,7 @@ fn encode_responses_input(
 /// `sink` and returning the terminal `AssistantMessage` as the function's
 /// result. There is no background task: the caller's task drives the whole
 /// stream, and closing the reader cancels it.
-pub async fn[R : @io.Reader] read_responses_sse_stream(
+pub async fn[R : @io.BinaryReader] read_responses_sse_stream(
   reader : R,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
   api~ : String,
@@ -218,9 +218,9 @@ priv enum Race {
 }
 
 ///|
-async fn[R : @io.Reader] read_until_task(reader : R) -> Race {
-  match reader.read_until("\n") {
-    Some(raw) => Race::Line(raw.to_string())
+async fn[R : @io.BinaryReader] read_until_task(reader : R) -> Race {
+  match reader.read_until(b"\n") {
+    Some(raw) => Race::Line(@utf8.decode_lossy(raw[:]))
     None => Race::Eof
   }
 }

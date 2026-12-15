@@ -6,10 +6,10 @@
 async test "ws streams demultiplex frames and end on connection close" {
   @async.with_task_group(group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
-    let port = server.addr.port()
+    let port = server.local_addr().port
     group.spawn_bg(() => {
       defer server.close()
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       let request = conn.read_request()
       let ws = @websocket.Conn::from_http_server(request, conn)
@@ -19,7 +19,7 @@ async test "ws streams demultiplex frames and end on connection close" {
       let frames : Array[Json] = []
       while frames.length() < 2 {
         let msg = ws.recv() catch { _ => break }
-        frames.push(@json.parse(msg.read_all().text()))
+        frames.push(@json.parse(msg.text.read_all()))
       }
       for i = frames.length() - 1; i >= 0; i = i - 1 {
         guard frames[i] is { "stream_id": id, "data": data, .. } else {
@@ -64,10 +64,10 @@ async test "ws streams demultiplex frames and end on connection close" {
 async test "execute codemode over a ws stream" {
   @async.with_task_group(group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
-    let port = server.addr.port()
+    let port = server.local_addr().port
     group.spawn_bg(() => {
       defer server.close()
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       let request = conn.read_request()
       let ws = @websocket.Conn::from_http_server(request, conn)
@@ -75,7 +75,7 @@ async test "execute codemode over a ws stream" {
       try {
         while true {
           let msg = ws.recv()
-          let frame = @json.parse(msg.read_all().text())
+          let frame = @json.parse(msg.text.read_all())
           if frame is { "close": True, .. } {
             continue
           }
@@ -122,14 +122,14 @@ async test "websocket stream cancellation retains close behind a full send queue
       defer server.close()
       let stopped : @aqueue.Queue[Unit] = @aqueue.Queue(kind=@aqueue.Unbounded)
       group.spawn_bg(no_wait=true, () => {
-        let (conn, _) = server.accept()
+        let conn = server.accept()
         defer conn.close()
         let request = conn.read_request()
         let ws = @websocket.Conn::from_http_server(request, conn)
         defer ws.close()
         for i in 0..<11 {
           let msg = ws.recv()
-          let frame = @json.parse(msg.read_all().text())
+          let frame = @json.parse(msg.text.read_all())
           if i < 10 {
             assert_true(
               frame is { "data": { "n": Number(n, ..), .. }, .. } &&
@@ -145,7 +145,7 @@ async test "websocket stream cancellation retains close behind a full send queue
         @async.sleep(10000)
       })
       let streams = @ask_agent.WsStreams::connect(
-        url="ws://127.0.0.1:\{server.addr.port()}",
+        url="ws://127.0.0.1:\{server.local_addr().port}",
       )
       defer streams.close()
       let stream = streams.new_stream()
@@ -177,16 +177,16 @@ async test "websocket stream cancellation retains close behind a full send queue
 async test "ws streams wrap an existing connection" {
   @async.with_task_group(group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
-    let port = server.addr.port()
+    let port = server.local_addr().port
     group.spawn_bg(() => {
       defer server.close()
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       let request = conn.read_request()
       let ws = @websocket.Conn::from_http_server(request, conn)
       defer ws.close()
       let msg = ws.recv()
-      guard @json.parse(msg.read_all().text())
+      guard @json.parse(msg.text.read_all())
         is { "stream_id": id, "data": data, .. } else {
         fail("bad frame")
       }

@@ -2,11 +2,17 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "moonbitlang/core/json",
   "moonbitlang/core/env",
-  "moonbitlang/async/io",
-  "moonbitlang/async/http",
-  "moonbitlang/async",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async",
 }
 
 options(
   targets: { "deepseek_abort_js_test.mbt": [ "js" ] },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async/http",
+    "moonbitlang/core/async",
+  ],
 )

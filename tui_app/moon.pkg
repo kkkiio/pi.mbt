@@ -1,9 +1,9 @@
 import {
   "KKKIIO/pi/sdk/session_storage/session_files",
-  "moonbitlang/async",
-  "moonbitlang/async/aqueue",
-  "moonbitlang/async/js_async",
-  "moonbitlang/async/semaphore",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/js_async",
+  "moonbitlang/core/async/semaphore",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/random",
@@ -29,4 +29,13 @@ dev_build(
   rule: "embed-theme",
   input: "theme/light.json",
   output: "theme_builtin_gen.mbt",
+)
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/js_async",
+    "moonbitlang/core/async/semaphore",
+  ],
 )

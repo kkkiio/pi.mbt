@@ -57,11 +57,12 @@ pub async fn Codemode::execute(
       "Sandbox bridge broken: \{message}. The script may have modified built-ins such as a prototype's toJSON.",
     )
   }
+  let outcome : Ref[CodemodeResult?] = Ref(None)
   @async.with_task_group(tg => {
     if deadline_ms > 0 {
       tg.spawn_bg(no_wait=true, () => {
         @async.sleep(deadline_ms)
-        tg.return_immediately(
+        outcome.val = Some(
           CodemodeResult::Err(
             error={
               kind: CodemodeErrorKind::Timeout,
@@ -74,6 +75,7 @@ pub async fn Codemode::execute(
             during=None,
           ),
         )
+        tg.return_immediately()
       })
     }
     let vm = (self.vm_launcher)()
@@ -110,7 +112,12 @@ pub async fn Codemode::execute(
         interrupt_budget: None,
       }),
     ) catch {
-      error => return sandbox("Sandbox start failed: \{error.to_string()}")
+      error => {
+        outcome.val = Some(
+          sandbox("Sandbox start failed: \{error.to_string()}"),
+        )
+        return
+      }
     }
     let batch : Array[Json] = []
     let result = while true {
@@ -216,8 +223,9 @@ pub async fn Codemode::execute(
     } nobreak {
       fail("unreachable: the loop only ends through `break`")
     }
-    result
+    outcome.val = Some(result)
   })
+  outcome.val.unwrap()
 }
 
 ///|
@@ -239,7 +247,7 @@ priv struct PendingCall {
 ///|
 async fn Codemode::dispatch_call(
   self : Codemode,
-  tg : @async.TaskGroup[CodemodeResult],
+  tg : @async.TaskGroup,
   vm : &VmChannel,
   pending : Map[Int32, PendingCall],
   calls : Array[CodemodeCall],
