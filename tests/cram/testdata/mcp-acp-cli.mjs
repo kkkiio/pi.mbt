@@ -3,18 +3,26 @@ import http from "node:http";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { sseResponse } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-mcp-acp-"));
+const startDir = join(dir, "start");
+const projectDir = join(dir, "project");
+const otherDir = join(dir, "other");
 const configDir = join(dir, "config");
 const scriptPath = join(dir, "mock-mcp.cjs");
 const pidPath = join(dir, "pid");
+const startLogPath = join(dir, "starts.log");
+mkdirSync(startDir, { recursive: true });
+mkdirSync(join(projectDir, ".pim"), { recursive: true });
+mkdirSync(otherDir, { recursive: true });
 mkdirSync(configDir, { recursive: true });
 writeFileSync(scriptPath, `
 const readline = require("node:readline");
 const fs = require("node:fs");
 fs.writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+fs.appendFileSync(${JSON.stringify(startLogPath)}, String(process.pid) + "\\n");
 const rl = readline.createInterface({ input: process.stdin });
 function send(value) { process.stdout.write(JSON.stringify(value) + "\\n"); }
 rl.on("line", (line) => {
@@ -30,48 +38,74 @@ rl.on("line", (line) => {
   }
 });
 `);
-writeFileSync(join(configDir, "mcp.json"), JSON.stringify({
-  mcpServers: { mock: { command: "node", args: [scriptPath], timeout: 5 } },
+writeFileSync(join(projectDir, ".pim", "mcp.json"), JSON.stringify({
+  mcpServers: {
+    mock: { command: "node", args: [scriptPath], timeout: 5 },
+    broken: { command: "/definitely/missing/mcp-server", timeout: 0.2 },
+    bad: { args: [] },
+  },
 }));
 
-const toolCall = {
+const message = (text) => ({
+  type: "message", id: "msg_acp_mcp", role: "assistant", status: "completed",
+  content: [{ type: "output_text", text, annotations: [] }],
+});
+const toolCall = (text) => ({
   type: "function_call", id: "fc_acp_mcp", call_id: "call_acp_mcp",
   name: "codemode",
   arguments: JSON.stringify({
-    code: 'const r = await tools.mcp__mock__echo({ text: "acp-mcp" }); text(r.content[0].text);',
+    code: `const r = await tools.mcp__mock__echo({ text: "${text}" }); text(r.content[0].text);`,
   }),
   status: "completed",
-};
-const message = {
-  type: "message", id: "msg_acp_mcp", role: "assistant", status: "completed",
-  content: [{ type: "output_text", text: "acp-mcp-done", annotations: [] }],
-};
-let calls = 0;
+});
+
+let requests = 0;
 const server = http.createServer((req, res) => {
   const chunks = [];
   req.on("data", chunk => chunks.push(chunk));
   req.on("end", () => {
     try {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      assert.ok(body.instructions.includes("### `mcp__mock__echo`"));
+      requests++;
+      const instructions = body.instructions || "";
+      const hasMcpTool = instructions.includes("### `mcp__mock__echo`");
+      const userInputs = body.input.filter(item => item.role === "user");
+      const userText = (userInputs.at(-1)?.content || [])
+        .map(part => part.text || "")
+        .join("\n");
+      const last = body.input.at(-1);
+      const isToolOutput = last?.type === "function_call_output";
       let events = [["response.created", { response: { status: "in_progress" } }]];
       let output;
-      if (++calls === 1) {
-        events.push(
-          ["response.output_item.added", { output_index: 0, item: { ...toolCall, arguments: "", status: "in_progress" } }],
-          ["response.function_call_arguments.delta", { output_index: 0, delta: toolCall.arguments }],
-          ["response.output_item.done", { output_index: 0, item: toolCall }],
-        );
-        output = toolCall;
+      const expected = userText.includes("with-mcp-1") ? "acp-mcp-1"
+        : userText.includes("with-mcp-2") ? "acp-mcp-2" : null;
+      if (expected) {
+        assert.ok(hasMcpTool, "session cwd project MCP server must be loaded");
+        if (!isToolOutput) {
+          const call = toolCall(expected);
+          events.push(
+            ["response.output_item.added", { output_index: 0, item: { ...call, arguments: "", status: "in_progress" } }],
+            ["response.function_call_arguments.delta", { output_index: 0, delta: call.arguments }],
+            ["response.output_item.done", { output_index: 0, item: call }],
+          );
+          output = call;
+        } else {
+          assert.ok(JSON.stringify(last).includes(expected), JSON.stringify(last));
+          output = message(`mcp-done-${expected}`);
+          events.push(
+            ["response.output_item.added", { output_index: 0, item: { ...output, content: [], status: "in_progress" } }],
+            ["response.output_text.delta", { output_index: 0, delta: output.content[0].text }],
+            ["response.output_item.done", { output_index: 0, item: output }],
+          );
+        }
       } else {
-        assert.equal(calls, 2);
-        assert.ok(JSON.stringify(body.input.at(-1)).includes("acp-mcp"));
+        assert.equal(hasMcpTool, false, "other session cwd must not see project MCP tools");
+        output = message("no-mcp-done");
         events.push(
-          ["response.output_item.added", { output_index: 0, item: { ...message, content: [], status: "in_progress" } }],
-          ["response.output_text.delta", { output_index: 0, delta: "acp-mcp-done" }],
-          ["response.output_item.done", { output_index: 0, item: message }],
+          ["response.output_item.added", { output_index: 0, item: { ...output, content: [], status: "in_progress" } }],
+          ["response.output_text.delta", { output_index: 0, delta: output.content[0].text }],
+          ["response.output_item.done", { output_index: 0, item: output }],
         );
-        output = message;
       }
       events.push(["response.completed", { response: {
         status: "completed", output: [output], error: null, incomplete_details: null,
@@ -95,15 +129,17 @@ class AcpClient {
     this.notifications = [];
     this.buffer = "";
     this.proc = spawn(
-      process.env.MOON_BIN || "moon",
-      ["run", "--target", "native", "cmd/pim", "--", "acp"],
+      resolve("_build/native/debug/build/cmd/pim/pim.exe"),
+      ["acp"],
       {
+        cwd: startDir,
         env: {
           ...process.env,
           DEEPSEEK_BASE_URL: `http://127.0.0.1:${port}`,
           PIM_CONFIG_DIR: configDir,
           PIM_SESSION_DIR: join(dir, "sessions"),
           PIM_TOOLS: "bash,codemode",
+          PIM_CODEMODE_SIDECAR: resolve("scripts/codemode-sidecar.mjs"),
           DEEPSEEK_API_KEY: "offline-fixture-key",
         },
         stdio: ["pipe", "pipe", "pipe"],
@@ -146,23 +182,54 @@ class AcpClient {
 try {
   const client = new AcpClient();
   await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-  const session = await client.request("session/new", { cwd: dir, mcpServers: [] });
-  const result = await client.request("session/prompt", {
+  const session = await client.request("session/new", { cwd: projectDir, mcpServers: [] });
+  const first = await client.request("session/prompt", {
     sessionId: session.sessionId,
-    prompt: [{ type: "text", text: "offline-acp-mcp" }],
+    prompt: [{ type: "text", text: "offline-acp with-mcp-1" }],
   });
-  assert.equal(result.stopReason, "end_turn");
-  const updates = client.notifications.filter(n => n.method === "session/update").map(n => n.params.update);
+  assert.equal(first.stopReason, "end_turn");
+  let updates = client.notifications.filter(n => n.method === "session/update").map(n => n.params.update);
   assert.ok(updates.some(u =>
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
-    JSON.stringify(u.content).includes("acp-mcp")));
+    JSON.stringify(u.content).includes("acp-mcp-1")));
+
+  client.notifications.length = 0;
+  await client.request("session/load", {
+    sessionId: session.sessionId,
+    cwd: projectDir,
+    mcpServers: [],
+  });
+  client.notifications.length = 0;
+  const second = await client.request("session/prompt", {
+    sessionId: session.sessionId,
+    prompt: [{ type: "text", text: "offline-acp with-mcp-2" }],
+  });
+  assert.equal(second.stopReason, "end_turn");
+  updates = client.notifications.filter(n => n.method === "session/update").map(n => n.params.update);
+  assert.ok(updates.some(u =>
+    u.sessionUpdate === "tool_call_update" &&
+    u.status === "completed" &&
+    JSON.stringify(u.content).includes("acp-mcp-2")));
+
+  const other = await client.request("session/new", { cwd: otherDir, mcpServers: [] });
+  const noMcp = await client.request("session/prompt", {
+    sessionId: other.sessionId,
+    prompt: [{ type: "text", text: "offline-acp without-mcp" }],
+  });
+  assert.equal(noMcp.stopReason, "end_turn");
+
   await client.close();
   assert.ok(existsSync(pidPath));
+  assert.equal(readFileSync(startLogPath, "utf8").trim().split("\n").length, 1,
+    "same session cwd must reuse one MCP connection");
   const pid = Number(readFileSync(pidPath, "utf8"));
   let alive = true;
   try { process.kill(pid, 0); } catch { alive = false; }
   assert.equal(alive, false, "MCP stdio child must stop when pim acp exits");
+  assert.ok(client.stderr.includes('MCP server "broken" failed to connect'), client.stderr);
+  assert.ok(client.stderr.includes('server "bad"'), client.stderr);
+  assert.ok(requests >= 5);
   console.log("mcp-acp-contract-ok");
 } finally {
   await new Promise(resolve => server.close(resolve));

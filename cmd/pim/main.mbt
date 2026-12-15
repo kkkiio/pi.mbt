@@ -37,17 +37,30 @@ async fn run_acp() -> Unit {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
   }
-  let cwd = @env.current_dir().unwrap_or(".")
-  let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
-  for message in mcp_config.errors {
-    write_stderr(message)
-  }
   @async.with_task_group(group => {
-    let mcp_manager = @mcp.McpManager::connect(mcp_config.servers, group~)
-    for message in mcp_manager.errors() {
-      write_stderr(message)
+    let tools_by_cwd : Map[String, Array[@tools.ToolDefinition]] = Map([])
+    let managers_by_cwd : Map[String, @mcp.McpManager] = Map([])
+    let manager_order : Array[String] = []
+    let load_tools : @acp_agent.ToolsProvider = async fn(cwd) {
+      match tools_by_cwd.get(cwd) {
+        Some(tools) => tools.copy()
+        None => {
+          let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
+          for message in mcp_config.errors {
+            write_stderr(message)
+          }
+          let manager = @mcp.McpManager::connect(mcp_config.servers, group~)
+          for message in manager.errors() {
+            write_stderr(message)
+          }
+          let tools = manager.tools()
+          managers_by_cwd.set(cwd, manager)
+          manager_order.push(cwd)
+          tools_by_cwd.set(cwd, tools)
+          tools.copy()
+        }
+      }
     }
-    let custom_tools = mcp_manager.tools()
     let config = @acp_agent.AcpConfig::AcpConfig(
       llm~,
       session_dir=fn(cwd) {
@@ -58,7 +71,7 @@ async fn run_acp() -> Unit {
       },
       active_tools~,
       hosted_tools~,
-      tools=custom_tools,
+      tools_provider=Some(load_tools),
       version="0.5.1",
       prompt_image=true,
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
@@ -69,7 +82,12 @@ async fn run_acp() -> Unit {
     } catch {
       err => Err(err)
     }
-    mcp_manager.close()
+    for cwd in manager_order {
+      match managers_by_cwd.get(cwd) {
+        Some(manager) => manager.close()
+        None => ()
+      }
+    }
     @coding_agent.close_codemode_sidecar()
     match outcome {
       Ok(_) => ()

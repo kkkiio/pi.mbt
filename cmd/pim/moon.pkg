@@ -13,6 +13,7 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/acp_agent",
   "KKKIIO/pi/sdk/mcp",
+  "KKKIIO/pi/sdk/tools",
 }
 
 pkgtype(kind: "executable")

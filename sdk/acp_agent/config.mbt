@@ -3,6 +3,10 @@
 pub type SessionDirResolver = (String) -> String?
 
 ///|
+/// Resolves custom tools for a session cwd.
+pub type ToolsProvider = async (String) -> Array[@tools.ToolDefinition]
+
+///|
 /// Configuration injected by the CLI entry point.
 pub struct AcpConfig {
   priv llm : &@agent_loop.LLM
@@ -10,6 +14,7 @@ pub struct AcpConfig {
   priv active_tools : Array[String]
   priv hosted_tools : Array[@agent_loop.HostedTool]
   priv tools : Array[@tools.ToolDefinition]
+  priv tools_provider : ToolsProvider?
   priv version : String
   priv prompt_image : Bool
   priv global_agents_path : String?
@@ -26,6 +31,7 @@ pub fn AcpConfig::AcpConfig(
   ],
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
   tools~ : ArrayView[@tools.ToolDefinition] = [],
+  tools_provider~ : ToolsProvider? = None,
   version~ : String = "0.1.0",
   prompt_image~ : Bool = true,
   global_agents_path~ : String? = None,
@@ -36,6 +42,7 @@ pub fn AcpConfig::AcpConfig(
     active_tools: active_tools.to_owned(),
     hosted_tools: hosted_tools.to_owned(),
     tools: tools.to_owned(),
+    tools_provider,
     version,
     prompt_image,
     global_agents_path,

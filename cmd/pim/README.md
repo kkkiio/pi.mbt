@@ -83,7 +83,7 @@ To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`
 
 ### MCP servers
 
-pim loads MCP servers from `$PIM_CONFIG_DIR/mcp.json` (default `~/.pim/mcp.json`) and then `<cwd>/.pim/mcp.json`; a project entry replaces the user entry with the same name. The `mcpServers` object accepts stdio entries (`command`, `args`, `env`, `cwd`) and streamable HTTP entries (`url`, `headers`), plus `enabled`, `timeout` (seconds, default 60), and `description`. `env` and `headers` values expand `${VAR}` from the environment. Invalid or unreachable servers are reported on stderr and skipped.
+pim loads MCP servers from `$PIM_CONFIG_DIR/mcp.json` (default `~/.pim/mcp.json`) and then `<cwd>/.pim/mcp.json`; a project entry replaces the user entry with the same name. In `pim acp`, each session uses its own `cwd` for the project file and connections are reused per cwd. The `mcpServers` object accepts stdio entries (`command`, `args`, `env`, `cwd`) and streamable HTTP entries (`url`, `headers`), plus `enabled`, `timeout` (seconds, default 60), and `description`. `env` and `headers` values expand `${VAR}` from the environment. Invalid or unreachable servers are reported on stderr and skipped.
 
 MCP tools are registered as `mcp__<server>__<tool>` with `codemode` exposure, so enable `codemode` (for example `PIM_TOOLS=bash,codemode,web_search`) to call them from scripts. Failed MCP results (`isError`) resolve to the full `CallToolResult` in scripts and are reported as errors for direct calls.
 
