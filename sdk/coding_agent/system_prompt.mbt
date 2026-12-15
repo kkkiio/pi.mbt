@@ -68,12 +68,61 @@ pub fn tools_guidelines_system_prompt(
 }
 
 ///|
+/// Creates a contributor that lazily loads the global AGENTS.md at `path` on every call.
+///
+/// Returns an empty string when `path` is `None` or the file cannot be read.
+pub fn global_agents_system_prompt_contributor(
+  path~ : String? = None,
+) -> (ArrayView[String]) -> String {
+  _ => {
+    match path {
+      None => ""
+      Some(path) =>
+        match load_agents_file(path) {
+          Some(file) => global_context_system_prompt([file])
+          None => ""
+        }
+    }
+  }
+}
+
+///|
+/// Formats global context files into a `<global_context>` block.
+///
+/// Returns an empty string when `global_context_files` is empty.
+pub fn global_context_system_prompt(
+  global_context_files : ArrayView[ProjectContextFile],
+) -> String {
+  if global_context_files.length() > 0 {
+    let builder = StringBuilder()
+    builder <+
+      #|<global_context>
+      #|
+      #|Global instructions and guidelines:
+      #|
+    for file in global_context_files {
+      builder <+
+        $|<global_instructions path="\{file.path}">
+        $|
+        $|\{file.content}
+        $|
+        $|</global_instructions>
+        $|
+    }
+    builder <+
+      #|</global_context>
+      #|
+    builder.to_string()
+  } else {
+    ""
+  }
+}
+
+///|
 pub fn project_context_system_prompt_contributor(
   cwd~ : String,
 ) -> (ArrayView[String]) -> String {
-  let context_files = load_agents_files(cwd)
-  let prompt = project_context_system_prompt(context_files)
-  _ => prompt
+  _ => project_context_system_prompt(load_agents_files(cwd))
 }
 
 ///|
@@ -109,9 +158,7 @@ pub fn project_context_system_prompt(
 pub fn skills_system_prompt_contributor(
   cwd~ : String,
 ) -> (ArrayView[String]) -> String {
-  let skills = discover_skills("\{cwd}/.agents/skills")
-  let prompt = skills_system_prompt(skills)
-  _ => prompt
+  _ => skills_system_prompt(discover_skills("\{cwd}/.agents/skills"))
 }
 
 ///|

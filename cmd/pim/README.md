@@ -71,6 +71,10 @@ pim looks for a DeepSeek key in `~/.pim/auth.json` first. If the file or the `de
 }
 ```
 
+### Global instructions
+
+pim loads `$XDG_CONFIG_HOME/agents/AGENTS.md` as global context, falling back to `~/.config/agents/AGENTS.md` when `XDG_CONFIG_HOME` is unset or not absolute. It is sent to the model before any project `AGENTS.md`, and applies to both print mode and `pim acp`.
+
 ### Tools and sessions
 
 By default, pim can run shell commands in the working directory and search the web. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
@@ -84,5 +88,6 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | `PIM_CONFIG_DIR` | Directory for `auth.json` and default session storage. Defaults to `~/.pim`. |
 | `PIM_SESSION_DIR` | Override the session directory. Equivalent to `--session-dir` in print mode. |
 | `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search`. |
+| `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
 | `DEEPSEEK_API_KEY` | API key used when no key is configured in `auth.json`. |
 | `DEEPSEEK_BASE_URL` | Base URL for a DeepSeek-compatible API. |

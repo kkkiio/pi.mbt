@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { runPim, sseResponse } from "./cli-harness.mjs";
 
 const selection = process.argv[2];
@@ -22,11 +23,14 @@ const result = await runPim({
   env: {
     PIM_CONFIG_DIR: "tests/cram/testdata/auth-absent",
     DEEPSEEK_API_KEY: "offline-fixture-key",
+    XDG_CONFIG_HOME: resolve("tests/cram/testdata/xdg-config"),
   },
   handler(req, body) {
     assert.equal(req.url, "/v1/responses");
     assert.equal(req.method, "POST");
     assert.equal(body.stream, true);
+    assert.ok(body.instructions.includes("<global_context>"));
+    assert.ok(body.instructions.includes("Global guidance from XDG."));
     const hostedSearch = body.tools.filter(tool => tool.type === "deepseek_web_search");
     assert.equal(hostedSearch.length, expectWebSearch ? 1 : 0);
     assert.equal(body.input[0].role, "user");

@@ -49,6 +49,7 @@ async fn run_acp() -> Unit {
     hosted_tools~,
     version="0.5.1",
     prompt_image=true,
+    global_agents_path=Some(@coding_agent.default_global_agents_path()),
   )
   defer @coding_agent.close_codemode_sidecar()
   @acp_agent.serve(config) catch {
@@ -304,6 +305,7 @@ async fn main {
     journal~,
     active_tools~,
     hosted_tools~,
+    global_agents_path=Some(@coding_agent.default_global_agents_path()),
   )
   let mut last_message : @agent_loop.AgentMessage? = None
   if mode is Json {
