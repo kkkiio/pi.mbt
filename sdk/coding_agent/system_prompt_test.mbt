@@ -81,6 +81,96 @@ test "global agents contributor is empty when the file is missing" {
 }
 
 ///|
+fn prompt_test_tool(
+  name : String,
+  exposure : @tools.ToolExposure,
+) -> @tools.ToolDefinition {
+  @tools.ToolDefinition::new(
+    name~,
+    description="\{name} tool",
+    parameters={ "type": "object", "properties": {} },
+    execute=(_, _, _) => {
+      content: [],
+      details: {},
+      is_error: false,
+      structured_content: None,
+      usage: None,
+    },
+    exposure~,
+  )
+}
+
+///|
+async test "codemode section is absent when codemode is not active" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-inactive-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("search", @tools.ToolExposure::Codemode)],
+    active_tools=["bash"],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_false(prompt.contains("<codemode>"))
+  assert_false(prompt.contains("### `search`"))
+}
+
+///|
+async test "codemode section lists only codemode-exposed tools in registration order" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-active-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[
+      prompt_test_tool("first_visible", @tools.ToolExposure::Codemode),
+      prompt_test_tool("deferred_tool", @tools.ToolExposure::Deferred),
+      prompt_test_tool("direct_tool", @tools.ToolExposure::Direct),
+      prompt_test_tool("hidden_tool", @tools.ToolExposure::Hidden),
+      prompt_test_tool("model_only_tool", @tools.ToolExposure::ModelOnly),
+      prompt_test_tool("second_visible", @tools.ToolExposure::Codemode),
+    ],
+    active_tools=[
+      "bash", "codemode", "deferred_tool", "direct_tool", "hidden_tool", "model_only_tool",
+    ],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_true(prompt.contains("<codemode>"))
+  assert_true(prompt.contains("### `first_visible`"))
+  assert_true(prompt.contains("### `second_visible`"))
+  assert_true(prompt.contains("declare const tools"))
+  assert_false(prompt.contains("### `codemode`"))
+  assert_false(prompt.contains("### `deferred_tool`"))
+  assert_false(prompt.contains("### `direct_tool`"))
+  assert_false(prompt.contains("### `hidden_tool`"))
+  assert_false(prompt.contains("### `model_only_tool`"))
+  let first = prompt.find("### `first_visible`").unwrap()
+  let second = prompt.find("### `second_visible`").unwrap()
+  assert_true(first < second)
+}
+
+///|
+async test "codemode section is omitted when codemode lists no tools" {
+  let cwd = @coding_agent.create_temp_dir("pim-codemode-empty-")
+  defer @coding_agent.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[prompt_test_tool("direct_tool", @tools.ToolExposure::Direct)],
+    active_tools=["bash", "codemode", "direct_tool"],
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_false(prompt.contains("<codemode>"))
+  assert_false(prompt.contains("### `direct_tool`"))
+}
+
+///|
 struct PromptCapturingLLM {
   cwd : String
   prompts : Array[String]
