@@ -43,6 +43,8 @@ pim --no-session --mode json -p "Summarize the latest commit."
 
 Configure Zed, Toad, Devin, or another ACP client to launch `pim acp` over stdio. The client can create and load sessions, queue prompts within a session, cancel a response, and display text, thinking, and tool calls as they arrive.
 
+Prompts sent to a session while a turn is running are queued and run one after another in order. `session/cancel` stops the running turn and also drops every queued prompt; each affected `session/prompt` request returns `stopReason: "cancelled"`. This matches [pi-acp](https://github.com/svkozak/pi-acp), which also sends the `agent_message_chunk` text `Cleared queued prompts.` when queued prompts are dropped.
+
 For [Zed](https://zed.dev), save your key in [auth.json](#authentication) and add this entry to `~/.config/zed/settings.json`.
 
 ```json

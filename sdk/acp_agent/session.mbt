@@ -69,7 +69,7 @@ fn AcpSession::AcpSession(
 
 ///|
 async fn AcpSession::close(self : AcpSession) -> Unit {
-  self.cancel()
+  self.cancel_prompts()
   if self.active || !self.pending.is_empty() {
     let drained = @aqueue.Queue(kind=@aqueue.Unbounded)
     self.drained = Some(drained)
@@ -692,7 +692,25 @@ async fn AcpSession::queue_prompt(
 }
 
 ///|
-fn AcpSession::cancel(self : AcpSession) -> Unit {
+async fn AcpSession::cancel(
+  self : AcpSession,
+  context : @acp.AgentContext,
+) -> Unit {
+  let had_queued = self.pending.length() > 0
+  self.cancel_prompts()
+  if had_queued {
+    send_update(
+      context,
+      self.id,
+      @acp.SessionUpdate::AgentMessageChunk(
+        content_chunk(text_block("Cleared queued prompts.")),
+      ),
+    )
+  }
+}
+
+///|
+fn AcpSession::cancel_prompts(self : AcpSession) -> Unit {
   self.cancelled = true
   self.session.abort()
   for pending in self.pending {

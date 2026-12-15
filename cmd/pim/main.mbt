@@ -153,8 +153,30 @@ async fn run_acp() -> Unit {
 }
 
 ///|
+fn acp_usage() -> String {
+  (
+    #|Usage: pim acp
+    #|
+    #|Serve the Agent Client Protocol (ACP) over stdio. Connect an editor such as
+    #|Zed, Toad, or Devin and configure it to launch `pim acp`.
+    #|
+    #|Sessions are stored under the config directory, keyed by the session's
+    #|working directory. Configuration is read from the environment:
+    #|
+    #|  PIM_CONFIG_DIR    directory for auth.json and mcp.json (default ~/.pim)
+    #|  PIM_TOOLS         comma-separated tools (default bash,web_search)
+    #|  XDG_CONFIG_HOME   base directory for the global AGENTS.md (default ~/.config)
+    #|  DEEPSEEK_API_KEY  API key used when auth.json has none
+  )
+}
+
+///|
 async fn main {
   match @env.args() {
+    [_, "acp", "-h" | "--help", ..] => {
+      println(acp_usage())
+      return
+    }
     [_, "acp", ..] => {
       run_acp()
       return
@@ -164,6 +186,7 @@ async fn main {
   let matches = @argparse.parse(
     Command(
       "pim",
+      about="Coding agent CLI. Run `pim acp` to serve the Agent Client Protocol over stdio.",
       flags=[
         FlagArg("continue", short='c', about="continue the most recent session"),
         FlagArg(
