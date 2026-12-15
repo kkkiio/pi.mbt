@@ -1,0 +1,22 @@
+# Files that never belong in the Mooncakes archive. `.moonignore` replaces
+# `.gitignore` for packaging, so build artifacts are repeated here.
+_build/
+target/
+.mooncakes/
+.moonagent/
+node_modules/
+dist/
+.scratch/
+.env*
+.DS_Store
+AGENTS.local.md
+
+# Documentation and project tooling
+docs/
+benchmarks/
+tests/
+AGENTS.md
+justfile
+package.json
+package-lock.json
+scripts/filter-coverage.mjs
