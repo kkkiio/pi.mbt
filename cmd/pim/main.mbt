@@ -37,24 +37,45 @@ async fn run_acp() -> Unit {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
   }
-  let config = @acp_agent.AcpConfig::AcpConfig(
-    llm~,
-    session_dir=fn(cwd) {
-      match session_dir_override {
-        Some(dir) => Some(dir)
-        None => Some(default_session_dir(cwd))
-      }
-    },
-    active_tools~,
-    hosted_tools~,
-    version="0.5.1",
-    prompt_image=true,
-    global_agents_path=Some(@coding_agent.default_global_agents_path()),
-  )
-  defer @coding_agent.close_codemode_sidecar()
-  @acp_agent.serve(config) catch {
-    err => fatal("Error: \{clean_error_message(err.to_string())}")
+  let cwd = @env.current_dir().unwrap_or(".")
+  let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
+  for message in mcp_config.errors {
+    write_stderr(message)
   }
+  @async.with_task_group(group => {
+    let mcp_manager = @mcp.McpManager::connect(mcp_config.servers, group~)
+    for message in mcp_manager.errors() {
+      write_stderr(message)
+    }
+    let custom_tools = mcp_manager.tools()
+    let config = @acp_agent.AcpConfig::AcpConfig(
+      llm~,
+      session_dir=fn(cwd) {
+        match session_dir_override {
+          Some(dir) => Some(dir)
+          None => Some(default_session_dir(cwd))
+        }
+      },
+      active_tools~,
+      hosted_tools~,
+      tools=custom_tools,
+      version="0.5.1",
+      prompt_image=true,
+      global_agents_path=Some(@coding_agent.default_global_agents_path()),
+    )
+    let outcome : Result[Unit, Error] = try {
+      @acp_agent.serve(config)
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    mcp_manager.close()
+    @coding_agent.close_codemode_sidecar()
+    match outcome {
+      Ok(_) => ()
+      Err(err) => fatal("Error: \{clean_error_message(err.to_string())}")
+    }
+  })
 }
 
 ///|
@@ -276,6 +297,10 @@ async fn main {
   } else {
     []
   }
+  let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
+  for message in mcp_config.errors {
+    write_stderr(message)
+  }
   let (journal, cleanup) = match resume_path {
     Some(path) => {
       let file = @session_files.open(path, cwd~) catch {
@@ -298,46 +323,86 @@ async fn main {
       }
   }
   defer cleanup()
-  defer @coding_agent.close_codemode_sidecar()
-  let session = @coding_agent.new_coding_session(
-    llm,
-    cwd~,
-    journal~,
-    active_tools~,
-    hosted_tools~,
-    global_agents_path=Some(@coding_agent.default_global_agents_path()),
-  )
   let mut last_message : @agent_loop.AgentMessage? = None
-  if mode is Json {
-    // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
-    session.subscribe(event => {
-      let line = @agent_session.to_pi_json(event) catch {
-        err => fatal("Error: \{clean_error_message("\{err}")}")
-      }
-      write_stdout(line.stringify())
-    })
-  } else {
-    session.subscribe(event => {
-      match event {
-        Loop(MessageEnd(Assistant(_) as m)) => last_message = Some(m)
-        _ => ()
-      }
-    })
+  let mut fatal_message : String? = None
+  let mut output_text : String? = None
+  let mut failure : Error? = None
+  @async.with_task_group(group => {
+    let mcp_manager = @mcp.McpManager::connect(mcp_config.servers, group~)
+    for message in mcp_manager.errors() {
+      write_stderr(message)
+    }
+    let custom_tools = mcp_manager.tools()
+    let session = @coding_agent.new_coding_session(
+      llm,
+      cwd~,
+      journal~,
+      tools=custom_tools,
+      active_tools~,
+      hosted_tools~,
+      global_agents_path=Some(@coding_agent.default_global_agents_path()),
+    )
+    if mode is Json {
+      // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
+      session.subscribe(event => {
+        let line = @agent_session.to_pi_json(event) catch {
+          err => fatal("Error: \{clean_error_message("\{err}")}")
+        }
+        write_stdout(line.stringify())
+      })
+    } else {
+      session.subscribe(event => {
+        match event {
+          Loop(MessageEnd(Assistant(_) as m)) => last_message = Some(m)
+          _ => ()
+        }
+      })
+    }
+    let outcome : Result[Unit, Error] = try {
+      session.prompt(messages)
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    match outcome {
+      Ok(_) =>
+        if mode is Text {
+          match last_message {
+            Some(Assistant({ content: [_, ..] as reply, .. })) => {
+              let output = StringBuilder()
+              for content in reply {
+                match content {
+                  Text(text, ..) => output.write_string(text)
+                  ToolCall(_, ..) => {
+                    fatal_message = Some("unexpected tool call in reply")
+                    break
+                  }
+                  Thinking(_, ..) | HostedToolCall(_, ..) => ()
+                }
+              }
+              if fatal_message is None {
+                output_text = Some(output.to_string())
+              }
+            }
+            _ => fatal_message = Some("no reply from agent")
+          }
+        }
+      Err(err) => failure = Some(err)
+    }
+    mcp_manager.close()
+    @coding_agent.close_codemode_sidecar()
+  })
+  match failure {
+    Some(err) => raise err
+    None => ()
   }
-  session.prompt(messages)
-  if mode is Text {
-    guard last_message is Some(Assistant({ content: [_, ..] as reply, .. })) else {
-      fatal("no reply from agent")
-    }
-    let output = StringBuilder()
-    for content in reply {
-      match content {
-        Text(text, ..) => output.write_string(text)
-        ToolCall(_, ..) => fatal("unexpected tool call in reply")
-        Thinking(_, ..) | HostedToolCall(_, ..) => ()
-      }
-    }
-    write_stdout(output.to_string())
+  match fatal_message {
+    Some(message) => fatal(message)
+    None => ()
+  }
+  match output_text {
+    Some(text) => write_stdout(text)
+    None => ()
   }
   // pi's `flushRawStdout`: never let the exit truncate queued output.
   flush_output()

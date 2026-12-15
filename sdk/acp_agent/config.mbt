@@ -9,6 +9,7 @@ pub struct AcpConfig {
   priv session_dir : SessionDirResolver
   priv active_tools : Array[String]
   priv hosted_tools : Array[@agent_loop.HostedTool]
+  priv tools : Array[@tools.ToolDefinition]
   priv version : String
   priv prompt_image : Bool
   priv global_agents_path : String?
@@ -24,6 +25,7 @@ pub fn AcpConfig::AcpConfig(
     @coding_agent.CODEMODE_TOOL_NAME,
   ],
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
+  tools~ : ArrayView[@tools.ToolDefinition] = [],
   version~ : String = "0.1.0",
   prompt_image~ : Bool = true,
   global_agents_path~ : String? = None,
@@ -33,6 +35,7 @@ pub fn AcpConfig::AcpConfig(
     session_dir,
     active_tools: active_tools.to_owned(),
     hosted_tools: hosted_tools.to_owned(),
+    tools: tools.to_owned(),
     version,
     prompt_image,
     global_agents_path,

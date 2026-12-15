@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp"
+
+import {
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+}
+
+// Values
+pub fn create_mcp_tool_name(String, String, is_taken? : (String) -> Bool) -> String
+
+pub fn load_mcp_config(config_dir~ : String, cwd~ : String) -> McpConfig
+
+// Errors
+
+// Types and methods
+pub(all) struct McpConfig {
+  servers : Array[McpServerConfig]
+  errors : Array[String]
+}
+
+pub struct McpManager {
+  // private fields
+}
+pub async fn McpManager::close(Self) -> Unit
+pub async fn McpManager::connect(ArrayView[McpServerConfig], group~ : @async.TaskGroup) -> Self
+pub fn McpManager::errors(Self) -> Array[String]
+pub fn McpManager::tools(Self) -> Array[@tools.ToolDefinition]
+
+pub(all) struct McpServerConfig {
+  name : String
+  description : String
+  enabled : Bool
+  timeout_seconds : Double
+  transport : McpTransport
+}
+
+pub(all) enum McpTransport {
+  Stdio(command~ : String, args~ : Array[String], env~ : Map[String, String], cwd~ : String?)
+  Http(url~ : String, headers~ : Array[(String, String)])
+}
+
+// Type aliases
+
+// Traits
