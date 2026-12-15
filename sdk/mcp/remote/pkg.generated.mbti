@@ -4,6 +4,8 @@ package "KKKIIO/pi/sdk/mcp/remote"
 import {
   "KKKIIO/pi/sdk/mcp",
   "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
 }
 
 // Values
@@ -15,8 +17,8 @@ pub struct RemoteMcpManager {
   // private fields
 }
 pub fn RemoteMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
-pub async fn RemoteMcpManager::close(Self) -> Unit
-pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig]) -> Self
+pub fn RemoteMcpManager::close(Self) -> Unit
+pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig], group~ : @async.TaskGroup, requester_for? : (RemoteMcpServerConfig) -> (async (@http.RequestMethod, String, Map[@http.CaseInsensitiveString, String]) -> @http.ClientConnection)?) -> Self
 pub fn RemoteMcpManager::errors(Self) -> Array[String]
 pub fn RemoteMcpManager::tools(Self) -> Array[@tools.ToolDefinition]
 

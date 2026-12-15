@@ -1,8 +1,8 @@
 ///|
 priv struct RemoteConnection {
   config : RemoteMcpServerConfig
-  mut client : @mcp_sdk.MCPClient?
-  mut tools : Array[@mcp_sdk.ToolDefinition]
+  mut client : @mcp_sdk.McpClient?
+  mut tools : Array[@mcp_sdk.McpTool]
   mut error : String?
 }
 
@@ -29,22 +29,15 @@ fn build_bindings(
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
     match connection.client {
-      Some(client) => {
-        let server = connection.config.name
-        let timeout_ms = @mcp.mcp_timeout_ms(connection.config.timeout_seconds)
-        for tool in connection.tools {
-          bindings.push(@mcp.McpToolBinding::{
-            server,
-            timeout_ms,
-            tool,
-            call: async fn(tool_name, input) {
-              @async.with_timeout(timeout_ms, async fn() {
-                client.call_tool_json(tool_name, arguments=input)
-              })
-            },
-          })
-        }
-      }
+      Some(client) =>
+        bindings.append(
+          @mcp.bind_tools(
+            client,
+            connection.tools,
+            server=connection.config.name,
+            timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
+          ),
+        )
       None => ()
     }
   }
@@ -53,9 +46,13 @@ fn build_bindings(
 
 ///|
 /// Connects enabled remote streamable HTTP MCP servers and lists their tools.
+/// The supplied group owns background I/O. Use `requester_for` to bind credentials
+/// to a particular endpoint. Return None to use the default HTTP requester.
 /// Failed servers are skipped and reported by `errors`.
 pub async fn RemoteMcpManager::connect(
   configs : ArrayView[RemoteMcpServerConfig],
+  group~ : @async.TaskGroup,
+  requester_for~ : (RemoteMcpServerConfig) -> @mcp_http.Requester? = _ => None,
 ) -> RemoteMcpManager {
   let connections : Array[RemoteConnection] = []
   for config in configs {
@@ -64,18 +61,19 @@ pub async fn RemoteMcpManager::connect(
     }
     let connection = RemoteConnection::RemoteConnection(config)
     let timeout_ms = @mcp.mcp_timeout_ms(config.timeout_seconds)
-    let outcome : Result[
-      (@mcp_sdk.MCPClient, Array[@mcp_sdk.ToolDefinition]),
-      Error,
-    ] = Ok(
+    let outcome : Result[(@mcp_sdk.McpClient, Array[@mcp_sdk.McpTool]), Error] = Ok(
       @async.with_timeout(timeout_ms, async fn() {
-        let client = @mcp_sdk.MCPClient::connect_http(
+        let client = @mcp_http.connect(
+          group,
           url=config.url,
-          name="pim",
-          version="0.6.0",
-          extra_headers=config.headers,
-        )
-        let tools = @mcp.list_all_mcp_tools(client)
+          client_name="pim",
+          client_version="0.6.0",
+          headers=Map(config.headers),
+          requester?=requester_for(config),
+          handshake_timeout_ms=timeout_ms,
+        ).client()
+        errdefer client.close()
+        let tools = client.list_tools()
         (client, tools)
       }),
     ) catch {
@@ -134,7 +132,7 @@ pub fn RemoteMcpManager::errors(self : RemoteMcpManager) -> Array[String] {
 
 ///|
 /// Closes every connected remote MCP client.
-pub async fn RemoteMcpManager::close(self : RemoteMcpManager) -> Unit {
+pub fn RemoteMcpManager::close(self : RemoteMcpManager) -> Unit {
   for connection in self.connections {
     match connection.client {
       Some(client) => {

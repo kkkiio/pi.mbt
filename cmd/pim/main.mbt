@@ -34,6 +34,7 @@ async fn McpManagers::connect(
   }
   let remote_manager = @mcp_remote.RemoteMcpManager::connect(
     config.remote_servers,
+    group~,
   )
   for message in remote_manager.errors() {
     write_stderr(message)

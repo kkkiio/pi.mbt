@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp/http"
+
+import {
+  "KKKIIO/pi/sdk/mcp/client",
+  "moonbitlang/core/async",
+}
+
+// Values
+pub async fn connect(@async.TaskGroup, url~ : String, requester? : async (@moonbitlang/core/async/http.RequestMethod, String, Map[@moonbitlang/core/async/http.CaseInsensitiveString, String]) -> @moonbitlang/core/async/http.ClientConnection, headers? : Map[String, String], client_name~ : String, client_version~ : String, handshake_timeout_ms? : Int32) -> HttpConnection
+
+// Errors
+
+// Types and methods
+type HttpConnection
+pub fn HttpConnection::client(Self) -> @client.McpClient
+pub fn HttpConnection::init(Self) -> @client.InitializeResult
+pub fn HttpConnection::shutdown(Self) -> Unit
+
+// Type aliases
+pub type Requester = async (@moonbitlang/core/async/http.RequestMethod, String, Map[@moonbitlang/core/async/http.CaseInsensitiveString, String]) -> @moonbitlang/core/async/http.ClientConnection
+
+// Traits

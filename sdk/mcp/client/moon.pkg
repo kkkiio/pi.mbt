@@ -1,0 +1,15 @@
+import {
+  "KKKIIO/pi/sdk/mcp/wire",
+  "KKKIIO/pi/sdk/jsonrpc",
+}
+
+import {
+  "KKKIIO/pi/sdk/jsonrpc",
+  "moonbitlang/core/async",
+} for "test"
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
