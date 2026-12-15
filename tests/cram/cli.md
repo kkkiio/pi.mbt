@@ -16,6 +16,8 @@ defaults:
 $ moon run --target native cmd/pim -- --help
 Usage: pim [options] [args...]
 
+Coding agent CLI. Run `pim acp` to serve the Agent Client Protocol over stdio.
+
 Arguments:
   args...  prompt texts and @file attachments
 
@@ -29,6 +31,24 @@ Options:
   --mode <mode>                output mode: text or json (default text)
   --thinking <thinking>        thinking effort level: low, high (default), or max
   --tools <tools>              comma-separated tools to enable (default: bash,web_search) [env: PIM_TOOLS]
+```
+
+`pim acp --help` 在进入 stdio 循环前打印 ACP 用法并以 0 退出,不读凭证、不碰网络:
+
+```mooncram
+$ moon run --target native cmd/pim -- acp --help
+Usage: pim acp
+
+Serve the Agent Client Protocol (ACP) over stdio. Connect an editor such as
+Zed, Toad, or Devin and configure it to launch `pim acp`.
+
+Sessions are stored under the config directory, keyed by the session's
+working directory. Configuration is read from the environment:
+
+  PIM_CONFIG_DIR    directory for auth.json and mcp.json (default ~/.pim)
+  PIM_TOOLS         comma-separated tools (default bash,web_search)
+  XDG_CONFIG_HOME   base directory for the global AGENTS.md (default ~/.config)
+  DEEPSEEK_API_KEY  API key used when auth.json has none
 ```
 
 ## 会话参数
@@ -234,7 +254,8 @@ acp-contract-ok
 ## ACP prompt 队列与取消
 
 同一 session 上并发 `session/prompt` 按 FIFO 串行执行；`session/cancel` 同时
-取消正在执行的 turn 和队列里的等待请求。关闭或重新加载会话时，两类请求也都会收到取消结果。
+取消正在执行的 turn 和队列里的等待请求，并在有排队请求时先发一条
+`agent_message_chunk` 文本 `Cleared queued prompts.`(与 pi-acp 一致)。关闭或重新加载会话时，两类请求也都会收到取消结果，但不发这条提示。
 
 ```mooncram
 $ node tests/cram/testdata/acp-queue-cli.mjs
