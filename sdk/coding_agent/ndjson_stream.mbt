@@ -36,7 +36,7 @@ const MAX_FRAME_SIZE : Int32 = 16 * 1024 * 1024
 ///|
 /// Pumps incoming and outgoing NDJSON frames until `reader` reaches EOF or `close` is called.
 /// Raises if an incoming frame exceeds `MAX_FRAME_SIZE`, is truncated at EOF, or contains invalid JSON.
-pub async fn[R : @io.Reader, W : @io.Writer] NdJsonStreams::run(
+pub async fn[R : @io.BinaryReader, W : @io.BinaryWriter] NdJsonStreams::run(
   self : NdJsonStreams[R, W],
 ) -> Unit {
   defer {
@@ -77,7 +77,7 @@ pub async fn[R : @io.Reader, W : @io.Writer] NdJsonStreams::run(
 }
 
 ///|
-async fn[R : @io.Reader, W] NdJsonStreams::pump_reader(
+async fn[R : @io.BinaryReader, W] NdJsonStreams::pump_reader(
   self : NdJsonStreams[R, W],
 ) -> Unit {
   let pending : Array[Byte] = []
@@ -92,7 +92,7 @@ async fn[R : @io.Reader, W] NdJsonStreams::pump_reader(
       if pending.length() > MAX_FRAME_SIZE {
         fail("ndjson streams: frame larger than \{MAX_FRAME_SIZE} bytes")
       }
-      match self.reader.read_some(max_len=65536) {
+      match self.reader.read() {
         Some(chunk) => pending.push_iter(chunk.iter())
         None => {
           guard pending.is_empty() else {

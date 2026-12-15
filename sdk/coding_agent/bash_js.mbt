@@ -181,7 +181,7 @@ async fn local_bash_exec(params : BashExecParams) -> Int32 {
     timeout_ms,
   )
   defer proc.kill()
-  let controller = @js_async.AbortController::new()
+  let controller = @js_async.AbortController::AbortController()
   let end = proc.exited().wait(abort_controller=controller) catch {
       _ => raise Aborted
     }

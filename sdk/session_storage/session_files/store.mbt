@@ -4,10 +4,26 @@ priv struct FileWriter {
   existing : Bool
   mut file : File?
   mut closed : Bool
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
-impl @io.Writer for FileWriter with fn write_once(self, bytes, offset~, len~) {
+impl @io.BinaryWriterImpl for FileWriter with fn name(_self) {
+  "FileWriter"
+}
+
+///|
+impl @io.BinaryWriterImpl for FileWriter with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for FileWriter with fn raw_write_impl(
+  self,
+  bytes,
+  offset~,
+  len~,
+) {
   guard !self.closed else { fail("session journal is closed") }
   let file = match self.file {
     Some(file) => file
@@ -25,6 +41,22 @@ impl @io.Writer for FileWriter with fn write_once(self, bytes, offset~, len~) {
 }
 
 ///|
+impl @io.BinaryWriterImpl for FileWriter with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+impl @io.BinaryWriter for FileWriter
+
+///|
+#warnings("-unused_value")
+extend FileWriter with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
+}
+
+///|
 /// A file-backed journal for one writer. Close it after pending appends finish.
 pub struct FileJournal {
   priv writer : FileWriter
@@ -35,7 +67,13 @@ pub struct FileJournal {
 /// Creates a journal at `path` with `cwd` in its header. The parent directory
 /// must exist when the first assistant message triggers exclusive file creation.
 pub fn create(path : String, cwd~ : String) -> FileJournal {
-  let writer = { path, existing: false, file: None, closed: false, }
+  let writer = {
+    path,
+    existing: false,
+    file: None,
+    closed: false,
+    ctrl: @io.BinaryWriterController(),
+  }
   { writer, journal: @jsonl.JsonlSessionJournal(writer, cwd~), }
 }
 
@@ -137,7 +175,13 @@ pub async fn read(path : String) -> Array[@agent_session.SessionEntry] {
 pub async fn open(path : String, cwd~ : String = "") -> FileJournal {
   let bytes = read_journal_bytes(path)
   let (entries, repair) = decode_file(bytes, path)
-  let writer = { path, existing: true, file: None, closed: false, }
+  let writer = {
+    path,
+    existing: true,
+    file: None,
+    closed: false,
+    ctrl: @io.BinaryWriterController(),
+  }
   let journal = if bytes.is_empty() {
     @jsonl.JsonlSessionJournal(writer, cwd~)
   } else {

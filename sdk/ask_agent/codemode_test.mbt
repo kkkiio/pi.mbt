@@ -2,10 +2,10 @@
 async test "ask agent codemode tool runs a script over ws" {
   @async.with_task_group(group => {
     let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
-    let port = server.addr.port()
+    let port = server.local_addr().port
     group.spawn_bg(() => {
       defer server.close()
-      let (conn, _) = server.accept()
+      let conn = server.accept()
       defer conn.close()
       let request = conn.read_request()
       let ws = @websocket.Conn::from_http_server(request, conn)
@@ -13,7 +13,7 @@ async test "ask agent codemode tool runs a script over ws" {
       try {
         while true {
           let msg = ws.recv()
-          let frame = @json.parse(msg.read_all().text())
+          let frame = @json.parse(msg.text.read_all())
           if frame is { "close": True, .. } {
             continue
           }

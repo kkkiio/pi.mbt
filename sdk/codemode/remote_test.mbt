@@ -175,14 +175,15 @@ async test "a call in flight when the script ends is cancelled and cleaned up" {
     "name": "wait",
     "args": "{}",
   })
-  let result = @async.with_task_group(group => {
+  let result : Ref[@codemode.CodemodeResult?] = Ref(None)
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       started.get()
       channel.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
     })
-    codemode.execute("x")
+    result.val = Some(codemode.execute("x"))
   })
-  guard result is @codemode.CodemodeResult::Ok(calls=[call], ..) else {
+  guard result.val.unwrap() is @codemode.CodemodeResult::Ok(calls=[call], ..) else {
     fail("unexpected result")
   }
   assert_eq(call.name, "wait")
@@ -369,6 +370,7 @@ async test "ordinary cleanup errors propagate instead of becoming cancellation o
       "name": "wait",
     })
     let failure = @async.with_timeout(3000, () => {
+      let outcome : Ref[String?] = Ref(None)
       @async.with_task_group(group => {
         let task = group.spawn(allow_failure=true, () => {
           @async.handle_cancellation(() => codemode.execute("x"))
@@ -377,14 +379,14 @@ async test "ordinary cleanup errors propagate instead of becoming cancellation o
         if !timed_out {
           task.cancel()
         }
-        let error = try {
+        outcome.val = try {
           ignore(task.wait())
           None
         } catch {
           error => Some(error.to_string())
         }
-        error
       })
+      outcome.val
     })
     assert_true(failure is Some(text) && text.contains("cleanup failed"))
     assert_true(channel.closed)

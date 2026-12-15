@@ -3,7 +3,7 @@ using @fs {type File}
 
 ///|
 async fn read_bytes(path : String) -> Bytes {
-  @fs.read_file(path).binary()
+  @fs.read_binary(path)
 }
 
 ///|
@@ -33,7 +33,10 @@ async fn write_file_chunk(
   offset : Int32,
   len : Int32,
 ) -> Int32 {
-  file.write_once(bytes, offset~, len~)
+  file.write(bytes[offset:offset + len]) catch {
+    _ => fail("failed to write session journal")
+  }
+  len
 }
 
 ///|

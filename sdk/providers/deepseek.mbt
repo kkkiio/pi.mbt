@@ -195,10 +195,10 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
         "Accept-Encoding": "identity", // disable gzip for streaming
       })
       defer client.close()
-      client.write(body)
+      client.text.write(body.stringify())
       let resp = client.end_request()
       guard resp.code >= 200 && resp.code < 300 else {
-        let detail = client.read_all().text()
+        let detail = client.text.read_all() catch { _ => "" }
         let message = "DeepSeek API error \{resp.code}: \{detail}"
         if retryable_status(resp.code) {
           raise RetryableApiError(message)

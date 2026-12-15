@@ -472,6 +472,7 @@ pub fn create_temp_dir(prefix : String) -> String raise FsError {
 /// File handle opened for sequential writes.
 pub struct FsFile {
   fd : Int32
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
@@ -484,7 +485,7 @@ pub fn create_file(
   let flags = if allow_existing { "w" } else { "wx" }
   let res = open_file_ffi(open_sync, path, flags, permission)
   guard res.is_ok() else { raise FsError(res.as_message()) }
-  { fd: res.as_int(), }
+  { fd: res.as_int(), ctrl: @io.BinaryWriterController(), }
 }
 
 ///|
@@ -495,19 +496,42 @@ pub fn FsFile::write_bytes(self : FsFile, data : Bytes) -> Unit raise FsError {
 }
 
 ///|
-#warnings("-unused_async")
-pub impl @io.Writer for FsFile with fn write_once(
-  self : FsFile,
-  bytes : Bytes,
-  offset~ : Int32,
-  len~ : Int32,
-) -> Int32 {
-  self.write_bytes(bytes[offset:offset + len].to_owned())
+pub impl @io.BinaryWriter for FsFile
+
+///|
+impl @io.BinaryWriterImpl for FsFile with fn name(_self) {
+  "FsFile"
+}
+
+///|
+impl @io.BinaryWriterImpl for FsFile with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for FsFile with fn raw_write_impl(
+  self,
+  bytes,
+  offset~,
+  len~,
+) {
+  self.write_bytes(bytes[offset:offset + len].to_owned()) catch {
+    err => fail(err.to_string())
+  }
   len
 }
 
 ///|
-pub extend FsFile with @io.Writer::{write_once, write, write_reader}
+impl @io.BinaryWriterImpl for FsFile with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+pub extend FsFile with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
+}
 
 ///|
 /// Closes the file descriptor.
@@ -523,7 +547,7 @@ pub fn open_append_file(
 ) -> FsFile raise FsError {
   let res = open_file_ffi(open_sync, path, "a", permission)
   guard res.is_ok() else { raise FsError(res.as_message()) }
-  { fd: res.as_int(), }
+  { fd: res.as_int(), ctrl: @io.BinaryWriterController(), }
 }
 
 ///|
@@ -533,6 +557,7 @@ pub struct LazyFile {
   append : Bool
   permission : Int32
   mut file : FsFile?
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
@@ -542,7 +567,7 @@ pub fn open_lazy_file(
   append~ : Bool = false,
   permission~ : Int32 = 0o600,
 ) -> LazyFile {
-  { path, append, permission, file: None, }
+  { path, append, permission, file: None, ctrl: @io.BinaryWriterController(), }
 }
 
 ///|
@@ -572,17 +597,40 @@ pub fn LazyFile::close(self : LazyFile) -> Unit {
 }
 
 ///|
-#warnings("-unused_async")
-pub impl @io.Writer for LazyFile with fn write_once(
-  self : LazyFile,
-  bytes : Bytes,
-  offset~ : Int32,
-  len~ : Int32,
-) -> Int32 {
-  let file = self.ensure_open()
-  file.write_bytes(bytes[offset:offset + len].to_owned())
+pub impl @io.BinaryWriter for LazyFile
+
+///|
+impl @io.BinaryWriterImpl for LazyFile with fn name(_self) {
+  "LazyFile"
+}
+
+///|
+impl @io.BinaryWriterImpl for LazyFile with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for LazyFile with fn raw_write_impl(
+  self,
+  bytes,
+  offset~,
+  len~,
+) {
+  let file = self.ensure_open() catch { err => fail(err.to_string()) }
+  file.write_bytes(bytes[offset:offset + len].to_owned()) catch {
+    err => fail(err.to_string())
+  }
   len
 }
 
 ///|
-pub extend LazyFile with @io.Writer::{write_once, write, write_reader}
+impl @io.BinaryWriterImpl for LazyFile with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+pub extend LazyFile with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
+}
