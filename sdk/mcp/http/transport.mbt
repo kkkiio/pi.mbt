@@ -502,6 +502,7 @@ priv struct SseLineReader {
   buf : Array[Byte]
   mut start : Int32
   mut scan : Int32
+  mut skip_lf : Bool
   mut eof : Bool
 }
 
@@ -514,7 +515,7 @@ const SseCompactAt : Int32 = 4096
 fn SseLineReader::SseLineReader(
   client : @core_http.ClientConnection,
 ) -> SseLineReader {
-  { client, buf: [], start: 0, scan: 0, eof: false, }
+  { client, buf: [], start: 0, scan: 0, skip_lf: false, eof: false, }
 }
 
 ///|
@@ -532,22 +533,18 @@ async fn SseLineReader::next_line(self : SseLineReader) -> String? {
     self.start = 0
   }
   for ;; {
+    if self.skip_lf && self.start < self.buf.length() {
+      self.skip_lf = false
+      if self.buf[self.start] == b'\n' {
+        self.start += 1
+      }
+    }
     let mut i = self.scan.max(self.start)
     while i < self.buf.length() {
       let byte = self.buf[i]
-      if byte == b'\n' {
+      if byte == b'\r' || byte == b'\n' {
+        self.skip_lf = byte == b'\r'
         return Some(self.take(i, i + 1))
-      }
-      if byte == b'\r' {
-        if i + 1 < self.buf.length() {
-          let after = if self.buf[i + 1] == b'\n' { i + 2 } else { i + 1 }
-          return Some(self.take(i, after))
-        }
-        if self.eof {
-          return Some(self.take(i, i + 1))
-        }
-
-        break
       }
       i += 1
     }

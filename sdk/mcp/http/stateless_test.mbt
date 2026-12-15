@@ -293,3 +293,40 @@ async test "cancelling a modern HTTP call closes its stream while another call c
     ])
   })
 }
+
+///|
+async test "SSE discovery dispatches a CR-terminated event while the server keeps streaming" {
+  @async.with_timeout(3000, () => {
+    @async.with_task_group(group => {
+      let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+      group.spawn_bg(no_wait=true, () => {
+        server.run_forever(tcp => {
+          let conn = @core_http.ServerConnection(tcp)
+          defer conn.close()
+          ignore(conn.read_request())
+          guard @json.parse(conn.text.read_all()) is { "id": id, .. } else {
+            fail("missing id")
+          }
+          conn.send_response(200, "OK", extra_headers={
+            "Content-Type": "text/event-stream",
+          })
+          conn.text.write("data: {\"jsonrpc\":\"2.0\",\r")
+          conn.flush_partial_data()
+          conn.text.write(
+            "\ndata: \"id\":\{id.stringify()},\"result\":{\"supportedVersions\":[\"2026-07-28\"],\"capabilities\":{}}}\r\r",
+          )
+          conn.flush_partial_data()
+          ignore(tcp.read())
+        })
+      })
+      let connection = @http.connect(
+        group,
+        url="http://127.0.0.1:\{server.local_addr().port}/mcp",
+        client_name="test",
+        client_version="1",
+      )
+      defer connection.shutdown()
+      assert_eq(connection.init().protocol_version, "2026-07-28")
+    })
+  })
+}
