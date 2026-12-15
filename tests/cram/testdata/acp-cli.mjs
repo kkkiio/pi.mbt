@@ -128,7 +128,12 @@ try {
   const client = new AcpClient();
   const init = await client.request("initialize", {
     protocolVersion: 1,
-    clientCapabilities: {},
+    clientCapabilities: {
+      fs: { readTextFile: false, writeTextFile: false },
+      terminal: false,
+      session: { compaction: { compact: true } },
+      subagents: { enabled: true },
+    },
   });
   assert.equal(init.protocolVersion, 1);
   assert.equal(init.agentInfo.name, "pim");

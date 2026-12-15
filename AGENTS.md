@@ -12,8 +12,7 @@
 ├── moon.mod
 ├── package.json              # dev/test deps for codemode sidecar + README screenshot
 ├── scripts/
-│   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
-│   └── screenshot/           # Toad tmux capture + xterm renderer
+│   └── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
@@ -49,7 +48,7 @@
 
 - **pi** — 上游 TypeScript coding agent(https://github.com/earendil-works/pi),pim 的行为对齐目标。
 - **pim** — 本项目的 native CLI 产物,通过 `pim acp` 提供 ACP agent,也保留 `-p` print 模式。
-- **ACP** — Agent Client Protocol;第三方 UI（Toad、Zed、Devin 等）通过 stdio JSON-RPC 驱动 pim。
+- **ACP** — Agent Client Protocol;第三方 UI（Zed、Devin、Toad 等）通过 stdio JSON-RPC 驱动 pim。
 - **codemode** — 在 sandbox 中运行 js 代码的机制;CLI 默认不启用 codemode 工具,主要作为 SDK 能力保留。
 
 ## Policies & Mandatory Rules
@@ -96,12 +95,6 @@ just check
 just fmt
 just test
 just build
-```
-
-README 截图（需要 Toad、tmux、Chromium/Playwright）:
-
-```bash
-just screenshot
 ```
 
 跑真实 provider 的 live 测试(需要 `DEEPSEEK_API_KEY`):

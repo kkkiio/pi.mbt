@@ -14,11 +14,5 @@
     "type": "git",
     "url": "git+https://github.com/kkkiio/pi.mbt.git"
   },
-  "devDependencies": {
-    "@fontsource/jetbrains-mono": "5.3.0",
-    "@xterm/xterm": "6.0.0",
-    "playwright-core": "1.63.0",
-    "ws": "^8.18.0"
-  },
   "private": true
 }

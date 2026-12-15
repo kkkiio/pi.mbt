@@ -326,11 +326,62 @@ pub async fn serve(config : AcpConfig) -> Unit {
     auth_methods: endpoint.auth_methods(),
     agent_info: @acp.ProtocolNullable::Omitted,
   }
-  @acp.agent_serve_stdio_with_outbound(
+  let base_ports = @acp_runtime.runtime_stdio_ports()
+  let pending : Ref[Bytes] = Ref(b"")
+  let output : Ref[Bytes] = Ref(b"")
+  let eof = Ref(false)
+  let reader : @acp_runtime.RuntimeReaderPort = {
+    read: async fn(max_len) {
+      while output.val.is_empty() && !eof.val {
+        let next = (base_ports.reader.read)(max_len)
+        match next {
+          Some(chunk) => {
+            let bytes = pending.val + chunk
+            pending.val = b""
+            let mut start = 0
+            for i, byte in bytes {
+              if byte == b'\n' {
+                let line = bytes[start:i].to_owned()
+                let normalized = normalize_initialize_frame(line)
+                output.val = output.val + normalized + b"\n"
+                start = i + 1
+              }
+            }
+            if start < bytes.length() {
+              pending.val = bytes[start:].to_owned()
+            }
+          }
+          None => {
+            eof.val = true
+            if !pending.val.is_empty() {
+              output.val = normalize_initialize_frame(pending.val)
+              pending.val = b""
+            }
+          }
+        }
+      }
+      if output.val.is_empty() {
+        None
+      } else {
+        let take = if output.val.length() > max_len {
+          max_len
+        } else {
+          output.val.length()
+        }
+        let chunk = output.val[:take].to_owned()
+        output.val = output.val[take:].to_owned()
+        Some(chunk)
+      }
+    },
+  }
+  let ports : @acp_runtime.RuntimePorts = { ..base_ports, reader, }
+  @acp_core_agent.agent_runtime_run_with_outbound(
     endpoint~,
     context_factory=channel => @acp.agent_context_over_channel(channel~),
     initial_state=@acp.agent_adapter_state_new(
       protocol=@acp.agent_protocol_state_new(config=protocol_config),
     ),
+    ports~,
+    options=@acp_runtime.runtime_default_options(),
   )
 }

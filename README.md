@@ -4,7 +4,7 @@
 
 A subset of the [pi](https://github.com/earendil-works/pi) coding agent reimplemented in MoonBit, exposed as a native [Agent Client Protocol](https://agentclientprotocol.com/) (ACP) agent.
 
-![pim running as an ACP agent in Toad: streaming answer, bash tool call and result](docs/assets/toad-session.png)
+![pim running as an ACP agent in Zed: streaming answer, bash tool call and result](docs/assets/zed-session.png)
 
 ## Install
 
@@ -28,14 +28,7 @@ Start `pim` as an ACP agent over stdio:
 pim acp
 ```
 
-The built-in terminal UI is gone; use any ACP client. For example, with [Toad](https://github.com/batrachianai/toad):
-
-```bash
-curl -fsSL batrachian.ai/install | sh
-toad acp "pim acp" /path/to/project
-```
-
-For Zed or another ACP client, register a custom agent:
+The built-in terminal UI is gone; use any ACP client. For [Zed](https://zed.dev), add a custom agent server in settings (`~/.config/zed/settings.json`):
 
 ```json
 {
@@ -49,6 +42,8 @@ For Zed or another ACP client, register a custom agent:
   }
 }
 ```
+
+Then open the Agent Panel, create a new `pim` thread, and send a prompt. The same `pim acp` command works with any other ACP client (Devin, Toad, etc.).
 
 ACP support includes session creation/loading, streamed text and thinking updates, tool call streaming (pending → in_progress → completed/failed), cancellation, and per-session prompt queues. Tools default to `bash,web_search`; set `PIM_TOOLS` to change them (for example `PIM_TOOLS=bash,codemode,web_search` when `node` and `@earendil-works/pi-codemode` are available).
 

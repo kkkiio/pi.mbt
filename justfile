@@ -22,10 +22,6 @@ test:
 install:
     moon install ./cmd/pim
 
-# Replay the offline fixture in Toad and regenerate the README image.
-screenshot:
-    python3 scripts/screenshot/capture.py
-
 cram:
     moon build
     moon cram test --work-directory . tests/cram
