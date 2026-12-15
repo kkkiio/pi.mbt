@@ -12,6 +12,17 @@ fn ServerState::ServerState(config : AcpConfig) -> ServerState {
 }
 
 ///|
+async fn ServerState::tools_for(
+  self : ServerState,
+  cwd : String,
+) -> Array[@tools.ToolDefinition] {
+  match self.config.tools_provider {
+    Some(provider) => provider(cwd)
+    None => self.config.tools.copy()
+  }
+}
+
+///|
 fn ServerState::new_session_id(self : ServerState, cwd : String) -> String {
   let rand = @random.Rand()
   self.next_session_seq += 1
@@ -34,6 +45,7 @@ async fn ServerState::new_session(
     )
   }
   let id = self.new_session_id(cwd)
+  let tools = self.tools_for(cwd)
   let (journal, close_journal) : (&@agent_session.SessionJournal, () -> Unit) = match
     (self.config.session_dir)(cwd) {
     Some(dir) => {
@@ -53,6 +65,7 @@ async fn ServerState::new_session(
     self.config.llm,
     cwd~,
     journal~,
+    tools~,
     active_tools=self.config.active_tools,
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
@@ -262,10 +275,12 @@ async fn ServerState::load_session(
       )
   }
   let journal = file as &@agent_session.SessionJournal
+  let tools = self.tools_for(cwd)
   let agent_session = @coding_agent.new_coding_session(
     self.config.llm,
     cwd~,
     journal~,
+    tools~,
     active_tools=self.config.active_tools,
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,

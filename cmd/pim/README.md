@@ -81,6 +81,24 @@ By default, pim can run shell commands in the working directory and search the w
 
 To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. This requires Node.js and the [codemode sidecar](../../scripts/codemode-sidecar.mjs) with `@earendil-works/pi-codemode` installed.
 
+### MCP servers
+
+pim loads MCP servers from `$PIM_CONFIG_DIR/mcp.json` (default `~/.pim/mcp.json`) and then `<cwd>/.pim/mcp.json`; a project entry replaces the user entry with the same name. In `pim acp`, each session uses its own `cwd` for the project file and connections are reused per cwd. The `mcpServers` object accepts stdio entries (`command`, `args`, `env`, `cwd`) and streamable HTTP entries (`url`, `headers`), plus `enabled`, `timeout` (seconds, default 60), and `description`. `env` and `headers` values expand `${VAR}` from the environment. Invalid or unreachable servers are reported on stderr and skipped.
+
+MCP tools are registered as `mcp__<server>__<tool>` with `codemode` exposure, so enable `codemode` (for example `PIM_TOOLS=bash,codemode,web_search`) to call them from scripts. Failed MCP results (`isError`) resolve to the full `CallToolResult` in scripts and are reported as errors for direct calls.
+
+```json
+{
+  "mcpServers": {
+    "docs": {
+      "url": "https://example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DOCS_TOKEN}" }
+    },
+    "local": { "command": "node", "args": ["server.mjs"], "timeout": 30 }
+  }
+}
+```
+
 Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working directory.
 
 | Environment variable | Purpose |

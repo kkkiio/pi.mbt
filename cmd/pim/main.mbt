@@ -15,6 +15,53 @@ fn acp_enabled_tools() -> Array[String] {
 }
 
 ///|
+priv struct McpManagers {
+  local_manager : @mcp_local.LocalMcpManager
+  remote_manager : @mcp_remote.RemoteMcpManager
+}
+
+///|
+async fn McpManagers::connect(
+  config : @mcp_config.McpConfig,
+  group : @async.TaskGroup,
+) -> McpManagers {
+  let local_manager = @mcp_local.LocalMcpManager::connect(
+    config.local_servers,
+    group~,
+  )
+  for message in local_manager.errors() {
+    write_stderr(message)
+  }
+  let remote_manager = @mcp_remote.RemoteMcpManager::connect(
+    config.remote_servers,
+  )
+  for message in remote_manager.errors() {
+    write_stderr(message)
+  }
+  { local_manager, remote_manager, }
+}
+
+///|
+fn McpManagers::tools(self : McpManagers) -> Array[@tools.ToolDefinition] {
+  let bindings = self.local_manager.bindings()
+  bindings.append(self.remote_manager.bindings())
+  @mcp.build_mcp_tool_definitions(bindings)
+}
+
+///|
+async fn McpManagers::close(self : McpManagers) -> Unit {
+  self.local_manager.close()
+  self.remote_manager.close()
+}
+
+///|
+async fn report_mcp_config_errors(config : @mcp_config.McpConfig) -> Unit {
+  for message in config.errors {
+    write_stderr(message)
+  }
+}
+
+///|
 async fn run_acp() -> Unit {
   let api_key = resolve_deepseek_api_key() catch {
     AuthConfigError(message) => fatal("Error: \{message}")
@@ -37,24 +84,72 @@ async fn run_acp() -> Unit {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
   }
-  let config = @acp_agent.AcpConfig::AcpConfig(
-    llm~,
-    session_dir=fn(cwd) {
-      match session_dir_override {
-        Some(dir) => Some(dir)
-        None => Some(default_session_dir(cwd))
+  @async.with_task_group(group => {
+    let tools_by_cwd : Map[String, Array[@tools.ToolDefinition]] = Map([])
+    let managers_by_cwd : Map[String, McpManagers] = Map([])
+    let manager_order : Array[String] = []
+    let cwd_locks : Map[String, @async.Mutex] = Map([])
+    let load_tools : @acp_agent.ToolsProvider = async fn(cwd) {
+      let lock = match cwd_locks.get(cwd) {
+        Some(lock) => lock
+        None => {
+          let created = @async.Mutex::Mutex()
+          cwd_locks.set(cwd, created)
+          created
+        }
       }
-    },
-    active_tools~,
-    hosted_tools~,
-    version="0.5.1",
-    prompt_image=true,
-    global_agents_path=Some(@coding_agent.default_global_agents_path()),
-  )
-  defer @coding_agent.close_codemode_sidecar()
-  @acp_agent.serve(config) catch {
-    err => fatal("Error: \{clean_error_message(err.to_string())}")
-  }
+      lock.acquire()
+      defer lock.release()
+      match tools_by_cwd.get(cwd) {
+        Some(tools) => tools.copy()
+        None => {
+          let mcp_config = @mcp_config.load_mcp_config(
+            config_dir=config_dir(),
+            cwd~,
+          )
+          report_mcp_config_errors(mcp_config)
+          let managers = McpManagers::connect(mcp_config, group)
+          let tools = managers.tools()
+          managers_by_cwd.set(cwd, managers)
+          manager_order.push(cwd)
+          tools_by_cwd.set(cwd, tools)
+          tools.copy()
+        }
+      }
+    }
+    let config = @acp_agent.AcpConfig::AcpConfig(
+      llm~,
+      session_dir=fn(cwd) {
+        match session_dir_override {
+          Some(dir) => Some(dir)
+          None => Some(default_session_dir(cwd))
+        }
+      },
+      active_tools~,
+      hosted_tools~,
+      tools_provider=Some(load_tools),
+      version="0.5.1",
+      prompt_image=true,
+      global_agents_path=Some(@coding_agent.default_global_agents_path()),
+    )
+    let outcome : Result[Unit, Error] = try {
+      @acp_agent.serve(config)
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    for cwd in manager_order {
+      match managers_by_cwd.get(cwd) {
+        Some(managers) => managers.close()
+        None => ()
+      }
+    }
+    @coding_agent.close_codemode_sidecar()
+    match outcome {
+      Ok(_) => ()
+      Err(err) => fatal("Error: \{clean_error_message(err.to_string())}")
+    }
+  })
 }
 
 ///|
@@ -276,6 +371,8 @@ async fn main {
   } else {
     []
   }
+  let mcp_config = @mcp_config.load_mcp_config(config_dir=config_dir(), cwd~)
+  report_mcp_config_errors(mcp_config)
   let (journal, cleanup) = match resume_path {
     Some(path) => {
       let file = @session_files.open(path, cwd~) catch {
@@ -298,46 +395,83 @@ async fn main {
       }
   }
   defer cleanup()
-  defer @coding_agent.close_codemode_sidecar()
-  let session = @coding_agent.new_coding_session(
-    llm,
-    cwd~,
-    journal~,
-    active_tools~,
-    hosted_tools~,
-    global_agents_path=Some(@coding_agent.default_global_agents_path()),
-  )
   let mut last_message : @agent_loop.AgentMessage? = None
-  if mode is Json {
-    // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
-    session.subscribe(event => {
-      let line = @agent_session.to_pi_json(event) catch {
-        err => fatal("Error: \{clean_error_message("\{err}")}")
-      }
-      write_stdout(line.stringify())
-    })
-  } else {
-    session.subscribe(event => {
-      match event {
-        Loop(MessageEnd(Assistant(_) as m)) => last_message = Some(m)
-        _ => ()
-      }
-    })
+  let mut fatal_message : String? = None
+  let mut output_text : String? = None
+  let mut failure : Error? = None
+  @async.with_task_group(group => {
+    let managers = McpManagers::connect(mcp_config, group)
+    let custom_tools = managers.tools()
+    let session = @coding_agent.new_coding_session(
+      llm,
+      cwd~,
+      journal~,
+      tools=custom_tools,
+      active_tools~,
+      hosted_tools~,
+      global_agents_path=Some(@coding_agent.default_global_agents_path()),
+    )
+    if mode is Json {
+      // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
+      session.subscribe(event => {
+        let line = @agent_session.to_pi_json(event) catch {
+          err => fatal("Error: \{clean_error_message("\{err}")}")
+        }
+        write_stdout(line.stringify())
+      })
+    } else {
+      session.subscribe(event => {
+        match event {
+          Loop(MessageEnd(Assistant(_) as m)) => last_message = Some(m)
+          _ => ()
+        }
+      })
+    }
+    let outcome : Result[Unit, Error] = try {
+      session.prompt(messages)
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    match outcome {
+      Ok(_) =>
+        if mode is Text {
+          match last_message {
+            Some(Assistant({ content: [_, ..] as reply, .. })) => {
+              let output = StringBuilder()
+              for content in reply {
+                match content {
+                  Text(text, ..) => output.write_string(text)
+                  ToolCall(_, ..) => {
+                    fatal_message = Some("unexpected tool call in reply")
+                    break
+                  }
+                  Thinking(_, ..) | HostedToolCall(_, ..) => ()
+                }
+              }
+              if fatal_message is None {
+                output_text = Some(output.to_string())
+              }
+            }
+            _ => fatal_message = Some("no reply from agent")
+          }
+        }
+      Err(err) => failure = Some(err)
+    }
+    managers.close()
+    @coding_agent.close_codemode_sidecar()
+  })
+  match failure {
+    Some(err) => raise err
+    None => ()
   }
-  session.prompt(messages)
-  if mode is Text {
-    guard last_message is Some(Assistant({ content: [_, ..] as reply, .. })) else {
-      fatal("no reply from agent")
-    }
-    let output = StringBuilder()
-    for content in reply {
-      match content {
-        Text(text, ..) => output.write_string(text)
-        ToolCall(_, ..) => fatal("unexpected tool call in reply")
-        Thinking(_, ..) | HostedToolCall(_, ..) => ()
-      }
-    }
-    write_stdout(output.to_string())
+  match fatal_message {
+    Some(message) => fatal(message)
+    None => ()
+  }
+  match output_text {
+    Some(text) => write_stdout(text)
+    None => ()
   }
   // pi's `flushRawStdout`: never let the exit truncate queued output.
   flush_output()
