@@ -3,8 +3,8 @@ priv struct LocalConnection {
   config : LocalMcpServerConfig
   stop : @aqueue.Queue[Unit]
   ready : @aqueue.Queue[Unit]
-  mut client : @mcp_sdk.MCPClient?
-  mut tools : Array[@mcp_sdk.ToolDefinition]
+  mut client : @mcp_sdk.McpClient?
+  mut tools : Array[@mcp_sdk.McpTool]
   mut error : String?
 }
 
@@ -33,40 +33,6 @@ pub struct LocalMcpManager {
 }
 
 ///|
-fn wrap_stdio_cwd(
-  command : String,
-  args : Array[String],
-  cwd : String?,
-) -> (String, Array[String]) {
-  match cwd {
-    Some(cwd) if !cwd.is_empty() => {
-      let wrapped : Array[String] = [
-        "-c", "cd \"$1\" || exit 1; shift; exec \"$@\"", "pim-mcp-cwd", cwd, command,
-      ]
-      wrapped.append(args)
-      ("sh", wrapped)
-    }
-    _ => (command, args)
-  }
-}
-
-///|
-async fn connect_client(
-  config : LocalMcpServerConfig,
-  group : @async.TaskGroup,
-) -> @mcp_sdk.MCPClient {
-  let (command, args) = wrap_stdio_cwd(config.command, config.args, config.cwd)
-  @mcp_sdk.MCPClient::connect_stdio(
-    cmd=command,
-    args~,
-    name="pim",
-    version="0.6.0",
-    extra_env=config.env,
-    group~,
-  )
-}
-
-///|
 async fn run_connection(connection : LocalConnection) -> Unit {
   let mut ready_signaled = false
   let signal_ready = () => {
@@ -78,13 +44,21 @@ async fn run_connection(connection : LocalConnection) -> Unit {
   defer signal_ready()
   let timeout_ms = @mcp.mcp_timeout_ms(connection.config.timeout_seconds)
   @async.with_task_group(conn_group => {
-    let outcome : Result[
-      (@mcp_sdk.MCPClient, Array[@mcp_sdk.ToolDefinition]),
-      Error,
-    ] = Ok(
+    let outcome : Result[(@mcp_sdk.McpClient, Array[@mcp_sdk.McpTool]), Error] = Ok(
       @async.with_timeout(timeout_ms, async fn() {
-        let client = connect_client(connection.config, conn_group)
-        let tools = @mcp.list_all_mcp_tools(client)
+        let config = connection.config
+        let client = @mcp_stdio.connect(
+          conn_group,
+          command=config.command,
+          args=config.args,
+          env=config.env,
+          cwd?=config.cwd,
+          client_name="pim",
+          client_version="0.6.0",
+          handshake_timeout_ms=timeout_ms,
+        ).client()
+        errdefer client.close()
+        let tools = client.list_tools()
         (client, tools)
       }),
     ) catch {
@@ -95,10 +69,10 @@ async fn run_connection(connection : LocalConnection) -> Unit {
       Ok((client, tools)) => {
         connection.client = Some(client)
         connection.tools = tools
-        defer @async.protect_from_cancel(async fn() {
+        defer {
           connection.client = None
           client.close()
-        })
+        }
         signal_ready()
         let _ = connection.stop.get() catch {
           err if @async.is_being_cancelled() => raise err
@@ -122,22 +96,15 @@ fn build_bindings(
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
     match connection.client {
-      Some(client) => {
-        let server = connection.config.name
-        let timeout_ms = @mcp.mcp_timeout_ms(connection.config.timeout_seconds)
-        for tool in connection.tools {
-          bindings.push(@mcp.McpToolBinding::{
-            server,
-            timeout_ms,
-            tool,
-            call: async fn(tool_name, input) {
-              @async.with_timeout(timeout_ms, async fn() {
-                client.call_tool_json(tool_name, arguments=input)
-              })
-            },
-          })
-        }
-      }
+      Some(client) =>
+        bindings.append(
+          @mcp.bind_tools(
+            client,
+            connection.tools,
+            server=connection.config.name,
+            timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
+          ),
+        )
       None => ()
     }
   }

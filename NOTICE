@@ -1,0 +1,6 @@
+Pi MCP client
+
+Portions of sdk/jsonrpc and sdk/mcp/{client,http,stdio,wire}, including tests,
+are adapted from moonbitlang/openseek (jsonrpc and mcp) under Apache-2.0.
+https://github.com/moonbitlang/openseek/tree/7acd0493466b3a09fdf4e617fd3e215f2e0789ea
+Modified for Pi's native SDK, HTTP request injection and CodeMode tool results.

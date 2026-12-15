@@ -4,20 +4,20 @@ test "mcp tool names avoid collisions across servers with the same sanitized nam
     @mcp.McpToolBinding::{
       server: "docs-server",
       timeout_ms: 1000,
-      tool: @mcp_sdk.ToolDefinition::new("search", {
+      tool: @mcp_sdk.McpTool::new("search", {
         "type": "object",
         "properties": {},
       }),
-      call: fn(_, _) { @mcp_sdk.ToolResult::text("local") },
+      call: fn(_, _) { @mcp_sdk.CallToolResult::text("local") },
     },
     @mcp.McpToolBinding::{
       server: "docs_server",
       timeout_ms: 1000,
-      tool: @mcp_sdk.ToolDefinition::new("search", {
+      tool: @mcp_sdk.McpTool::new("search", {
         "type": "object",
         "properties": {},
       }),
-      call: fn(_, _) { @mcp_sdk.ToolResult::text("remote") },
+      call: fn(_, _) { @mcp_sdk.CallToolResult::text("remote") },
     },
   ]
   let tools = @mcp.build_mcp_tool_definitions(bindings)

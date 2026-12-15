@@ -29,5 +29,4 @@ import {
   "moonbitlang/x@0.5.9",
   "moonbitlang/jsonl@0.2.1",
   "colmugx/acp@0.4.0",
-  "colmugx/mcp@0.22.0",
 }

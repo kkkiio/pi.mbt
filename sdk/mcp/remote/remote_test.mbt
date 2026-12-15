@@ -1,173 +1,81 @@
 ///|
-fn parse_content_length(head : String) -> Int32 {
-  let lower = head.to_lower()
-  let marker = "content-length:"
-  match lower.find(marker) {
-    None => 0
-    Some(start) => {
-      let value = lower[start + marker.length():].trim()
-      let mut result = 0
-      for c in value {
-        if c is ('0'..<='9') {
-          result = result * 10 + (c.to_int() - '0'.to_int())
-        } else {
-          break
-        }
-      }
-      result
-    }
-  }
-}
-
-///|
-async fn read_http_request(conn : @socket.Tcp) -> String? {
-  let head_bytes = conn.read_until(b"\r\n\r\n") catch { _ => return None }
-  guard head_bytes is Some(bytes) else { return None }
-  let head = @utf8.decode(bytes)
-  let length = parse_content_length(head)
-  if length <= 0 {
-    return Some("")
-  }
-  let body = conn.read_exactly(length) catch { _ => return None }
-  Some(@utf8.decode(body))
-}
-
-///|
-fn http_json_response(body : Json) -> String {
-  let text = body.stringify()
-  let bytes = @utf8.encode(text)
-  "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \{bytes.length()}\r\nConnection: close\r\n\r\n\{text}"
-}
-
-///|
-fn result_text(result : @agent_loop.ToolResult) -> String {
-  let parts : Array[String] = []
-  for item in result.content {
-    if item is @agent_loop.InputMessageContent::Text(text) {
-      parts.push(text)
-    }
-  }
-  if parts.is_empty() {
-    Json(result.content).stringify()
-  } else {
-    parts.join("")
-  }
-}
-
-///|
-async test "mcp streamable http connects calls tools with headers" {
-  let server = @socket.TcpServer::TcpServer(
-    @socket.Addr::parse("127.0.0.1:48231"),
-    reuse_addr=true,
-  )
-  defer server.close()
-  let config = @remote.RemoteMcpServerConfig::{
-    name: "web",
-    description: "",
-    enabled: true,
-    timeout_seconds: 5.0,
-    url: "http://127.0.0.1:48231/mcp",
-    headers: [("X-Test", "secret")],
-  }
+async test "remote tools keep configured headers and obtain credentials on each request" {
   @async.with_timeout(5000, () => {
     @async.with_task_group(group => {
-      let serving = group.spawn(() => {
-        while true {
-          let conn = server.accept() catch { _ => break }
-          let request = read_http_request(conn) catch { _ => None }
-          match request {
-            None => ()
-            Some(body) => {
-              let seen_header = true
-              let parsed = @json.parse(body) catch { _ => Json::null() }
-              match parsed {
-                Object(obj) =>
-                  match (obj.get("id"), obj.get("method")) {
-                    (Some(id), Some(String("server/discover"))) =>
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "supportedVersions": ["2026-07-28"],
-                              "capabilities": { "tools": {} },
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    (Some(id), Some(String("tools/list"))) =>
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "tools": [
-                                {
-                                  "name": "echo",
-                                  "description": "Echo",
-                                  "inputSchema": {
-                                    "type": "object",
-                                    "properties": {
-                                      "text": { "type": "string" },
-                                    },
-                                  },
-                                },
-                              ],
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    (Some(id), Some(String("tools/call"))) => {
-                      let text = match obj.get("params") {
-                        Some({ "arguments": { "text": String(text), .. }, .. }) =>
-                          if seen_header {
-                            "\{text}:secret"
-                          } else {
-                            text
-                          }
-                        _ => "missing"
-                      }
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "content": [{ "type": "text", "text": text }],
-                              "isError": false,
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    }
-                    _ => ()
-                  }
-                _ => ()
-              }
-            }
+      let server = @http.Server(@socket.Addr::parse("127.0.0.1:0"))
+      let url = "http://127.0.0.1:\{server.local_addr().port}/mcp"
+      let seen = []
+      group.spawn_bg(no_wait=true, () => {
+        server.run_forever((request, conn) => {
+          let body = @json.parse(conn.text.read_all())
+          guard body is { "id": id, "method": String(method_), .. } else {
+            fail("missing method")
           }
-          conn.close()
-        }
+          seen.push(
+            (
+              request.headers.get("X-Test"),
+              request.headers.get("Authorization"),
+            ),
+          )
+          let result : Json = match method_ {
+            "server/discover" =>
+              {
+                "supportedVersions": ["2026-07-28"],
+                "capabilities": { "tools": {} },
+              }
+            "tools/list" =>
+              {
+                "tools": [
+                  { "name": "echo", "inputSchema": { "type": "object" } },
+                ],
+              }
+            "tools/call" => { "content": [{ "type": "text", "text": "ok" }] }
+            _ => fail("unexpected method")
+          }
+          conn.send_response(200, "OK", extra_headers={
+            "Content-Type": "application/json",
+          })
+          conn.text.write(
+            ({ "jsonrpc": "2.0", "id": id, "result": result } : Json).stringify(),
+          )
+        })
       })
-      let manager = @remote.RemoteMcpManager::connect([config])
+      let config = @remote.RemoteMcpServerConfig::{
+        name: "web",
+        description: "",
+        enabled: true,
+        timeout_seconds: 5.0,
+        url,
+        headers: [("X-Test", "fixed")],
+      }
+      let mut token = "first"
+      let manager = @remote.RemoteMcpManager::connect([config], group~, requester_for=config => {
+        if config.name != "web" {
+          return None
+        }
+        Some(async fn(method_, endpoint, headers) {
+          assert_eq(endpoint, url)
+          headers["Authorization"] = "Bearer " + token
+          @http.request_stream(method_, endpoint, headers~)
+        })
+      })
+      defer manager.close()
       assert_true(manager.errors().is_empty(), msg=manager.errors().join("\n"))
       let tools = manager.tools()
       assert_eq(tools.length(), 1)
       assert_eq(tools[0].name, "mcp__web__echo")
-      let result = (tools[0].execute)("call-web", { "text": "hi" }, (_, _) => ())
-      assert_false(result.is_error)
-      assert_eq(result_text(result), "hi:secret")
-      manager.close()
-      serving.cancel()
-      ignore(serving.wait() catch { _ => () })
+      for value in ["second", "third"] {
+        token = value
+        let result = (tools[0].execute)(value, {}, (_, _) => ())
+        assert_false(result.is_error)
+        assert_true(result.content is [Text("ok")])
+      }
+      assert_eq(
+        seen,
+        ["first", "first", "second", "third"].map(t => {
+          (Some("fixed"), Some("Bearer " + t))
+        }),
+      )
     })
   })
 }
