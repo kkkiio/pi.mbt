@@ -179,30 +179,20 @@ fn normalize_initialize_frame(frame : Bytes) -> Bytes {
   }
   guard obj.get("method") is Some(String("initialize")) else { return frame }
   guard obj.get("params") is Some(Object(params)) else { return frame }
-  guard params.get("clientCapabilities") is Some(Object(_)) else {
+  guard params.get("clientCapabilities") is Some(Object(capabilities)) else {
     return frame
   }
-  let new_params : Map[String, @json.Json] = Map([])
-  for key, value in params {
-    new_params.set(
-      key,
-      if key == "clientCapabilities" {
-        @json.Json::object(Map([]))
-      } else {
-        value
-      },
-    )
+  let supported : Map[String, Json] = Map([])
+  for key, value in capabilities {
+    let field : Map[String, Json] = Map([])
+    field[key] = value
+    try {
+      ignore(@acp.client_capabilities_from_json(Json::object(field)))
+      supported[key] = value
+    } catch {
+      _ => ()
+    }
   }
-  let new_obj : Map[String, @json.Json] = Map([])
-  for key, value in obj {
-    new_obj.set(
-      key,
-      if key == "params" {
-        @json.Json::object(new_params)
-      } else {
-        value
-      },
-    )
-  }
-  @utf8.encode(@json.Json::object(new_obj).stringify())
+  params["clientCapabilities"] = Json::object(supported)
+  @utf8.encode(parsed.stringify() + "\n")
 }

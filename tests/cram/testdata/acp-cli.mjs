@@ -18,6 +18,8 @@ const message = {
   type: "message", id: "msg_acp", role: "assistant", status: "completed",
   content: [{ type: "output_text", text: "acp-offline", annotations: [] }],
 };
+const image = Buffer.alloc(1024 * 1024, 0xab).toString("base64");
+const promptText = "图片\u2028上下文\u2029".repeat(18000);
 let calls = 0;
 
 const server = http.createServer((req, res) => {
@@ -32,6 +34,9 @@ const server = http.createServer((req, res) => {
       assert.ok(body.instructions.includes("Global guidance from XDG."));
       let events;
       if (++calls === 1) {
+        const content = body.input.find(item => item.role === "user").content;
+        assert.ok(content[0].text === promptText);
+        assert.ok(content[1].image_url === "data:image/png;base64," + image);
         events = [
           ["response.created", { response: { status: "in_progress" } }],
           ["response.output_item.added", { output_index: 0, item: { ...tool, arguments: "", status: "in_progress" } }],
@@ -49,7 +54,7 @@ const server = http.createServer((req, res) => {
         events = [
           ["response.created", { response: { status: "in_progress" } }],
           ["response.output_item.added", { output_index: 0, item: { ...message, content: [], status: "in_progress" } }],
-          ["response.output_text.delta", { output_index: 0, delta: "acp-offline" }],
+          ...Array.from("acp-offline", delta => ["response.output_text.delta", { output_index: 0, delta }]),
           ["response.output_item.done", { output_index: 0, item: message }],
           ["response.completed", { response: {
             status: "completed", output: [message], error: null, incomplete_details: null,
@@ -73,6 +78,7 @@ class AcpClient {
     this.nextId = 1;
     this.pending = new Map();
     this.notifications = [];
+    this.errors = [];
     this.buffer = "";
     this.proc = spawn(
       process.env.MOON_BIN || "moon",
@@ -93,6 +99,10 @@ class AcpClient {
     this.proc.stderr.on("data", chunk => {
       this.stderr += chunk;
     });
+    this.proc.on("close", code => {
+      for (const { reject } of this.pending.values()) reject(new Error("pim exited " + code + ": " + this.stderr));
+    });
+    this.proc.stdout.setEncoding("utf8");
     this.proc.stdout.on("data", chunk => {
       this.buffer += chunk;
       while (true) {
@@ -107,6 +117,8 @@ class AcpClient {
           this.pending.delete(obj.id);
           if (obj.error) reject(new Error(JSON.stringify(obj.error)));
           else resolve(obj.result);
+        } else if (obj.error) {
+          this.errors.push(obj.error);
         } else if (obj.method) {
           this.notifications.push(obj);
         }
@@ -145,12 +157,20 @@ try {
   assert.equal(init.agentInfo.name, "pim");
   assert.equal(init.agentCapabilities.promptCapabilities.image, true);
 
+  const large = Buffer.alloc(1024 * 1024, 0x61);
+  client.proc.stdin.write('{"jsonrpc":"2.0","method":"session/prompt","id":999,"params":{"prompt":[{"type":"text","text":"');
+  for (let i = 0; i < 32; i++) client.proc.stdin.write(large);
+  client.proc.stdin.write('"}]}}\r\n\n');
   const empty = await client.request("session/new", { cwd: dir, mcpServers: [] });
+  assert.equal(client.errors[0]?.code, -32600);
   const session = await client.request("session/new", { cwd: dir, mcpServers: [] });
   assert.ok(session.sessionId);
   const result = await client.request("session/prompt", {
     sessionId: session.sessionId,
-    prompt: [{ type: "text", text: "offline-acp" }],
+    prompt: [
+      { type: "text", text: promptText },
+      { type: "image", mimeType: "image/png", data: image },
+    ],
   });
   assert.equal(result.stopReason, "end_turn");
   const updates = client.notifications
@@ -162,8 +182,10 @@ try {
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
     JSON.stringify(u.content).includes("acp-offline")));
-  assert.ok(updates.some(u =>
-    u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
+  const chunks = updates.filter(u => u.sessionUpdate === "agent_message_chunk");
+  assert.equal(chunks.map(u => u.content.text).join(""), "acp-offline");
+  assert.ok(chunks.length < "acp-offline".length);
+  assert.equal(chunks[0].content.text, "a");
   await client.close();
 
   const path = join(dir, "sessions", session.sessionId + ".jsonl");
@@ -177,6 +199,9 @@ try {
 
   const resumed = new AcpClient();
   await resumed.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  await assert.rejects(resumed.request("session/load", {
+    sessionId: "../sessions/" + empty.sessionId, cwd: dir, mcpServers: [],
+  }), /Invalid sessionId/);
   await resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
   await resumed.request("session/load", {
     sessionId: session.sessionId,
@@ -186,10 +211,29 @@ try {
   const replayed = resumed.notifications
     .filter(n => n.method === "session/update")
     .map(n => n.params.update);
-  assert.deepEqual(replayed.filter(u => u.sessionUpdate === "user_message_chunk")
-    .map(u => u.content.text), ["offline-acp"]);
+  const inputs = replayed.filter(u => u.sessionUpdate === "user_message_chunk").map(u => u.content);
+  assert.equal(inputs.length, 2);
+  assert.ok(inputs[0].text === promptText);
+  assert.equal(inputs[1].mimeType, "image/png");
+  assert.ok(inputs[1].data === image);
   assert.ok(replayed.some(u =>
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
+  const slowPath = join(dir, "sessions", empty.sessionId + ".jsonl");
+  const history = Array.from({ length: 160 }, (_, i) => ({
+    ...user, id: String(i), parentId: i ? String(i - 1) : null,
+    message: { ...user.message, content: [{ type: "text", text: i + " " + "x".repeat(8192) }] },
+  }));
+  await resumed.request("session/close", { sessionId: empty.sessionId });
+  writeFileSync(slowPath, history.map(entry => JSON.stringify(entry)).join("\n") + "\n", { flag: "a" });
+  resumed.proc.stdout.pause();
+  const loading = resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
+  setTimeout(() => resumed.proc.stdout.resume(), 500);
+  await loading;
+  const slowReplay = resumed.notifications
+    .filter(n => n.params.sessionId === empty.sessionId && n.params.update?.sessionUpdate === "user_message_chunk")
+    .map(n => n.params.update.content.text);
+  assert.equal(slowReplay.length, history.length);
+  assert.ok(slowReplay.every((text, i) => text === history[i].message.content[0].text));
   await resumed.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");
