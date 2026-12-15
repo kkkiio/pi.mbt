@@ -17,14 +17,15 @@ fn RemoteConnection::RemoteConnection(
 /// Connected remote MCP servers and the tools they registered.
 pub struct RemoteMcpManager {
   priv connections : Array[RemoteConnection]
+  priv bindings : Array[@mcp.McpToolBinding]
   priv tool_definitions : Array[@tools.ToolDefinition]
   priv connection_errors : Array[String]
 }
 
 ///|
-fn build_tool_definitions(
+fn build_bindings(
   connections : Array[RemoteConnection],
-) -> Array[@tools.ToolDefinition] {
+) -> Array[@mcp.McpToolBinding] {
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
     match connection.client {
@@ -47,7 +48,7 @@ fn build_tool_definitions(
       None => ()
     }
   }
-  @mcp.build_mcp_tool_definitions(bindings)
+  bindings
 }
 
 ///|
@@ -100,11 +101,21 @@ pub async fn RemoteMcpManager::connect(
       None => ()
     }
   }
+  let bindings = build_bindings(connections)
   {
     connections,
-    tool_definitions: build_tool_definitions(connections),
+    bindings,
+    tool_definitions: @mcp.build_mcp_tool_definitions(bindings),
     connection_errors: errors,
   }
+}
+
+///|
+/// Returns the remote MCP tools with `codemode` exposure, in connection and tool order.
+pub fn RemoteMcpManager::bindings(
+  self : RemoteMcpManager,
+) -> Array[@mcp.McpToolBinding] {
+  self.bindings.copy()
 }
 
 ///|

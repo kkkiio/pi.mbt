@@ -12,6 +12,7 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/acp_agent",
+  "KKKIIO/pi/sdk/mcp",
   "KKKIIO/pi/sdk/mcp/config" @mcp_config,
   "KKKIIO/pi/sdk/mcp/local" @mcp_local,
   "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,

@@ -43,9 +43,9 @@ async fn McpManagers::connect(
 
 ///|
 fn McpManagers::tools(self : McpManagers) -> Array[@tools.ToolDefinition] {
-  let tools = self.local_manager.tools()
-  tools.append(self.remote_manager.tools())
-  tools
+  let bindings = self.local_manager.bindings()
+  bindings.append(self.remote_manager.bindings())
+  @mcp.build_mcp_tool_definitions(bindings)
 }
 
 ///|

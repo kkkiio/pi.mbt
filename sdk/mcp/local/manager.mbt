@@ -27,6 +27,7 @@ fn LocalConnection::LocalConnection(
 pub struct LocalMcpManager {
   priv connections : Array[LocalConnection]
   priv tasks : Array[@async.Task[Unit]]
+  priv bindings : Array[@mcp.McpToolBinding]
   priv tool_definitions : Array[@tools.ToolDefinition]
   priv connection_errors : Array[String]
 }
@@ -115,9 +116,9 @@ async fn run_connection(connection : LocalConnection) -> Unit {
 }
 
 ///|
-fn build_tool_definitions(
+fn build_bindings(
   connections : Array[LocalConnection],
-) -> Array[@tools.ToolDefinition] {
+) -> Array[@mcp.McpToolBinding] {
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
     match connection.client {
@@ -140,7 +141,7 @@ fn build_tool_definitions(
       None => ()
     }
   }
-  @mcp.build_mcp_tool_definitions(bindings)
+  bindings
 }
 
 ///|
@@ -173,12 +174,22 @@ pub async fn LocalMcpManager::connect(
       None => ()
     }
   }
+  let bindings = build_bindings(connections)
   {
     connections,
     tasks,
-    tool_definitions: build_tool_definitions(connections),
+    bindings,
+    tool_definitions: @mcp.build_mcp_tool_definitions(bindings),
     connection_errors: errors,
   }
+}
+
+///|
+/// Returns the local MCP tools with `codemode` exposure, in connection and tool order.
+pub fn LocalMcpManager::bindings(
+  self : LocalMcpManager,
+) -> Array[@mcp.McpToolBinding] {
+  self.bindings.copy()
 }
 
 ///|

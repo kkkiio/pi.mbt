@@ -2,6 +2,7 @@
 package "KKKIIO/pi/sdk/mcp/local"
 
 import {
+  "KKKIIO/pi/sdk/mcp",
   "KKKIIO/pi/sdk/tools",
   "moonbitlang/core/async",
 }
@@ -14,6 +15,7 @@ import {
 pub struct LocalMcpManager {
   // private fields
 }
+pub fn LocalMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
 pub async fn LocalMcpManager::close(Self) -> Unit
 pub async fn LocalMcpManager::connect(ArrayView[LocalMcpServerConfig], group~ : @async.TaskGroup) -> Self
 pub fn LocalMcpManager::errors(Self) -> Array[String]
