@@ -218,6 +218,22 @@ try {
   assert.ok(inputs[1].data === image);
   assert.ok(replayed.some(u =>
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
+  const slowPath = join(dir, "sessions", empty.sessionId + ".jsonl");
+  const history = Array.from({ length: 160 }, (_, i) => ({
+    ...user, id: String(i), parentId: i ? String(i - 1) : null,
+    message: { ...user.message, content: [{ type: "text", text: i + " " + "x".repeat(8192) }] },
+  }));
+  await resumed.request("session/close", { sessionId: empty.sessionId });
+  writeFileSync(slowPath, history.map(entry => JSON.stringify(entry)).join("\n") + "\n", { flag: "a" });
+  resumed.proc.stdout.pause();
+  const loading = resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
+  setTimeout(() => resumed.proc.stdout.resume(), 500);
+  await loading;
+  const slowReplay = resumed.notifications
+    .filter(n => n.params.sessionId === empty.sessionId && n.params.update?.sessionUpdate === "user_message_chunk")
+    .map(n => n.params.update.content.text);
+  assert.equal(slowReplay.length, history.length);
+  assert.ok(slowReplay.every((text, i) => text === history[i].message.content[0].text));
   await resumed.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");

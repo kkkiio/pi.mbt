@@ -2,13 +2,30 @@
 const MAX_FRAME_BYTES : Int32 = 32 * 1024 * 1024
 
 ///|
-fn stdio_ports() -> @acp_runtime.RuntimePorts {
+fn paced_context(
+  context : @acp.AgentContext,
+  output : @async.Mutex,
+) -> @acp.AgentContext {
+  @acp_core_agent.agent_context(
+    request_broker=context.request_broker,
+    notification_broker=async fn(
+      notification,
+    ) -> Unit raise @acp_core_agent.AgentContextError {
+      output.acquire()
+      output.release()
+      (context.notification_broker)(notification)
+    },
+    client_info=context.client_info,
+  )
+}
+
+///|
+fn stdio_ports(lock : @async.Mutex) -> @acp_runtime.RuntimePorts {
   let base = @acp_runtime.runtime_stdio_ports(trace=event => {
     if !event.error_kind.is_empty() {
       @acp_runtime.runtime_stderr_trace(event)
     }
   })
-  let lock = @async.Mutex()
   let writer : @acp_runtime.RuntimeWriterPort = {
     write: async fn(frame) {
       lock.acquire()
@@ -68,6 +85,8 @@ fn stdio_ports() -> @acp_runtime.RuntimePorts {
           continue
         }
         line.write_byte(b'\n')
+        lock.acquire()
+        lock.release()
         let frame = line.to_bytes()
         if initial.val {
           initial.val = false

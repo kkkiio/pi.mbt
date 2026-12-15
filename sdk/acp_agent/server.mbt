@@ -337,13 +337,16 @@ pub async fn serve(config : AcpConfig) -> Unit {
     auth_methods: endpoint.auth_methods(),
     agent_info: @acp.ProtocolNullable::Omitted,
   }
-  let ports = stdio_ports()
+  let output = @async.Mutex()
+  let ports = stdio_ports(output)
   defer (for _, session in state.sessions {
     (session.close_journal)()
   })
   @acp_core_agent.agent_runtime_run_with_outbound(
     endpoint~,
-    context_factory=channel => @acp.agent_context_over_channel(channel~),
+    context_factory=channel => {
+      paced_context(@acp.agent_context_over_channel(channel~), output)
+    },
     initial_state=@acp.agent_adapter_state_new(
       protocol=@acp.agent_protocol_state_new(config=protocol_config),
     ),
