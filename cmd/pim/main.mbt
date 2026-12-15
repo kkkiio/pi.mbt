@@ -15,6 +15,53 @@ fn acp_enabled_tools() -> Array[String] {
 }
 
 ///|
+priv struct McpManagers {
+  local_manager : @mcp_local.LocalMcpManager
+  remote_manager : @mcp_remote.RemoteMcpManager
+}
+
+///|
+async fn McpManagers::connect(
+  config : @mcp_config.McpConfig,
+  group : @async.TaskGroup,
+) -> McpManagers {
+  let local_manager = @mcp_local.LocalMcpManager::connect(
+    config.local_servers,
+    group~,
+  )
+  for message in local_manager.errors() {
+    write_stderr(message)
+  }
+  let remote_manager = @mcp_remote.RemoteMcpManager::connect(
+    config.remote_servers,
+  )
+  for message in remote_manager.errors() {
+    write_stderr(message)
+  }
+  { local_manager, remote_manager, }
+}
+
+///|
+fn McpManagers::tools(self : McpManagers) -> Array[@tools.ToolDefinition] {
+  let tools = self.local_manager.tools()
+  tools.append(self.remote_manager.tools())
+  tools
+}
+
+///|
+async fn McpManagers::close(self : McpManagers) -> Unit {
+  self.local_manager.close()
+  self.remote_manager.close()
+}
+
+///|
+async fn report_mcp_config_errors(config : @mcp_config.McpConfig) -> Unit {
+  for message in config.errors {
+    write_stderr(message)
+  }
+}
+
+///|
 async fn run_acp() -> Unit {
   let api_key = resolve_deepseek_api_key() catch {
     AuthConfigError(message) => fatal("Error: \{message}")
@@ -39,7 +86,7 @@ async fn run_acp() -> Unit {
   }
   @async.with_task_group(group => {
     let tools_by_cwd : Map[String, Array[@tools.ToolDefinition]] = Map([])
-    let managers_by_cwd : Map[String, @mcp.McpManager] = Map([])
+    let managers_by_cwd : Map[String, McpManagers] = Map([])
     let manager_order : Array[String] = []
     let cwd_locks : Map[String, @async.Mutex] = Map([])
     let load_tools : @acp_agent.ToolsProvider = async fn(cwd) {
@@ -56,16 +103,14 @@ async fn run_acp() -> Unit {
       match tools_by_cwd.get(cwd) {
         Some(tools) => tools.copy()
         None => {
-          let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
-          for message in mcp_config.errors {
-            write_stderr(message)
-          }
-          let manager = @mcp.McpManager::connect(mcp_config.servers, group~)
-          for message in manager.errors() {
-            write_stderr(message)
-          }
-          let tools = manager.tools()
-          managers_by_cwd.set(cwd, manager)
+          let mcp_config = @mcp_config.load_mcp_config(
+            config_dir=config_dir(),
+            cwd~,
+          )
+          report_mcp_config_errors(mcp_config)
+          let managers = McpManagers::connect(mcp_config, group)
+          let tools = managers.tools()
+          managers_by_cwd.set(cwd, managers)
           manager_order.push(cwd)
           tools_by_cwd.set(cwd, tools)
           tools.copy()
@@ -95,7 +140,7 @@ async fn run_acp() -> Unit {
     }
     for cwd in manager_order {
       match managers_by_cwd.get(cwd) {
-        Some(manager) => manager.close()
+        Some(managers) => managers.close()
         None => ()
       }
     }
@@ -326,10 +371,8 @@ async fn main {
   } else {
     []
   }
-  let mcp_config = @mcp.load_mcp_config(config_dir=config_dir(), cwd~)
-  for message in mcp_config.errors {
-    write_stderr(message)
-  }
+  let mcp_config = @mcp_config.load_mcp_config(config_dir=config_dir(), cwd~)
+  report_mcp_config_errors(mcp_config)
   let (journal, cleanup) = match resume_path {
     Some(path) => {
       let file = @session_files.open(path, cwd~) catch {
@@ -357,11 +400,8 @@ async fn main {
   let mut output_text : String? = None
   let mut failure : Error? = None
   @async.with_task_group(group => {
-    let mcp_manager = @mcp.McpManager::connect(mcp_config.servers, group~)
-    for message in mcp_manager.errors() {
-      write_stderr(message)
-    }
-    let custom_tools = mcp_manager.tools()
+    let managers = McpManagers::connect(mcp_config, group)
+    let custom_tools = managers.tools()
     let session = @coding_agent.new_coding_session(
       llm,
       cwd~,
@@ -418,7 +458,7 @@ async fn main {
         }
       Err(err) => failure = Some(err)
     }
-    mcp_manager.close()
+    managers.close()
     @coding_agent.close_codemode_sidecar()
   })
   match failure {

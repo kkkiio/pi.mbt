@@ -1,0 +1,32 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/mcp/remote"
+
+import {
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct RemoteMcpManager {
+  // private fields
+}
+pub async fn RemoteMcpManager::close(Self) -> Unit
+pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig]) -> Self
+pub fn RemoteMcpManager::errors(Self) -> Array[String]
+pub fn RemoteMcpManager::tools(Self) -> Array[@tools.ToolDefinition]
+
+pub(all) struct RemoteMcpServerConfig {
+  name : String
+  description : String
+  enabled : Bool
+  timeout_seconds : Double
+  url : String
+  headers : Array[(String, String)]
+}
+
+// Type aliases
+
+// Traits

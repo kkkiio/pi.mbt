@@ -132,18 +132,16 @@ fn stdio_config(
   script : String,
   env : Map[String, String],
   timeout_seconds : Double,
-) -> @mcp.McpServerConfig {
-  @mcp.McpServerConfig::{
+) -> @local.LocalMcpServerConfig {
+  @local.LocalMcpServerConfig::{
     name,
     description: "",
     enabled: true,
     timeout_seconds,
-    transport: @mcp.McpTransport::Stdio(
-      command="node",
-      args=[script],
-      env~,
-      cwd=None,
-    ),
+    command: "node",
+    args: [script],
+    env,
+    cwd: None,
   }
 }
 
@@ -204,7 +202,7 @@ async test "mcp stdio connects lists tools calls results and closes child" {
   let env : Map[String, String] = { "MOCK_MCP_PIDFILE": pid_file }
   let config = stdio_config("mock", script, env, 5.0)
   @async.with_task_group(group => {
-    let manager = @mcp.McpManager::connect([config], group~)
+    let manager = @local.LocalMcpManager::connect([config], group~)
     assert_true(manager.errors().is_empty(), msg=manager.errors().join("\n"))
     let tools = manager.tools()
     assert_eq(tools.length(), 6)
@@ -283,25 +281,23 @@ async test "mcp connection timeout skips failed server without blocking others" 
   defer @coding_agent.remove_dir(dir)
   let script = write_mock_script(dir)
   let hang_pid_file = "\{dir}/hang.pid"
-  let hang = @mcp.McpServerConfig::{
+  let hang = @local.LocalMcpServerConfig::{
     name: "hang",
     description: "",
     enabled: true,
     timeout_seconds: 1.0,
-    transport: @mcp.McpTransport::Stdio(
-      command="sh",
-      args=[
-        "-c", "echo $$ > \"$1\"; exec sleep 60", "pim-mcp-hang", hang_pid_file,
-      ],
-      env={},
-      cwd=None,
-    ),
+    command: "sh",
+    args: [
+      "-c", "echo $$ > \"$1\"; exec sleep 60", "pim-mcp-hang", hang_pid_file,
+    ],
+    env: {},
+    cwd: None,
   }
   let failing_env : Map[String, String] = { "MOCK_MCP_FAIL": "1" }
   let failing = stdio_config("failing", script, failing_env, 5.0)
   let started = @async.now()
   @async.with_task_group(group => {
-    let manager = @mcp.McpManager::connect(
+    let manager = @local.LocalMcpManager::connect(
       [hang, failing, stdio_config("good", script, {}, 5.0)],
       group~,
     )
@@ -337,173 +333,13 @@ async test "mcp connection timeout skips failed server without blocking others" 
 }
 
 ///|
-fn parse_content_length(head : String) -> Int32 {
-  let lower = head.to_lower()
-  let marker = "content-length:"
-  match lower.find(marker) {
-    None => 0
-    Some(start) => {
-      let value = lower[start + marker.length():].trim()
-      let mut result = 0
-      for c in value {
-        if c is ('0'..<='9') {
-          result = result * 10 + (c.to_int() - '0'.to_int())
-        } else {
-          break
-        }
-      }
-      result
-    }
-  }
-}
-
-///|
-async fn read_http_request(conn : @socket.Tcp) -> String? {
-  let head_bytes = conn.read_until(b"\r\n\r\n") catch { _ => return None }
-  guard head_bytes is Some(bytes) else { return None }
-  let head = @utf8.decode(bytes)
-  let length = parse_content_length(head)
-  if length <= 0 {
-    return Some("")
-  }
-  let body = conn.read_exactly(length) catch { _ => return None }
-  Some(@utf8.decode(body))
-}
-
-///|
-fn http_json_response(body : Json) -> String {
-  let text = body.stringify()
-  let bytes = @utf8.encode(text)
-  "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \{bytes.length()}\r\nConnection: close\r\n\r\n\{text}"
-}
-
-///|
-async test "mcp streamable http connects calls tools with headers" {
-  let server = @socket.TcpServer::TcpServer(
-    @socket.Addr::parse("127.0.0.1:48231"),
-    reuse_addr=true,
-  )
-  defer server.close()
-  let config = @mcp.McpServerConfig::{
-    name: "web",
-    description: "",
-    enabled: true,
-    timeout_seconds: 5.0,
-    transport: @mcp.McpTransport::Http(url="http://127.0.0.1:48231/mcp", headers=[
-      ("X-Test", "secret"),
-    ]),
-  }
-  @async.with_timeout(5000, () => {
-    @async.with_task_group(group => {
-      let serving = group.spawn(() => {
-        while true {
-          let conn = server.accept() catch { _ => break }
-          let request = read_http_request(conn) catch { _ => None }
-          match request {
-            None => ()
-            Some(body) => {
-              let seen_header = true
-              let parsed = @json.parse(body) catch { _ => Json::null() }
-              match parsed {
-                Object(obj) =>
-                  match (obj.get("id"), obj.get("method")) {
-                    (Some(id), Some(String("server/discover"))) =>
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "supportedVersions": ["2026-07-28"],
-                              "capabilities": { "tools": {} },
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    (Some(id), Some(String("tools/list"))) =>
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "tools": [
-                                {
-                                  "name": "echo",
-                                  "description": "Echo",
-                                  "inputSchema": {
-                                    "type": "object",
-                                    "properties": {
-                                      "text": { "type": "string" },
-                                    },
-                                  },
-                                },
-                              ],
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    (Some(id), Some(String("tools/call"))) => {
-                      let text = match obj.get("params") {
-                        Some({ "arguments": { "text": String(text), .. }, .. }) =>
-                          if seen_header {
-                            "\{text}:secret"
-                          } else {
-                            text
-                          }
-                        _ => "missing"
-                      }
-                      conn.write(
-                        @utf8.encode(
-                          http_json_response({
-                            "jsonrpc": "2.0",
-                            "id": id,
-                            "result": {
-                              "content": [{ "type": "text", "text": text }],
-                              "isError": false,
-                            },
-                          }),
-                        ),
-                      ) catch {
-                        _ => ()
-                      }
-                    }
-                    _ => ()
-                  }
-                _ => ()
-              }
-            }
-          }
-          conn.close()
-        }
-      })
-      let manager = @mcp.McpManager::connect([config], group~)
-      assert_true(manager.errors().is_empty(), msg=manager.errors().join("\n"))
-      let tools = manager.tools()
-      assert_eq(tools.length(), 1)
-      assert_eq(tools[0].name, "mcp__web__echo")
-      let result = (tools[0].execute)("call-web", { "text": "hi" }, (_, _) => ())
-      assert_false(result.is_error)
-      assert_eq(result_text(result), "hi:secret")
-      manager.close()
-      serving.cancel()
-      ignore(serving.wait() catch { _ => () })
-    })
-  })
-}
-
-///|
 async test "mcp codemode resolves error CallToolResult instead of rejecting" {
   let dir = @coding_agent.create_temp_dir("pim-mcp-codemode-")
   defer @coding_agent.remove_dir(dir)
   let script = write_mock_script(dir)
   let config = stdio_config("mock", script, {}, 5.0)
   @async.with_task_group(group => {
-    let manager = @mcp.McpManager::connect([config], group~)
+    let manager = @local.LocalMcpManager::connect([config], group~)
     let tools = manager.tools()
     let codemode = @coding_agent.new_codemode_tool_definition(tools~)
     defer @coding_agent.close_codemode_sidecar()

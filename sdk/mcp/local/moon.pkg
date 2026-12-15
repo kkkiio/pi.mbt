@@ -1,0 +1,23 @@
+import {
+  "KKKIIO/pi/sdk/mcp",
+  "KKKIIO/pi/sdk/tools",
+  "colmugx/mcp" @mcp_sdk,
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/aqueue",
+}
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/aqueue",
+  ],
+)
+
+import {
+  "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/agent_loop",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

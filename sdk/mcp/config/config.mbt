@@ -1,33 +1,26 @@
 ///|
-/// Transport settings for an MCP server.
-pub(all) enum McpTransport {
-  /// stdio server started from `command` with `args`, `env`, and optional `cwd`.
+/// Result of loading user and project MCP configuration files.
+pub(all) struct McpConfig {
+  local_servers : Array[@mcp_local.LocalMcpServerConfig]
+  remote_servers : Array[@mcp_remote.RemoteMcpServerConfig]
+  errors : Array[String]
+}
+
+///|
+priv enum ParsedServer {
+  Local(@mcp_local.LocalMcpServerConfig)
+  Remote(@mcp_remote.RemoteMcpServerConfig)
+}
+
+///|
+priv enum ParsedTransport {
   Stdio(
     command~ : String,
     args~ : Array[String],
     env~ : Map[String, String],
     cwd~ : String?,
   )
-  /// Streamable HTTP server addressed by `url` with optional `headers`.
   Http(url~ : String, headers~ : Array[(String, String)])
-}
-
-///|
-/// Validated configuration for one MCP server.
-pub(all) struct McpServerConfig {
-  name : String
-  description : String
-  enabled : Bool
-  /// Per-request timeout in seconds; defaults to 60.
-  timeout_seconds : Double
-  transport : McpTransport
-}
-
-///|
-/// Result of loading user and project MCP configuration files.
-pub(all) struct McpConfig {
-  servers : Array[McpServerConfig]
-  errors : Array[String]
 }
 
 ///|
@@ -230,7 +223,7 @@ fn parse_transport(
   entry : Map[String, Json],
   cwd : String,
   context : String,
-) -> McpTransport raise McpConfigError {
+) -> ParsedTransport raise McpConfigError {
   let kind = match entry.get("type") {
     None => None
     Some(String(kind)) =>
@@ -274,7 +267,7 @@ fn parse_transport(
     for name, value in headers {
       pairs.push((name, value))
     }
-    McpTransport::Http(url~, headers=pairs)
+    ParsedTransport::Http(url~, headers=pairs)
   } else {
     guard command is Some(command) && !command.is_empty() else {
       raise config_error("needs a non-empty \"command\"")
@@ -295,7 +288,7 @@ fn parse_transport(
     } else {
       Some(resolved_cwd)
     }
-    McpTransport::Stdio(
+    ParsedTransport::Stdio(
       command=expand_home(command),
       args~,
       env~,
@@ -305,13 +298,28 @@ fn parse_transport(
 }
 
 ///|
+fn with_common_fields(
+  server : ParsedServer,
+  enabled : Bool,
+  description : String,
+  timeout_seconds : Double,
+) -> ParsedServer {
+  match server {
+    ParsedServer::Local(config) =>
+      ParsedServer::Local({ ..config, enabled, description, timeout_seconds, })
+    ParsedServer::Remote(config) =>
+      ParsedServer::Remote({ ..config, enabled, description, timeout_seconds, })
+  }
+}
+
+///|
 fn parse_server_config(
   name : String,
   raw : Json,
   scope : String,
-  base : McpServerConfig?,
+  base : ParsedServer?,
   cwd : String,
-) -> McpServerConfig raise McpConfigError {
+) -> ParsedServer raise McpConfigError {
   guard is_valid_server_name(name) else {
     raise config_error(
       "server \"\{name}\": invalid server name (use letters, digits, \"_\" and \"-\")",
@@ -330,19 +338,25 @@ fn parse_server_config(
         "server \"\{name}\": needs \"command\" or \"url\", or a global server to override",
       )
     }
-    let enabled = patch_bool(entry, "enabled", base.enabled) catch {
+    let (base_enabled, base_description, base_timeout) = match base {
+      ParsedServer::Local(config) =>
+        (config.enabled, config.description, config.timeout_seconds)
+      ParsedServer::Remote(config) =>
+        (config.enabled, config.description, config.timeout_seconds)
+    }
+    let enabled = patch_bool(entry, "enabled", base_enabled) catch {
       McpConfigError(message) =>
         raise config_error("server \"\{name}\": \{message}")
     }
-    let description = patch_string(entry, "description", base.description) catch {
+    let description = patch_string(entry, "description", base_description) catch {
       McpConfigError(message) =>
         raise config_error("server \"\{name}\": \{message}")
     }
-    let timeout_seconds = patch_timeout(entry, base.timeout_seconds) catch {
+    let timeout_seconds = patch_timeout(entry, base_timeout) catch {
       McpConfigError(message) =>
         raise config_error("server \"\{name}\": \{message}")
     }
-    return { ..base, enabled, description, timeout_seconds, }
+    return with_common_fields(base, enabled, description, timeout_seconds)
   }
   let context = "server \"\{name}\""
   let enabled = patch_bool(entry, "enabled", true) catch {
@@ -362,7 +376,28 @@ fn parse_server_config(
         raise config_error("\{context}: \{message}")
       }
   }
-  { name, description, enabled, timeout_seconds, transport, }
+  match transport {
+    ParsedTransport::Stdio(command~, args~, env~, cwd~) =>
+      ParsedServer::Local({
+        name,
+        description,
+        enabled,
+        timeout_seconds,
+        command,
+        args,
+        env,
+        cwd,
+      })
+    ParsedTransport::Http(url~, headers~) =>
+      ParsedServer::Remote({
+        name,
+        description,
+        enabled,
+        timeout_seconds,
+        url,
+        headers,
+      })
+  }
 }
 
 ///|
@@ -371,7 +406,7 @@ fn read_mcp_config_file(
   scope : String,
   cwd : String,
   order : Array[String],
-  servers : Map[String, McpServerConfig],
+  servers : Map[String, ParsedServer],
   errors : Array[String],
 ) -> Unit {
   if !@xfs.path_exists(path) {
@@ -429,7 +464,7 @@ fn read_mcp_config_file(
 /// are reported in `errors` without blocking other servers.
 pub fn load_mcp_config(config_dir~ : String, cwd~ : String) -> McpConfig {
   let order : Array[String] = []
-  let servers : Map[String, McpServerConfig] = Map([])
+  let servers : Map[String, ParsedServer] = Map([])
   let errors : Array[String] = []
   read_mcp_config_file(
     "\{config_dir}/mcp.json",
@@ -447,12 +482,20 @@ pub fn load_mcp_config(config_dir~ : String, cwd~ : String) -> McpConfig {
     servers,
     errors,
   )
-  let enabled : Array[McpServerConfig] = []
+  let local_servers : Array[@mcp_local.LocalMcpServerConfig] = []
+  let remote_servers : Array[@mcp_remote.RemoteMcpServerConfig] = []
   for name in order {
-    guard servers.get(name) is Some(config) else { continue }
-    if config.enabled {
-      enabled.push(config)
+    guard servers.get(name) is Some(server) else { continue }
+    match server {
+      ParsedServer::Local(config) =>
+        if config.enabled {
+          local_servers.push(config)
+        }
+      ParsedServer::Remote(config) =>
+        if config.enabled {
+          remote_servers.push(config)
+        }
     }
   }
-  { servers: enabled, errors, }
+  { local_servers, remote_servers, errors, }
 }
