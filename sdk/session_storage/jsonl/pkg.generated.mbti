@@ -3,7 +3,7 @@ package "KKKIIO/pi/sdk/session_storage/jsonl"
 
 import {
   "KKKIIO/pi/sdk/agent_session",
-  "moonbitlang/async/io",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/random",
 }
 
@@ -19,11 +19,12 @@ pub struct JsonlSessionJournal[W] {
   // private fields
 }
 pub fn[W] JsonlSessionJournal::JsonlSessionJournal(W, entries? : ArrayView[@agent_session.SessionEntry], rand? : @random.Rand, cwd? : String, now? : () -> UInt64, fresh? : Bool) -> Self[W]
-pub async fn[W : @io.Writer] JsonlSessionJournal::append(Self[W], ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
+pub async fn[W : @io.BinaryWriter] JsonlSessionJournal::append(Self[W], ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
+pub async fn[W : @io.BinaryWriter] JsonlSessionJournal::flush(Self[W]) -> Unit
 pub fn[W] JsonlSessionJournal::from_entries(W, ArrayView[@agent_session.SessionEntry], now? : () -> UInt64) -> Self[W] raise Failure
-pub fn[W : @io.Writer] JsonlSessionJournal::generate_id(Self[W]) -> String
-pub fn[W : @io.Writer] JsonlSessionJournal::get_entries(Self[W]) -> ArrayView[@agent_session.SessionEntry]
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[W]
+pub fn[W : @io.BinaryWriter] JsonlSessionJournal::generate_id(Self[W]) -> String
+pub fn[W : @io.BinaryWriter] JsonlSessionJournal::get_entries(Self[W]) -> ArrayView[@agent_session.SessionEntry]
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[W]
 
 // Type aliases
 

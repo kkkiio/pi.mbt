@@ -296,6 +296,7 @@ fn stub_tool(
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute,
   }
 }
@@ -398,19 +399,23 @@ async test "two concurrent nested calls each get a ledger row" {
   }
   vm.inbox.put(call_frame(1, "first", "{}"))
   vm.inbox.put(call_frame(2, "second", "{}"))
-  let result = @async.with_task_group(group => {
+  let result : Ref[@agent_loop.ToolResult?] = Ref(None)
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       started.get()
       started.get()
       release.put(())
       release.put(())
     })
-    run_codemode(
-      codemode_tool_with(vm, [gate("first"), gate("second")]),
-      "work()",
-      tool_call_id="p",
+    result.val = Some(
+      run_codemode(
+        codemode_tool_with(vm, [gate("first"), gate("second")]),
+        "work()",
+        tool_call_id="p",
+      ),
     )
   })
+  let result = result.val.unwrap()
   assert_false(result.is_error)
   guard result.details is { "calls": [first, second], .. } else {
     fail("expected two ledger rows, details=\{result.details.stringify()}")
@@ -461,13 +466,15 @@ async test "a nested call still running at script end is marked cancelled" {
     closed: false,
   }
   vm.inbox.put(call_frame(1, "hang", "{}"))
-  let result = @async.with_task_group(group => {
+  let result : Ref[@agent_loop.ToolResult?] = Ref(None)
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       started.get()
       vm.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
     })
-    run_codemode(codemode_tool_with(vm, [hang]), "work()")
+    result.val = Some(run_codemode(codemode_tool_with(vm, [hang]), "work()"))
   })
+  let result = result.val.unwrap()
   assert_false(result.is_error)
   guard result.details is { "calls": [call], .. } else {
     fail("expected one ledger row, details=\{result.details.stringify()}")
@@ -1276,4 +1283,48 @@ async test "a shared declared ref updates direct tool callability" {
   declared.val = []
   ignore(run_codemode(tool, "work()"))
   assert_eq(sent_names(vms[1]), [])
+}
+
+///|
+async test "a codemode call sees the preceding store write in the same batch" {
+  let journal = @agent_session.InMemorySessionJournal()
+  let sent : Array[Json] = []
+  let feed : Array[Json] = [
+    { "type": "done", "ok": true, "writes": "[[\"key\",\"1\"]]" },
+    { "type": "done", "ok": true, "writes": "[]" },
+  ]
+  let registry = @tools.ToolRegistry()
+  registry.register_tool(
+    @codemode_tool.new_codemode_tool_definition(
+      async fn() -> &@codemode.VmChannel {
+        @async.pause()
+        FakeVm::{ feed, sent, }
+      },
+      tools=[],
+      journal=Some(journal),
+    ),
+  )
+  let llm = @faux.FauxLLM::FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [
+        @faux.faux_tool_call(
+          "codemode",
+          { "code": "store('key', 1)" },
+          id="write",
+        ),
+        @faux.faux_tool_call("codemode", { "code": "load('key')" }, id="read"),
+      ],
+      stop_reason=ToolUse,
+    ),
+    @faux.faux_message([@faux.faux_text("done")]),
+  ])
+  let session = @agent_session.AgentSession(
+    llm,
+    journal~,
+    tool_registry=registry,
+    active_tools=["codemode"],
+  )
+  session.prompt([{ content: [Text("store and load")], timestamp: 1, }])
+  assert_true(sent is [_, { "data": { "store": { "key": "1", .. }, .. }, .. }])
 }

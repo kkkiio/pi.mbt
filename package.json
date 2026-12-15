@@ -1,18 +1,11 @@
 {
   "name": "@kkkiio/pim",
   "version": "0.6.0",
-  "description": "MoonBit coding agent CLI (a pi subset): fullscreen TUI, bash tool, JSONL session journals",
+  "description": "MoonBit coding agent (a pi subset): native ACP agent, bash tool, JSONL session journals",
   "type": "module",
   "license": "Apache-2.0",
-  "bin": {
-    "pim": "dist/pim.js"
-  },
-  "files": [
-    "dist"
-  ],
   "dependencies": {
-    "@earendil-works/pi-codemode": "1.4.0",
-    "@earendil-works/pi-tui": "0.87.1"
+    "@earendil-works/pi-codemode": "1.4.0"
   },
   "engines": {
     "node": ">=22.19.0"
@@ -21,13 +14,5 @@
     "type": "git",
     "url": "git+https://github.com/kkkiio/pi.mbt.git"
   },
-  "publishConfig": {
-    "access": "public"
-  },
-  "devDependencies": {
-    "@fontsource/jetbrains-mono": "5.3.0",
-    "@xterm/xterm": "6.0.0",
-    "playwright-core": "1.63.0",
-    "ws": "^8.18.0"
-  }
+  "private": true
 }

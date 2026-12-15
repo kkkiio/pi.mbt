@@ -15,7 +15,7 @@ moon cram test tests/live
 full stdout content.
 
 ```mooncram
-$ moon run --target js cmd/pim -- -p "What's the capital of France? Respond with only the city name."
+$ moon run --target native cmd/pim -- -p "What's the capital of France? Respond with only the city name."
 Paris
 ```
 
@@ -24,7 +24,7 @@ Paris
 `--mode json` streams one event per line, so we can verify the agent really _acts_: the task forces the `bash` tool, and the `tool_execution_start` / `tool_execution_end` records join the stream.
 
 ```mooncram
-$ moon run --target js cmd/pim -- --mode json -p "Use the bash tool to run exactly: echo pim-cram. Then respond with only the command output." 2>/dev/null \
+$ moon run --target native cmd/pim -- --mode json -p "Use the bash tool to run exactly: echo pim-cram. Then respond with only the command output." 2>/dev/null \
 >   | moon run --target native -e 'import {
 >   "moonbitlang/jsonl@0.2.1",
 >   "moonbitlang/async",
@@ -43,7 +43,7 @@ $ moon run --target js cmd/pim -- --mode json -p "Use the bash tool to run exact
 >         used_bash = true
 >       }
 >     }
->     if value is { "type": String("tool_execution_end"), "toolName": String("bash"), "content": Array(parts), .. } {
+>     if value is { "type": String("tool_execution_end"), "toolName": String("bash"), "result": { "content": Array(parts), .. }, .. } {
 >       for part in parts {
 >         if part is { "type": String("text"), "text": String(text), .. } && text =~ re"pim-cram" {
 >           bash_output_seen = true

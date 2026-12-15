@@ -119,6 +119,10 @@ function feedLines(link, text) {
 }
 
 function runStdio() {
+  process.stdout.on("error", (error) => {
+    if (error && error.code === "EPIPE") process.exit(0);
+    throw error;
+  });
   const link = {
     streams: new Map(),
     send: (frame) => process.stdout.write(JSON.stringify(frame) + "\n"),

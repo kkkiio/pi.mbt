@@ -1,4 +1,7 @@
 ///|
+pub using @bash_tool {type BashExecParams, type BashExecError}
+
+///|
 pub const BASH_TOOL_NAME = "bash"
 
 ///|
@@ -34,7 +37,7 @@ async fn execute_bash_tool(
   cwd : String,
   input : Json,
   on_update? : @agent_loop.ToolExecUpdateCallback,
-  exec~ : async (@bash_tool.BashExecParams) -> Int32,
+  exec~ : async (BashExecParams) -> Int32,
 ) -> @agent_loop.ToolResult {
   let params : BashToolInput = @json.from_json(input)
   let command = params.command
@@ -52,7 +55,6 @@ async fn execute_bash_tool(
     temp_file_prefix="pim-bash",
   )
   let mut acceptingOutput = true
-  let mut updateTimer : JsTimer? = None
   let mut updateDirty = false
   let mut lastUpdateAt : UInt64 = 0
   let mut dataError : String? = None
@@ -77,33 +79,12 @@ async fn execute_bash_tool(
     })
   }
 
-  let clearUpdateTimer = () => {
-    if updateTimer is Some(t) {
-      clear_timeout(t)
-      updateTimer = None
-    }
-  }
-
   let scheduleOutputUpdate = () => {
     guard on_update is Some(_) else { return }
     updateDirty = true
     let now = @env.now()
     if now >= lastUpdateAt + BASH_UPDATE_THROTTLE_MS.to_uint64() {
-      clearUpdateTimer()
       emitOutputUpdate()
-      return
-    }
-    if updateTimer is None {
-      let delay = lastUpdateAt + BASH_UPDATE_THROTTLE_MS.to_uint64() - now
-      updateTimer = Some(
-        set_timeout(
-          () => {
-            updateTimer = None
-            emitOutputUpdate()
-          },
-          delay.to_int(),
-        ),
-      )
     }
   }
 
@@ -126,7 +107,6 @@ async fn execute_bash_tool(
   let finish_output = fn() raise {
     acceptingOutput = false
     output.finish()
-    clearUpdateTimer()
     emitOutputUpdate()
     let snapshot = output.snapshot(persist_if_truncated=true)
     output.close_temp_file()
@@ -180,7 +160,6 @@ async fn execute_bash_tool(
     }
   }
 
-  defer clearUpdateTimer()
   let exitCode = try {
     let exitCode = exec({
       command,

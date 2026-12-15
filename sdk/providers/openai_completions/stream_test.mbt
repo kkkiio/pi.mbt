@@ -17,7 +17,9 @@ async test "assemble streamed tool arguments and replay reasoning with tool resu
     #|data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"\"date\"}"}}]},"finish_reason":"tool_calls"}]}
     #|data: {"choices":[],"usage":{"prompt_tokens":10,"completion_tokens":3,"total_tokens":13}}
     #|data: [DONE]
-  let reader = @io.MemoryReader::MemoryReader(async fn(w) { w.write(s) })
+  let reader = @io.MemoryReader::MemoryReader(async fn(w) {
+    w.write(@utf8.encode(s))
+  })
   let reply = model().read_stream(reader, sink=_ => ())
   assert_true(
     reply.content
@@ -60,7 +62,7 @@ async test "assemble streamed tool arguments and replay reasoning with tool resu
 ///|
 async test "a broken stream never authorizes a partial tool call" {
   let reader = @io.MemoryReader::MemoryReader(async fn(w) {
-    w.write("data: {\"choices\":[{\"delta\":{}}]}\n")
+    w.write(b"data: {\"choices\":[{\"delta\":{}}]}\n")
   })
   try model().read_stream(reader, sink=_ => ()) catch {
     _ => ()

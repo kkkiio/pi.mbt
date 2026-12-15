@@ -29,12 +29,13 @@ fn remove_maybe(path : String) -> Unit {
 /// controller directly.
 async test "bash tool kills the command when its coroutine is cancelled" {
   let marker = "/tmp/pim-bash-abort-tool-\{@env.now()}.txt"
-  let raced : @agent_loop.ToolResult? = @async.with_task_group() <| group => {
+  let raced : Ref[@agent_loop.ToolResult?] = Ref(None)
+  @async.with_task_group() <| group => {
     group.spawn_bg(async fn() {
       @async.sleep(100)
-      group.return_immediately(None)
+      group.return_immediately()
     })
-    Some(
+    raced.val = Some(
       (bash_callable().execute)(
         "call-abort",
         { "command": "sleep 0.5; echo done > '\{marker}'" },
@@ -43,7 +44,7 @@ async test "bash tool kills the command when its coroutine is cancelled" {
     )
   }
   // 工具协程在 await 点被中断,group 以 None(aborted)返回。
-  assert_true(raced is None)
+  assert_true(raced.val is None)
   // 进程树已被 kill:`sleep 0.5` 之后的副作用不会发生。
   @async.sleep(700)
   let check = (bash_callable().execute)(

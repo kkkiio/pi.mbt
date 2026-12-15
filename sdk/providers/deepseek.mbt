@@ -3,6 +3,15 @@
 const BASE_URL = "https://api.deepseek.com"
 
 ///|
+fn deepseek_base_url() -> String {
+  match @env.get_env_var("DEEPSEEK_BASE_URL") {
+    Some(url) if !url.trim().is_empty() =>
+      url.trim().trim_end(chars="/").to_owned()
+    _ => BASE_URL
+  }
+}
+
+///|
 /// Marks an attempt failure the retry loop may absorb: the SSE idle timeout
 /// and retryable HTTP statuses (429, 5xx). Carries the already-formatted
 /// public failure message so an exhausted budget re-raises the same text a
@@ -189,16 +198,16 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
     fatal_error=error => produced || error is Failure::Failure(_),
     () => {
       // Each attempt is a fresh request and a fresh SSE stream.
-      let client = @http.post_stream("\{BASE_URL}/v1/responses", headers={
+      let client = @http.post_stream("\{deepseek_base_url()}/v1/responses", headers={
         "Content-Type": "application/json",
         "Authorization": "Bearer \{self.api_key}",
         "Accept-Encoding": "identity", // disable gzip for streaming
       })
       defer client.close()
-      client.write(body)
+      client.text.write(body.stringify())
       let resp = client.end_request()
       guard resp.code >= 200 && resp.code < 300 else {
-        let detail = client.read_all().text()
+        let detail = client.text.read_all() catch { _ => "" }
         let message = "DeepSeek API error \{resp.code}: \{detail}"
         if retryable_status(resp.code) {
           raise RetryableApiError(message)

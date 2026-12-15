@@ -6,7 +6,8 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
-  "moonbitlang/async/io",
+  "KKKIIO/pi/sdk/tools/bash_tool",
+  "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
   "moonbitlang/core/ref",
@@ -49,7 +50,7 @@ pub fn is_regular_file(String) -> Bool
 
 pub fn load_agents_files(String) -> Array[ProjectContextFile]
 
-pub fn new_bash_tool_definition(cwd? : String, exec? : async (BashExecParams) -> Int32) -> @tools.ToolDefinition
+pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExecParams) -> Int32) -> @tools.ToolDefinition
 
 pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
@@ -95,17 +96,7 @@ pub fn tools_guidelines_system_prompt_contributor(@tools.ToolRegistry) -> (Array
 
 pub fn write_bytes_file(String, Bytes) -> Unit raise FsError
 
-pub fn write_file_atomically(String, Bytes, permission? : Int32) -> Unit raise FsError
-
 // Errors
-pub(all) suberror BashExecError {
-  TimedOut(Int32)
-  Aborted
-}
-pub fn BashExecError::output(Self, &Logger) -> Unit
-pub fn BashExecError::to_string(Self) -> String
-pub impl Show for BashExecError
-
 #derive(@debug.Debug)
 pub(all) suberror FsError {
   FsError(String)
@@ -125,15 +116,6 @@ pub fn AttachedImage::equal(Self, Self) -> Bool
 pub fn AttachedImage::not_equal(Self, Self) -> Bool
 pub fn AttachedImage::to_repr(Self) -> @debug.Repr
 
-pub(all) struct BashExecParams {
-  command : String
-  cwd : String
-  timeout : Int32?
-  on_data : ((BytesView) -> Unit)?
-  override_envs : Map[String, String]
-  inherit_env : Bool
-}
-
 type BashToolDetails
 pub fn BashToolDetails::to_json(Self) -> @json.Json
 pub impl @json.ToJson for BashToolDetails
@@ -143,14 +125,14 @@ type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
 pub struct FsFile {
-  fd : Int32
+  // private fields
 }
 pub fn FsFile::close(Self) -> Unit
-pub async fn FsFile::write(Self, &@io.Data) -> Unit
+pub async fn FsFile::flush_partial_data(Self) -> Unit
+pub async fn FsFile::write(Self, BytesView) -> Unit raise @io.WriterError
 pub fn FsFile::write_bytes(Self, Bytes) -> Unit raise FsError
-pub async fn FsFile::write_once(Self, Bytes, offset~ : Int32, len~ : Int32) -> Int32
-pub async fn FsFile::write_reader(Self, &@io.Reader) -> Unit
-pub impl @io.Writer for FsFile
+pub async fn FsFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for FsFile
 
 pub(all) struct FullOutput {
   content : String
@@ -162,12 +144,13 @@ pub struct LazyFile {
   append : Bool
   permission : Int32
   mut file : FsFile?
+  // private fields
 }
 pub fn LazyFile::close(Self) -> Unit
-pub async fn LazyFile::write(Self, &@io.Data) -> Unit
-pub async fn LazyFile::write_once(Self, Bytes, offset~ : Int32, len~ : Int32) -> Int32
-pub async fn LazyFile::write_reader(Self, &@io.Reader) -> Unit
-pub impl @io.Writer for LazyFile
+pub async fn LazyFile::flush_partial_data(Self) -> Unit
+pub async fn LazyFile::write(Self, BytesView) -> Unit raise @io.WriterError
+pub async fn LazyFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for LazyFile
 
 pub struct NdJsonStream {
   // private fields
@@ -183,7 +166,7 @@ pub struct NdJsonStreams[R, W] {
 pub fn[R, W] NdJsonStreams::close(Self[R, W]) -> Unit
 pub fn[R, W] NdJsonStreams::new(R, W) -> Self[R, W]
 pub fn[R, W] NdJsonStreams::new_stream(Self[R, W]) -> NdJsonStream
-pub async fn[R : @io.Reader, W : @io.Writer] NdJsonStreams::run(Self[R, W]) -> Unit
+pub async fn[R : @io.BinaryReader, W : @io.BinaryWriter] NdJsonStreams::run(Self[R, W]) -> Unit
 
 pub struct OutputAccumulator {
   max_lines : Int32
@@ -251,13 +234,6 @@ pub fn SessionPick::equal(Self, Self) -> Bool
 pub fn SessionPick::not_equal(Self, Self) -> Bool
 pub fn SessionPick::to_repr(Self) -> @debug.Repr
 
-type SidecarProcess
-pub fn SidecarProcess::kill(Self) -> Unit
-pub fn SidecarProcess::spawn(String) -> Self
-
-type SidecarStdin
-pub impl @io.Writer for SidecarStdin
-
 #derive(@debug.Debug)
 pub struct Skill {
   name : String
@@ -308,5 +284,8 @@ pub fn TruncationResult::to_repr(Self) -> @debug.Repr
 pub impl @json.ToJson for TruncationResult
 
 // Type aliases
+pub using @bash_tool {type BashExecError}
+
+pub using @bash_tool {type BashExecParams}
 
 // Traits

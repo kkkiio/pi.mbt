@@ -7,7 +7,7 @@ priv struct Call {
 }
 
 ///|
-pub async fn[R : @io.Reader] Chat::read_stream(
+pub async fn[R : @io.BinaryReader] Chat::read_stream(
   self : Chat,
   reader : R,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
@@ -31,8 +31,9 @@ pub async fn[R : @io.Reader] Chat::read_stream(
   }
   sink(Start(partial=partial()))
   let mut ended = false
-  while @async.with_timeout(120000, async fn() { reader.read_until("\n") })
-        is Some(line) {
+  while @async.with_timeout(120000, async fn() { reader.read_until(b"\n") })
+        is Some(raw) {
+    let line = @utf8.decode_lossy(raw[:])
     guard line.has_prefix("data:") else { continue }
     let data = line[5:].trim()
     if data == "[DONE]" {

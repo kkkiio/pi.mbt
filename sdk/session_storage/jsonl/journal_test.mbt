@@ -1,19 +1,51 @@
 ///|
 struct InterruptedWriter {
   mut bytes_written : Int32
+  ctrl : @io.BinaryWriterController
 }
 
 ///|
-impl @io.Writer for InterruptedWriter with fn write_once(self, _, offset~, len~) {
-  let _ = (offset, len)
+impl @io.BinaryWriterImpl for InterruptedWriter with fn name(_self) {
+  "InterruptedWriter"
+}
+
+///|
+impl @io.BinaryWriterImpl for InterruptedWriter with fn get_controller(self) {
+  self.ctrl
+}
+
+///|
+impl @io.BinaryWriterImpl for InterruptedWriter with fn raw_write_impl(
+  self,
+  _bytes,
+  offset~,
+  len~,
+) {
+  ignore((offset, len))
   guard self.bytes_written == 0 else { fail("writer interrupted") }
   self.bytes_written = 1
   1
 }
 
 ///|
+impl @io.BinaryWriterImpl for InterruptedWriter with fn flush_partial_data(self) {
+  ignore(self)
+}
+
+///|
+impl @io.BinaryWriter for InterruptedWriter
+
+///|
+#warnings("-unused_value")
+extend InterruptedWriter with @io.BinaryWriter::{
+  write,
+  write_reader,
+  flush_partial_data,
+}
+
+///|
 async test "a failed flush preserves the journal's previously visible entries" {
-  let writer = { bytes_written: 0, }
+  let writer = { bytes_written: 0, ctrl: @io.BinaryWriterController(), }
   let journal = @jsonl.JsonlSessionJournal(writer, cwd="/workspace")
   ignore(
     journal.append([

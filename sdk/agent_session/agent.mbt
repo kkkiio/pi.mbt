@@ -8,6 +8,7 @@ pub struct Agent {
   hosted_tools : Array[@agent_loop.HostedTool]
   system_prompt_contributes : Array[SystemPromptContributor]
   auto_refresh_system_prompt : Bool
+  tool_execution : @agent_loop.ToolExecutionMode
   mut system_prompt_cache : (String, Array[String])?
   mut messages : Array[@agent_loop.AgentMessage]
   mut finish_turn_hook : @agent_loop.FinishTurnHook
@@ -26,6 +27,7 @@ pub fn Agent::Agent(
   messages~ : ArrayView[@agent_loop.AgentMessage] = [],
   finish_turn_hook~ : @agent_loop.FinishTurnHook = (_, _) => None,
   auto_refresh_system_prompt~ : Bool = false,
+  tool_execution~ : @agent_loop.ToolExecutionMode = @agent_loop.ToolExecutionMode::Parallel,
   on_active_tools_changed~ : (ArrayView[String]) -> Unit = _ => (),
 ) -> Agent {
   Agent::{
@@ -35,6 +37,7 @@ pub fn Agent::Agent(
     hosted_tools: hosted_tools.to_owned(),
     system_prompt_contributes,
     auto_refresh_system_prompt,
+    tool_execution,
     system_prompt_cache: None,
     messages: messages.to_owned(),
     finish_turn_hook,
@@ -167,6 +170,7 @@ async fn Agent::run_attempt(
     description: d.description,
     parameters: d.parameters,
     constrained_sampling: d.constrained_sampling,
+    execution_mode: d.execution_mode,
   })
   let system_prompt = self.system_prompt()
   let mut skip_initial_steering = queued_prompt
@@ -190,7 +194,7 @@ async fn Agent::run_attempt(
     match event {
       MessageEnd(User(message)) => self.messages.push(User(message))
       MessageEnd(Assistant(message)) => self.messages.push(Assistant(message))
-      ToolExecutionEnd(result) =>
+      MessageEnd(ToolResult(result)) =>
         self.messages.push(@agent_loop.ToolResult(result))
       _ => ()
     }
@@ -205,6 +209,7 @@ async fn Agent::run_attempt(
       prompts,
       hosted_tools=self.hosted_tools,
       tool_executor=(c, hook) => @tools.run_tool(tool_map, c, hook),
+      tool_execution=self.tool_execution,
       steer_channel~,
       follow_up_channel~,
       event_sink=sink,
@@ -218,6 +223,7 @@ async fn Agent::run_attempt(
       agent_tools,
       hosted_tools=self.hosted_tools,
       tool_executor=(c, hook) => @tools.run_tool(tool_map, c, hook),
+      tool_execution=self.tool_execution,
       steer_channel~,
       follow_up_channel~,
       event_sink=sink,

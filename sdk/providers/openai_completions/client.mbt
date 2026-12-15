@@ -113,7 +113,7 @@ pub impl @agent_loop.LLM for Chat with fn generate(self, ctx, sink~) {
   headers["Accept-Encoding"] = "identity"
   let client = @http.post_stream(self.endpoint, headers~)
   defer client.close()
-  client.write(body)
+  client.write(@utf8.encode(body))
   let res = client.end_request()
   guard res.code == 200 else { fail("\{self.provider} HTTP \{res.code}") }
   self.read_stream(client, sink~)

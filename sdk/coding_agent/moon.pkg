@@ -5,25 +5,36 @@ import {
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools/codemode_tool",
-  "moonbitlang/async",
-  "moonbitlang/async/io",
-  "moonbitlang/async/js_async",
-  "moonbitlang/async/aqueue",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/aqueue",
+  "moonbitlang/core/async/process",
   "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/random",
+  "moonbitlang/x/fs" @xfs,
 }
 
 import {
   "KKKIIO/pi/sdk/session_storage/session_files",
   "KKKIIO/pi/sdk/session_storage/jsonl",
   "KKKIIO/pi/sdk/providers/faux",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/buffer",
   "moonbitlang/core/random",
 } for "test"
 
-supported_targets = "+js"
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/process",
+  ],
+)

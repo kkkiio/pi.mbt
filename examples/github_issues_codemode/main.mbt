@@ -67,47 +67,14 @@ fn resolve_deepseek_api_key() -> String raise {
 }
 
 ///|
-#external
-priv type GhApiResult
-
-///|
-extern "js" fn gh_api(endpoint : String) -> GhApiResult =
-  #| (endpoint) => {
-  #|   const r = process.getBuiltinModule("node:child_process")
-  #|     .spawnSync("gh", ["api", endpoint], {
-  #|       encoding: "utf8",
-  #|       maxBuffer: 64 * 1024 * 1024,
-  #|     });
-  #|   return {
-  #|     status: r.status ?? -1,
-  #|     stdout: r.stdout ?? "",
-  #|     stderr: r.stderr ?? "",
-  #|     error: r.error ? String(r.error.message ?? r.error) : "",
-  #|   };
-  #| }
-
-///|
-extern "js" fn GhApiResult::status(self : GhApiResult) -> Int32 = "(r) => r.status"
-
-///|
-extern "js" fn GhApiResult::stdout(self : GhApiResult) -> String = "(r) => r.stdout"
-
-///|
-extern "js" fn GhApiResult::stderr(self : GhApiResult) -> String = "(r) => r.stderr"
-
-///|
-extern "js" fn GhApiResult::spawn_error(self : GhApiResult) -> String = "(r) => r.error"
-
-///|
 fn github_list_issues_tool() -> @tools.ToolDefinition {
-  {
-    name: "github_list_issues",
-    label: "github_list_issues",
-    prompt_guidelines: [
+  @tools.ToolDefinition::new(
+    name="github_list_issues",
+    prompt_guidelines=[
       "Returns a JSON array of GitHub REST issue objects (up to 100 per page). Note that the issues endpoint includes pull requests (which have a `pull_request` field).",
     ],
-    description: "Fetch one page (100 items per page) of open issues from a GitHub repository.",
-    parameters: {
+    description="Fetch one page (100 items per page) of open issues from a GitHub repository.",
+    parameters={
       "type": "object",
       "properties": {
         "owner": { "type": "string", "description": "Repository owner" },
@@ -120,15 +87,12 @@ fn github_list_issues_tool() -> @tools.ToolDefinition {
       "required": ["owner", "repo", "page"],
       "additionalProperties": false,
     },
-    output_schema: Some({
+    output_schema=Some({
       "type": "array",
       "items": { "type": "object", "additionalProperties": true },
     }),
-    exposure: @tools.ToolExposure::Codemode,
-    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
-      strict=true,
-    ),
-    execute: (_, args, _) => {
+    exposure=@tools.ToolExposure::Codemode,
+    execute=(_, args, _) => {
       guard args
         is {
           "owner": String(owner),
@@ -140,26 +104,32 @@ fn github_list_issues_tool() -> @tools.ToolDefinition {
       }
       let page = page_num.to_int()
       let endpoint = "repos/\{owner}/\{repo}/issues?state=open&per_page=100&page=\{page}"
-      let result = gh_api(endpoint)
-      if !result.spawn_error().is_empty() {
-        fail(
-          "`gh api` failed to run (is `gh` installed?): \{result.spawn_error()}",
-        )
+      let result = @process.run(
+        "gh",
+        ["api", endpoint],
+        stdout=Collect,
+        stderr=Collect,
+      ) catch {
+        err => fail("`gh api` failed to run (is `gh` installed?): \{err}")
       }
-      guard result.status() == 0 else {
-        fail("`gh api \{endpoint}` failed: \{result.stderr()}")
+      guard result.exit_code == 0 else {
+        let detail = result.stderr_text() catch { _ => "" }
+        fail("`gh api \{endpoint}` failed: \{detail}")
+      }
+      let stdout = result.stdout_text() catch {
+        _ => fail("`gh api \{endpoint}` returned non-UTF-8 output")
       }
       {
-        content: [@agent_loop.InputMessageContent::Text(result.stdout())],
+        content: [@agent_loop.InputMessageContent::Text(stdout)],
         details: {},
         is_error: false,
         structured_content: Some(
-          @json.parse(result.stdout()) catch {
+          @json.parse(stdout) catch {
             _ => Json::null()
           },
         ),
         usage: None,
       }
     },
-  }
+  )
 }

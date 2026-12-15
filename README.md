@@ -2,78 +2,73 @@
 
 [![Coverage Status](https://coveralls.io/repos/github/kkkiio/pi.mbt/badge.svg?branch=main)](https://coveralls.io/github/kkkiio/pi.mbt?branch=main)
 
-A subset of the [pi](https://github.com/earendil-works/pi) coding agent reimplemented in MoonBit.
+pi.mbt is a MoonBit SDK for building server-side agents, inspired by [pi](https://github.com/earendil-works/pi). Your service can keep a session for each conversation, give the agent tools, and stream replies and tool calls to clients.
 
-![pim full-screen TUI: sample conversation, thinking block, bash tool output, and prompt editor](docs/assets/tui-session.png)
+[**pim**](cmd/pim/README.md) is a small command-line agent harness built with the SDK. Here it is running in Zed over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP).
 
-## Install
+![pim explaining prompt queues in Zed alongside the MoonBit source](docs/assets/zed-session.png)
+
+## Installation
+
+Add the SDK to a MoonBit project. To start with a new project, run
 
 ```bash
-just package          # build npm dist
-npm install -g .      # symlink globally
+moon new agent-demo --user example
+cd agent-demo
+moon add KKKIIO/pi
 ```
 
 ## Usage
 
-Run `pim` in a terminal to start the full-screen TUI:
+This example sends two prompts to the same session. The second question refers to the city in the first reply. Each session event is written to stdout as one line of JSON.
 
-```bash
-pim
+Replace `cmd/main/moon.pkg` with
+
+```moonbit
+import {
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/providers",
+  "moonbitlang/core/env",
+}
+
+pkgtype(kind: "executable")
 ```
 
-Single-turn, non-interactive print mode (`-p/--print`):
+Replace `cmd/main/main.mbt` with
 
-```bash
-DEEPSEEK_API_KEY=sk-xxx
-pim -p "What's the capital of France? Respond with only the city name."
-# Paris
-```
-
-Use `--mode json` to stream JSONL events:
-
-```bash
-pim -p "What's the capital of France? Respond with only the city name." --mode json
-# {"type":"agent_start"}
-# {"type":"turn_start"}
-# {"type":"message_start","message":{"role":"user","content":[{"type":"text","text":"What's the capital of France? Respond with only the city name."}],"timestamp":1786903823973}}
-# ...
-# {"type":"agent_end"}
-```
-
-## Configuration
-
-| Variable          | Description                                               |
-| ----------------- | --------------------------------------------------------- |
-| `PIM_CONFIG_DIR`  | Configuration directory (default: `~/.pim`)               |
-| `PIM_SESSION_DIR` | Session JSONL directory (equivalent to `--session-dir`)   |
-| `PIM_TOOLS`       | Comma-separated list of enabled tools (same as `--tools`) |
-
-Sessions are persisted by default under `~/.pim/sessions/`.
-
-### Authentication
-
-Credentials are read first from `~/.pim/auth.json`:
-
-```json
-{
-  "deepseek": { "type": "api_key", "key": "sk-xxx" }
+```moonbit
+async fn main {
+  guard @env.get_env_var("DEEPSEEK_API_KEY") is Some(api_key) else {
+    fail("Set DEEPSEEK_API_KEY")
+  }
+  let provider = @providers.DeepSeekProvider(api_key~)
+  let llm = provider.new_llm("deepseek-v4-flash")
+  let session = @agent_session.AgentSession(llm)
+  session.subscribe(event => {
+    println(@agent_session.to_pi_json(event).stringify())
+  })
+  session.prompt([
+    { content: [Text("What is the capital of France?")], timestamp: @env.now() },
+  ])
+  session.prompt([
+    { content: [Text("Which river runs through it?")], timestamp: @env.now() },
+  ])
 }
 ```
 
-Or from environment variables:
+Run the example with a DeepSeek API key.
 
 ```bash
-DEEPSEEK_API_KEY=sk-xxx pim -p "hi"
+export DEEPSEEK_API_KEY="your-api-key"
+moon run --target native cmd/main
 ```
 
-## Session storage SDK
+In a service, keep the `AgentSession` across requests for the same conversation. Subscribe once when you create it and forward events to your client. Call `session.abort()` when the user cancels a response.
 
-Use `KKKIIO/pi/sdk/agent_session` with the built-in memory journal or implement
-`SessionJournal` for application-owned storage. For Pi v3 JSONL, import one of
-these packages.
+## Building on the SDK
 
-- `KKKIIO/pi/sdk/session_storage/jsonl` accepts a caller-owned writer and decodes
-  existing journal text.
-- `KKKIIO/pi/sdk/session_storage/session_files` provides `create(path, cwd~)`,
-  `open(path)`, `read(path)`, and `list(dir)` on Native and Node.js. Pass the
-  returned file journal to `AgentSession` and close it when the session ends.
+- **Add tools.** Register your own functions with [`ToolRegistry`](sdk/tools/) and choose which tools each session can use.
+- **Build a coding agent.** Use [`new_coding_session`](sdk/coding_agent/) to give the agent a working directory, project instructions, and skills.
+- **Connect another model.** Implement the [`LLM`](sdk/agent_loop/) trait and pass it to `AgentSession`.
+- **Resume conversations.** Save sessions with [JSONL storage](sdk/session_storage/) and reload them after a restart.
+- **Connect an editor.** Use the [ACP server](sdk/acp_agent/) to handle sessions and stream agent events over stdio.

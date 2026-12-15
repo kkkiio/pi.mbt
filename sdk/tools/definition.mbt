@@ -61,5 +61,42 @@ pub(all) struct ToolDefinition {
   /// How the model reaches the tool. pi's `exposure`, default `"direct"`.
   exposure : ToolExposure
   constrained_sampling : @agent_loop.ConstrainedSampling
+  /// Per-tool execution mode override; pi's `executionMode`.
+  execution_mode : @agent_loop.ToolExecutionMode
   execute : async (String, Json, @agent_loop.ToolExecUpdateCallback) -> ToolResult
+}
+
+///|
+/// Builds a tool definition with pi defaults: direct exposure, strict JSON
+/// schema sampling, and parallel execution. `label` falls back to `name`.
+pub fn ToolDefinition::new(
+  name~ : String,
+  description~ : String,
+  parameters~ : Json,
+  execute~ : async (String, Json, @agent_loop.ToolExecUpdateCallback) -> ToolResult,
+  label~ : String = "",
+  prompt_guidelines~ : Array[String] = [],
+  output_schema~ : Json? = None,
+  exposure~ : ToolExposure = ToolExposure::Direct,
+  constrained_sampling~ : @agent_loop.ConstrainedSampling = @agent_loop.ConstrainedSampling::JsonSchema(
+    strict=true,
+  ),
+  execution_mode~ : @agent_loop.ToolExecutionMode = @agent_loop.ToolExecutionMode::Parallel,
+) -> ToolDefinition {
+  {
+    name,
+    label: if label.is_empty() {
+      name
+    } else {
+      label
+    },
+    prompt_guidelines,
+    description,
+    parameters,
+    output_schema,
+    exposure,
+    constrained_sampling,
+    execution_mode,
+    execute,
+  }
 }

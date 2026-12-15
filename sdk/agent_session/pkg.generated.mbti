@@ -27,6 +27,7 @@ pub struct Agent {
   hosted_tools : Array[@agent_loop.HostedTool]
   system_prompt_contributes : Array[(ArrayView[String]) -> String]
   auto_refresh_system_prompt : Bool
+  tool_execution : @agent_loop.ToolExecutionMode
   mut system_prompt_cache : (String, Array[String])?
   mut messages : Array[@agent_loop.AgentMessage]
   mut finish_turn_hook : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?
@@ -34,7 +35,7 @@ pub struct Agent {
   follow_ups : @deque.Deque[@agent_loop.UserMessage]
   on_active_tools_changed : (ArrayView[String]) -> Unit
 }
-pub fn Agent::Agent(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], messages? : ArrayView[@agent_loop.AgentMessage], finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
+pub fn Agent::Agent(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], messages? : ArrayView[@agent_loop.AgentMessage], finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, tool_execution? : @agent_loop.ToolExecutionMode, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
 pub fn Agent::active_tool_names(Self) -> ArrayView[String]
 pub fn Agent::has_tool(Self, String) -> Bool
 pub fn Agent::messages(Self) -> ArrayView[@agent_loop.AgentMessage]
@@ -51,7 +52,7 @@ pub struct AgentSession {
   retry_settings : RetrySettings
   // private fields
 }
-pub fn AgentSession::AgentSession(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], journal? : &SessionJournal, tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], retry_settings? : RetrySettings, finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
+pub fn AgentSession::AgentSession(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], journal? : &SessionJournal, tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], retry_settings? : RetrySettings, finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, tool_execution? : @agent_loop.ToolExecutionMode, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
 pub fn AgentSession::abort(Self) -> Unit
 pub fn AgentSession::active_tool_names(Self) -> ArrayView[String]
 pub fn AgentSession::follow_up(Self, @agent_loop.UserMessage) -> Bool

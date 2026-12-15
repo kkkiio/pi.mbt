@@ -1,9 +1,18 @@
 import {
+  "moonbitlang/core/encoding/utf8",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/providers",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/async/io",
-  "moonbitlang/async/http",
-  "moonbitlang/async",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/async/http",
+  "moonbitlang/core/async",
 }
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async/http",
+    "moonbitlang/core/async",
+  ],
+)

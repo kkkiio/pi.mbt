@@ -2,7 +2,7 @@ import {
   "moonbitlang/core/cmp",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/tools",
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
@@ -10,14 +10,19 @@ import {
 
 #cfg(target="native")
 import {
-  "moonbitlang/async/process",
+  "moonbitlang/core/async/process",
 }
 
 #cfg(target="js")
 import {
-  "moonbitlang/async/js_async",
+  "moonbitlang/core/async/js_async",
 }
 
 options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/process",
+    "moonbitlang/core/async/js_async",
+  ],
   targets: { "local_native.mbt": [ "native" ], "local_js.mbt": [ "js" ] },
 )
