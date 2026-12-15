@@ -7,8 +7,13 @@ import {
   "KKKIIO/pi/sdk/transcript",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
+  "moonbitlang/core/async/process",
 }
 
-supported_targets = "+js"
+supported_targets = "+native"
 
 pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async/process" ],
+)

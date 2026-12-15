@@ -1,0 +1,22 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/acp_agent"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+}
+
+// Values
+pub async fn serve(AcpConfig) -> Unit
+
+// Errors
+
+// Types and methods
+pub struct AcpConfig {
+  // private fields
+}
+pub fn AcpConfig::AcpConfig(llm~ : &@agent_loop.LLM, session_dir? : (String) -> String?, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], version? : String, prompt_image? : Bool) -> Self
+
+// Type aliases
+pub type SessionDirResolver = (String) -> String?
+
+// Traits

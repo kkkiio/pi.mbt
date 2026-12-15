@@ -1,9 +1,16 @@
 import {
-  "moonbitlang/async",
+  "moonbitlang/core/async",
   "moonbitlang/core/encoding/percent",
   "moonbitlang/core/json",
 }
 
 import {
-  "moonbitlang/async/aqueue",
+  "moonbitlang/core/async/aqueue",
 } for "test"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/aqueue",
+  ],
+)

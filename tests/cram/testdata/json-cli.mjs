@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { runPim, sseResponse } from "./cli-harness.mjs";
 
 const selection = process.argv[2];
 const tools = selection === undefined ? [] : ["--tools", selection];
@@ -7,23 +7,67 @@ const expectWebSearch = selection === undefined || selection.split(",").includes
 const env = { ...process.env };
 delete env.PIM_TOOLS;
 
-const result = spawnSync("moon", [
-  "run", "--target", "js", "cmd/pim", "--", "--no-session", "--mode", "json", ...tools, "-p", "offline-json",
-], {
-  encoding: "utf8",
+const tool = {
+  type: "function_call", id: "fc_offline", call_id: "call_offline",
+  name: "bash", arguments: '{"command":"echo pim-offline"}', status: "completed",
+};
+const message = {
+  type: "message", id: "msg_offline", role: "assistant", status: "completed",
+  content: [{ type: "output_text", text: 'pim-offline\n"complete"', annotations: [] }],
+};
+let calls = 0;
+
+const result = await runPim({
+  args: ["--no-session", "--mode", "json", ...tools, "-p", "offline-json"],
   env: {
-    ...env,
-    PIM_TEST_EXPECTED_WEB_SEARCH: expectWebSearch ? "1" : "0",
     PIM_CONFIG_DIR: "tests/cram/testdata/auth-absent",
     DEEPSEEK_API_KEY: "offline-fixture-key",
-    NODE_OPTIONS: `--import=${new URL("./json-fetch.mjs", import.meta.url).href}`,
+  },
+  handler(req, body) {
+    assert.equal(req.url, "/v1/responses");
+    assert.equal(req.method, "POST");
+    assert.equal(body.stream, true);
+    const hostedSearch = body.tools.filter(tool => tool.type === "deepseek_web_search");
+    assert.equal(hostedSearch.length, expectWebSearch ? 1 : 0);
+    assert.equal(body.input[0].role, "user");
+    assert.deepEqual(body.input[0].content, [{ type: "input_text", text: "offline-json" }]);
+    const events = [["response.created", { response: { status: "in_progress" } }]];
+    let output;
+    if (++calls === 1) {
+      assert.equal(body.input.length, 1);
+      events.push(
+        ["response.output_item.added", { output_index: 0, item: { ...tool, arguments: "", status: "in_progress" } }],
+        ["response.function_call_arguments.delta", { output_index: 0, delta: '{"command":' }],
+        ["response.function_call_arguments.delta", { output_index: 0, delta: '"echo pim-offline"}' }],
+      );
+      output = tool;
+    } else {
+      assert.equal(calls, 2, "unexpected extra model request");
+      assert.deepEqual(body.input.at(-1), {
+        type: "function_call_output", call_id: "call_offline",
+        output: [{ type: "input_text", text: "pim-offline\n" }],
+      });
+      events.push(
+        ["response.output_item.added", { output_index: 0, item: { ...message, content: [], status: "in_progress" } }],
+        ["response.output_text.delta", { output_index: 0, delta: "pim-offline" }],
+        ["response.output_text.delta", { output_index: 0, delta: '\n"complete"' }],
+      );
+      output = message;
+    }
+    events.push(
+      ["response.output_item.done", { output_index: 0, item: output }],
+      ["response.completed", { response: {
+        status: "completed", output: [output], error: null, incomplete_details: null,
+        usage: { input_tokens: 37, output_tokens: 11, total_tokens: 48 },
+      } }],
+    );
+    return { body: sseResponse(events) };
   },
 });
 assert.ifError(result.error);
 assert.equal(result.status, 0, result.stderr);
+assert.equal(calls, 2);
 assert.ok(result.stdout.endsWith("\n"), "JSONL output must end with a newline");
-// Parse every stdout line before selecting stable records for the snapshot:
-// diagnostics, embedded newlines or a truncated final record must fail the test.
 const events = result.stdout.trimEnd().split("\n").map(line => JSON.parse(line));
 assert.equal(events[0].type, "agent_start");
 assert.equal(events.at(-1).type, "agent_end");
@@ -39,8 +83,6 @@ assert.equal(toolResults.length, 1);
 assert.equal(toolResults[0].message.toolName, "bash");
 assert.match(toolResults[0].message.content[0].text, /pim-offline/);
 for (const event of events) {
-  // These complete records contain no clock or random fields. Keep all their
-  // fields so new wire fields, snapshots and casing changes are visible in cram.
   if (event.type === "message_update" || event.type.startsWith("tool_execution_")) {
     process.stdout.write(JSON.stringify(event) + "\n");
   } else if (

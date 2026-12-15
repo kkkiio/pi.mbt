@@ -399,19 +399,23 @@ async test "two concurrent nested calls each get a ledger row" {
   }
   vm.inbox.put(call_frame(1, "first", "{}"))
   vm.inbox.put(call_frame(2, "second", "{}"))
-  let result = @async.with_task_group(group => {
+  let result : Ref[@agent_loop.ToolResult?] = Ref(None)
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       started.get()
       started.get()
       release.put(())
       release.put(())
     })
-    run_codemode(
-      codemode_tool_with(vm, [gate("first"), gate("second")]),
-      "work()",
-      tool_call_id="p",
+    result.val = Some(
+      run_codemode(
+        codemode_tool_with(vm, [gate("first"), gate("second")]),
+        "work()",
+        tool_call_id="p",
+      ),
     )
   })
+  let result = result.val.unwrap()
   assert_false(result.is_error)
   guard result.details is { "calls": [first, second], .. } else {
     fail("expected two ledger rows, details=\{result.details.stringify()}")
@@ -462,13 +466,15 @@ async test "a nested call still running at script end is marked cancelled" {
     closed: false,
   }
   vm.inbox.put(call_frame(1, "hang", "{}"))
-  let result = @async.with_task_group(group => {
+  let result : Ref[@agent_loop.ToolResult?] = Ref(None)
+  @async.with_task_group(group => {
     group.spawn_bg(() => {
       started.get()
       vm.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
     })
-    run_codemode(codemode_tool_with(vm, [hang]), "work()")
+    result.val = Some(run_codemode(codemode_tool_with(vm, [hang]), "work()"))
   })
+  let result = result.val.unwrap()
   assert_false(result.is_error)
   guard result.details is { "calls": [call], .. } else {
     fail("expected one ledger row, details=\{result.details.stringify()}")

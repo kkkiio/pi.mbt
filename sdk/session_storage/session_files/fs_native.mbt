@@ -3,16 +3,7 @@ using @fs {type File}
 
 ///|
 async fn read_bytes(path : String) -> Bytes {
-  @fs.read_file(path).binary()
-}
-
-///|
-async fn list_names(dir : String) -> Array[String] {
-  if @fs.exists(dir) {
-    @fs.readdir(dir, include_hidden=true)
-  } else {
-    []
-  }
+  @fs.read_binary(path)
 }
 
 ///|
@@ -33,14 +24,17 @@ async fn write_file_chunk(
   offset : Int32,
   len : Int32,
 ) -> Int32 {
-  file.write_once(bytes, offset~, len~)
+  file.write(bytes[offset:offset + len]) catch {
+    _ => fail("failed to write session journal")
+  }
+  len
 }
 
 ///|
 async fn replace_file(path : String, bytes : Bytes) -> Unit {
   let temp = "\{path}.tmp-\{@random.Rand().uint64()}"
   let file = @fs.create(temp, permission=0o600)
-  errdefer (@fs.remove(temp, allow_missing=true) catch { _ => () })
+  errdefer (@xfs.remove_file(temp) catch { _ => () })
   {
     defer file.close()
     file.write(bytes)

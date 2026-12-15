@@ -88,7 +88,7 @@ pub extend JsonlSessionJournal with @agent_session.SessionJournal::{
 ///|
 /// Appends one batch. Entries become visible after any required writer call
 /// succeeds. A failed writer may have written a prefix, so reopen before retrying.
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn append(self, provisioned) {
   guard !self.appending && !self.failed else {
@@ -117,30 +117,7 @@ pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
     has_assistant = has_assistant || p.content is Message(Assistant(_))
   }
   if !stored.is_empty() && (self.flushed || has_assistant) {
-    let output = StringBuilder()
-    if !self.flushed {
-      let header : Json = {
-        "type": "session",
-        "version": 3,
-        "id": self.header_id,
-        "timestamp": @agent_session.format_journal_timestamp(self.created_at),
-        "cwd": self.cwd,
-      }
-      output.write_string(header.stringify())
-      output.write_char('\n')
-      for entry in self.entries[self.start_index:] {
-        output.write_string(entry.to_json().stringify())
-        output.write_char('\n')
-      }
-    }
-    for entry in stored {
-      output.write_string(entry.to_json().stringify())
-      output.write_char('\n')
-    }
-    self.failed = true
-    self.writer.write(output.to_string())
-    self.failed = false
-    self.flushed = true
+    self.write_entries(stored)
   }
   self.entries.append(stored)
   for id in new_ids {
@@ -150,15 +127,64 @@ pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
 }
 
 ///|
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn get_entries(self) {
   self.entries
 }
 
 ///|
-pub impl[W : @io.Writer] @agent_session.SessionJournal for JsonlSessionJournal[
+pub impl[W : @io.BinaryWriter] @agent_session.SessionJournal for JsonlSessionJournal[
   W,
 ] with fn generate_id(self) {
   make_id(self.rand, self.ids)
+}
+
+///|
+/// Persists the header and any buffered entries, even before the first reply.
+/// Raises if a write is in progress or fails.
+pub async fn[W : @io.BinaryWriter] JsonlSessionJournal::flush(
+  self : JsonlSessionJournal[W],
+) -> Unit {
+  guard !self.appending && !self.failed else {
+    fail("JSONL journal is busy or requires reopening after a write failure")
+  }
+  if !self.flushed {
+    self.appending = true
+    defer {
+      self.appending = false
+    }
+    self.write_entries([])
+  }
+}
+
+///|
+async fn[W : @io.BinaryWriter] JsonlSessionJournal::write_entries(
+  self : JsonlSessionJournal[W],
+  stored : ArrayView[@agent_session.SessionEntry],
+) -> Unit {
+  let output = StringBuilder()
+  if !self.flushed {
+    let header : Json = {
+      "type": "session",
+      "version": 3,
+      "id": self.header_id,
+      "timestamp": @agent_session.format_journal_timestamp(self.created_at),
+      "cwd": self.cwd,
+    }
+    output.write_string(header.stringify())
+    output.write_char('\n')
+    for entry in self.entries[self.start_index:] {
+      output.write_string(entry.to_json().stringify())
+      output.write_char('\n')
+    }
+  }
+  for entry in stored {
+    output.write_string(entry.to_json().stringify())
+    output.write_char('\n')
+  }
+  self.failed = true
+  self.writer.write(@utf8.encode(output.to_string()))
+  self.failed = false
+  self.flushed = true
 }
