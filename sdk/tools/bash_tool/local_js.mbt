@@ -96,7 +96,7 @@ extern "js" fn spawn_bash_ffi(
   #|     finish();
   #|   });
   #|   const killTree = () => {
-  #|     if (child.exitCode !== null || child.signalCode !== null) {
+  #|     if (settled) {
   #|       return;
   #|     }
   #|     if (detached && typeof child.pid === "number") {
