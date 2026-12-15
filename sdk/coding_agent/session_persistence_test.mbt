@@ -240,6 +240,7 @@ async test "tool details and usage survive journal resume" {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (_, _, _) => {
       content: [Text("tool output")],
       details,

@@ -339,6 +339,7 @@ async test "hosted search is declared by model and its output items replay intac
         description: "A client-executed function",
         parameters: { "type": "object" },
         constrained_sampling: JsonSchema(strict=false),
+        execution_mode: @agent_loop.ToolExecutionMode::Parallel,
       },
     ],
   }

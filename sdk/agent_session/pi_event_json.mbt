@@ -67,21 +67,35 @@ pub fn agent_event_to_pi_json(event : @agent_loop.AgentEvent) -> Json raise {
         "type": "tool_execution_end",
         "toolCallId": result.tool_call_id,
         "toolName": result.tool_name,
-        "content": [
-          for c in result.content => c.to_json()
-        ],
+        "result": tool_result_payload(result),
         "isError": result.is_error,
       }
     TurnEnd(assistant_message, tool_results) =>
       {
         "type": "turn_end",
         "message": assistant_message.to_json(),
-        "toolCalls": [
-          for r in tool_results => r.tool_name
+        "toolResults": [
+          for r in tool_results => {
+            @agent_loop.AgentMessage::ToolResult(r).to_json()
+          }
         ],
       }
     AgentEnd(_) => { "type": "agent_end" }
   }
+}
+
+///|
+fn tool_result_payload(result : @agent_loop.ToolResultMessage) -> Json {
+  let payload : Map[String, Json] = {
+    "content": [
+      for c in result.content => c.to_json()
+    ],
+    "details": result.details.unwrap_or({}),
+  }
+  if result.usage is Some(usage) {
+    payload["usage"] = usage.to_json()
+  }
+  Json::object(payload)
 }
 
 ///|

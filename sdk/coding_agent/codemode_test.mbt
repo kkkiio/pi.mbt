@@ -174,6 +174,7 @@ async test "nested tool images reach model content through the real pi sandbox" 
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (_, _, _) => {
       content: [
         @agent_loop.InputMessageContent::Text("Original page 31"),

@@ -17,6 +17,7 @@ pub async fn run_agent_loop(
   prompts : ArrayView[UserMessage],
   hosted_tools~ : ArrayView[HostedTool] = [],
   tool_executor~ : async (ToolCall, ToolExecUpdateCallback) -> ToolResult,
+  tool_execution~ : ToolExecutionMode = Parallel,
   steer_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   follow_up_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   event_sink~ : EventSink = (_, _) => (),
@@ -40,9 +41,12 @@ pub async fn run_agent_loop(
     let mut assistant_ended = false
     let mut tool_calls : Array[ToolCall] = []
     let tool_results : Array[ToolResultMessage] = []
-    let mut tool_index = 0
-    let mut tool_started = false
-    let mut ready_result : ToolResultMessage? = None
+    let mut tool_started : Array[Bool] = []
+    let mut tool_ended : Array[Bool] = []
+    let mut tool_recorded : Array[Bool] = []
+    let mut tool_message_started : Array[Bool] = []
+    let mut tool_message_ended : Array[Bool] = []
+    let mut tool_result_slots : Array[ToolResultMessage?] = []
     let mut turn_ended = false
     let mut agent_ended = false
     errdefer (if failure is None && @async.is_being_cancelled() {
@@ -100,27 +104,34 @@ pub async fn run_agent_loop(
           assistant_ended = true
           event_sink(MessageEnd(Assistant(message)), context)
         }
-        while tool_index < tool_calls.length() {
-          let call = tool_calls[tool_index]
-          if !tool_started {
-            tool_started = true
+        for i = 0; i < tool_calls.length(); i = i + 1 {
+          let call = tool_calls[i]
+          if !tool_started[i] {
+            tool_started[i] = true
             event_sink(ToolExecutionStart(call), context)
           }
-          let result = ready_result.unwrap_or(ToolResultMessage::{
-            tool_call_id: call.id,
-            tool_name: call.name,
-            content: [InputMessageContent::Text("Operation aborted")],
-            details: None,
-            usage: None,
-            is_error: true,
-            timestamp: @env.now(),
-          })
-          tool_results.push(result)
-          messages.push(ToolResult(result))
-          tool_index += 1
-          tool_started = false
-          ready_result = None
-          event_sink(ToolExecutionEnd(result), context)
+          let result = match tool_result_slots[i] {
+            Some(result) => result
+            None => aborted_tool_result(call)
+          }
+          tool_result_slots[i] = Some(result)
+          if !tool_ended[i] {
+            tool_ended[i] = true
+            event_sink(ToolExecutionEnd(result), context)
+          }
+          if !tool_recorded[i] {
+            tool_recorded[i] = true
+            tool_results.push(result)
+            messages.push(ToolResult(result))
+          }
+          if !tool_message_started[i] {
+            tool_message_started[i] = true
+            event_sink(MessageStart(ToolResult(result)), context)
+          }
+          if !tool_message_ended[i] {
+            tool_message_ended[i] = true
+            event_sink(MessageEnd(ToolResult(result)), context)
+          }
         }
         if !turn_ended {
           turn_ended = true
@@ -234,6 +245,13 @@ pub async fn run_agent_loop(
           }
         })
       }
+      let tool_count = tool_calls.length()
+      tool_started = Array::makei(tool_count, _ => false)
+      tool_ended = Array::makei(tool_count, _ => false)
+      tool_recorded = Array::makei(tool_count, _ => false)
+      tool_message_started = Array::makei(tool_count, _ => false)
+      tool_message_ended = Array::makei(tool_count, _ => false)
+      tool_result_slots = Array::makei(tool_count, _ => None)
       if !assistant_started {
         assistant_started = true
         event_sink(MessageStart(Assistant(message)), context)
@@ -242,66 +260,126 @@ pub async fn run_agent_loop(
       assistant_ended = true
       event_sink(MessageEnd(Assistant(message)), context)
       @async.pause()
-      while tool_index < tool_calls.length() {
-        let call = tool_calls[tool_index]
-        tool_started = true
-        event_sink(ToolExecutionStart(call), context)
-        @async.pause()
-        let timestamp = @env.now()
-        if message.stop_reason is Length {
-          ready_result = Some(ToolResultMessage::{
+      if message.stop_reason is Length {
+        for i = 0; i < tool_count; i = i + 1 {
+          let call = tool_calls[i]
+          tool_started[i] = true
+          event_sink(ToolExecutionStart(call), context)
+          @async.pause()
+          let result = ToolResultMessage::{
             tool_call_id: call.id,
             tool_name: call.name,
-            content: [],
+            content: [
+              InputMessageContent::Text(
+                "Tool call \"\{call.name}\" was not executed: the response hit the output token limit, so its arguments may be truncated. Re-issue the tool call with complete arguments.",
+              ),
+            ],
             details: None,
             usage: None,
             is_error: true,
-            timestamp,
-          })
+            timestamp: @env.now(),
+          }
+          tool_result_slots[i] = Some(result)
+          tool_ended[i] = true
+          event_sink(ToolExecutionEnd(result), context)
+          @async.pause()
+          tool_recorded[i] = true
+          tool_results.push(result)
+          messages.push(ToolResult(result))
+          tool_message_started[i] = true
+          event_sink(MessageStart(ToolResult(result)), context)
+          @async.pause()
+          tool_message_ended[i] = true
+          event_sink(MessageEnd(ToolResult(result)), context)
+          @async.pause()
+        }
+      } else {
+        let mut sequential = tool_execution is Sequential
+        if !sequential {
+          for call in tool_calls {
+            for tool in tools {
+              if tool.name == call.name && tool.execution_mode is Sequential {
+                sequential = true
+              }
+            }
+          }
+        }
+        if sequential {
+          for i = 0; i < tool_count; i = i + 1 {
+            let index = i
+            let call = tool_calls[index]
+            tool_started[index] = true
+            event_sink(ToolExecutionStart(call), context)
+            @async.pause()
+            let result = run_tool_call(
+              call,
+              tool_executor,
+              event_sink,
+              context,
+              fn(result) { tool_result_slots[index] = Some(result) },
+            )
+            tool_result_slots[index] = Some(result)
+            tool_ended[i] = true
+            event_sink(ToolExecutionEnd(result), context)
+            @async.pause()
+            tool_recorded[i] = true
+            tool_results.push(result)
+            messages.push(ToolResult(result))
+            tool_message_started[i] = true
+            event_sink(MessageStart(ToolResult(result)), context)
+            @async.pause()
+            tool_message_ended[i] = true
+            event_sink(MessageEnd(ToolResult(result)), context)
+            @async.pause()
+          }
         } else {
-          let updates = @aqueue.Queue(kind=@aqueue.Unbounded)
-          defer updates.close()
-          let update_sink = fn(content, details) {
-            ignore(updates.try_put((content, details)) catch { _ => false })
+          for i = 0; i < tool_count; i = i + 1 {
+            let call = tool_calls[i]
+            tool_started[i] = true
+            event_sink(ToolExecutionStart(call), context)
+            @async.pause()
           }
           @async.with_task_group() <| group => {
-            group.spawn_bg() <| () => {
-              for ;; {
-                let (content, details) = updates.get() catch { _ => break }
-                event_sink(ToolExecutionUpdate(call, content, details), context)
+            for i = 0; i < tool_count; i = i + 1 {
+              let index = i
+              let call = tool_calls[index]
+              group.spawn_bg() <| () => {
+                let result = run_tool_call(
+                  call,
+                  tool_executor,
+                  event_sink,
+                  context,
+                  fn(result) { tool_result_slots[index] = Some(result) },
+                )
+                tool_result_slots[index] = Some(result)
+                tool_ended[index] = true
+                event_sink(ToolExecutionEnd(result), context)
                 @async.pause()
               }
             }
-            let result = tool_executor(call, update_sink) catch {
-              err =>
-                ToolResult::{
-                  content: [InputMessageContent::Text(err.to_string())],
-                  details: {},
-                  is_error: true,
-                  structured_content: None,
-                  usage: None,
-                }
+          }
+          for i = 0; i < tool_count; i = i + 1 {
+            let result = match tool_result_slots[i] {
+              Some(result) => result
+              None => aborted_tool_result(tool_calls[i])
             }
-            ready_result = Some(ToolResultMessage::{
-              tool_call_id: call.id,
-              tool_name: call.name,
-              content: result.content,
-              details: Some(result.details),
-              usage: result.usage,
-              is_error: result.is_error,
-              timestamp,
-            })
-            updates.close()
+            if !tool_recorded[i] {
+              tool_recorded[i] = true
+              tool_results.push(result)
+              messages.push(ToolResult(result))
+            }
+            if !tool_message_started[i] {
+              tool_message_started[i] = true
+              event_sink(MessageStart(ToolResult(result)), context)
+              @async.pause()
+            }
+            if !tool_message_ended[i] {
+              tool_message_ended[i] = true
+              event_sink(MessageEnd(ToolResult(result)), context)
+              @async.pause()
+            }
           }
         }
-        let result = ready_result.unwrap()
-        tool_results.push(result)
-        messages.push(ToolResult(result))
-        tool_index += 1
-        tool_started = false
-        ready_result = None
-        event_sink(ToolExecutionEnd(result), context)
-        @async.pause()
       }
       @async.pause()
       let decision = finish_turn_hook(messages, tool_results)
@@ -346,6 +424,7 @@ pub async fn run_agent_loop_continue(
   tools : ArrayView[ToolDefinition],
   hosted_tools~ : ArrayView[HostedTool] = [],
   tool_executor~ : async (ToolCall, ToolExecUpdateCallback) -> ToolResult,
+  tool_execution~ : ToolExecutionMode = Parallel,
   steer_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   follow_up_channel~ : () -> ArrayView[UserMessage] = fn() { [] },
   event_sink~ : EventSink = (_, _) => (),
@@ -366,11 +445,74 @@ pub async fn run_agent_loop_continue(
     [],
     hosted_tools~,
     tool_executor~,
+    tool_execution~,
     steer_channel~,
     follow_up_channel~,
     event_sink~,
     finish_turn_hook~,
   )
+}
+
+///|
+async fn run_tool_call(
+  call : ToolCall,
+  tool_executor : async (ToolCall, ToolExecUpdateCallback) -> ToolResult,
+  event_sink : EventSink,
+  context : EventContext,
+  on_result : (ToolResultMessage) -> Unit,
+) -> ToolResultMessage {
+  let timestamp = @env.now()
+  let updates = @aqueue.Queue(kind=@aqueue.Unbounded)
+  defer updates.close()
+  let update_sink = fn(content, details) {
+    ignore(updates.try_put((content, details)) catch { _ => false })
+  }
+  let mut ready_result : ToolResultMessage? = None
+  @async.with_task_group() <| group => {
+    group.spawn_bg() <| () => {
+      for ;; {
+        let (content, details) = updates.get() catch { _ => break }
+        event_sink(ToolExecutionUpdate(call, content, details), context)
+        @async.pause()
+      }
+    }
+    let result = tool_executor(call, update_sink) catch {
+      err =>
+        ToolResult::{
+          content: [InputMessageContent::Text(err.to_string())],
+          details: {},
+          is_error: true,
+          structured_content: None,
+          usage: None,
+        }
+    }
+    let message = ToolResultMessage::{
+      tool_call_id: call.id,
+      tool_name: call.name,
+      content: result.content,
+      details: Some(result.details),
+      usage: result.usage,
+      is_error: result.is_error,
+      timestamp,
+    }
+    ready_result = Some(message)
+    on_result(message)
+    updates.close()
+  }
+  ready_result.unwrap()
+}
+
+///|
+fn aborted_tool_result(call : ToolCall) -> ToolResultMessage {
+  {
+    tool_call_id: call.id,
+    tool_name: call.name,
+    content: [InputMessageContent::Text("Operation aborted")],
+    details: None,
+    usage: None,
+    is_error: true,
+    timestamp: @env.now(),
+  }
 }
 
 ///|

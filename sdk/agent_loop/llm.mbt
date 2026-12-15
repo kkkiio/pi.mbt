@@ -24,12 +24,20 @@ pub(all) enum HostedTool {
 }
 
 ///|
+#derive(Eq)
+pub(all) enum ToolExecutionMode {
+  Sequential
+  Parallel
+}
+
+///|
 /// A tool the model may call. 
 pub(all) struct ToolDefinition {
   name : String
   description : String
   parameters : Json
   constrained_sampling : ConstrainedSampling
+  execution_mode : ToolExecutionMode
 }
 
 ///|

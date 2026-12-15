@@ -76,8 +76,21 @@ assert.equal(replies.length, 2);
 assert.equal(replies[0].message.stopReason, "toolUse");
 assert.equal(replies[1].message.stopReason, "stop");
 assert.equal(replies[1].message.content[0].text, 'pim-offline\n"complete"');
+const toolResults = events.filter(
+  (event) => event.type === "message_end" && event.message.role === "toolResult",
+);
+assert.equal(toolResults.length, 1);
+assert.equal(toolResults[0].message.toolName, "bash");
+assert.match(toolResults[0].message.content[0].text, /pim-offline/);
 for (const event of events) {
   if (event.type === "message_update" || event.type.startsWith("tool_execution_")) {
     process.stdout.write(JSON.stringify(event) + "\n");
+  } else if (
+    (event.type === "message_start" || event.type === "message_end") &&
+    event.message.role === "toolResult"
+  ) {
+    process.stdout.write(
+      JSON.stringify({ ...event, message: { ...event.message, timestamp: 0 } }) + "\n",
+    );
   }
 }

@@ -21,8 +21,10 @@ pub(all) struct ToolDefinition {
   output_schema : @json.Json?
   exposure : ToolExposure
   constrained_sampling : @agent_loop.ConstrainedSampling
+  execution_mode : @agent_loop.ToolExecutionMode
   execute : async (String, @json.Json, (Array[@agent_loop.InputMessageContent], @json.Json) -> Unit) -> @agent_loop.ToolResult
 }
+pub fn ToolDefinition::new(name~ : String, description~ : String, parameters~ : @json.Json, execute~ : async (String, @json.Json, (Array[@agent_loop.InputMessageContent], @json.Json) -> Unit) -> @agent_loop.ToolResult, label? : String, prompt_guidelines? : Array[String], output_schema? : @json.Json?, exposure? : ToolExposure, constrained_sampling? : @agent_loop.ConstrainedSampling, execution_mode? : @agent_loop.ToolExecutionMode) -> Self
 
 #derive(Eq)
 pub(all) enum ToolExposure {

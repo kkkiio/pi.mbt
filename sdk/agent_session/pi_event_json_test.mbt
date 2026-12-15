@@ -111,6 +111,7 @@ async test "tool_execution_update carries the partial result on the wire" {
     constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
       strict=true,
     ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
     execute: (id, args, on_update) => {
       on_update([@agent_loop.InputMessageContent::Text("tick-half")], {
         "pct": Json::number(50),
@@ -147,7 +148,7 @@ async test "tool_execution_update carries the partial result on the wire" {
     content=(
       #|{"type":"tool_execution_start","toolCallId":"call-1","toolName":"tick","args":{}}
       #|{"type":"tool_execution_update","toolCallId":"call-1","toolName":"tick","args":{},"partialResult":{"content":[{"type":"text","text":"tick-half"}],"details":{"pct":50}}}
-      #|{"type":"tool_execution_end","toolCallId":"call-1","toolName":"tick","content":[{"type":"text","text":"probe-ok"}],"isError":false}
+      #|{"type":"tool_execution_end","toolCallId":"call-1","toolName":"tick","result":{"content":[{"type":"text","text":"probe-ok"}],"details":{}},"isError":false}
     ),
   )
 }

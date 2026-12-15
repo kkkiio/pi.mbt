@@ -6,12 +6,11 @@ pub fn new_bash_tool_definition(
   cwd~ : String = @env.current_dir().unwrap(),
   exec~ : async (BashExecParams) -> Int32 = local_bash_exec,
 ) -> @tools.ToolDefinition {
-  {
-    name: BASH_TOOL_NAME,
-    label: BASH_TOOL_NAME,
-    prompt_guidelines: ["Use bash for file operations like ls, rg, find"],
-    description: "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
-    parameters: {
+  @tools.ToolDefinition::new(
+    name=BASH_TOOL_NAME,
+    prompt_guidelines=["Use bash for file operations like ls, rg, find"],
+    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+    parameters={
       "type": "object",
       "properties": {
         "command": {
@@ -27,15 +26,11 @@ pub fn new_bash_tool_definition(
       "required": ["command"],
       "additionalProperties": false,
     },
-    output_schema: Some(bash_output_schema),
-    exposure: @tools.ToolExposure::Direct,
-    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
-      strict=true,
-    ),
-    execute: (_, input, on_update) => {
+    output_schema=Some(bash_output_schema),
+    execute=(_, input, on_update) => {
       execute_bash_tool(cwd, input, on_update~, exec~)
     },
-  }
+  )
 }
 
 ///|
