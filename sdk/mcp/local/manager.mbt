@@ -84,8 +84,8 @@ async fn run_connection(connection : LocalConnection) -> Unit {
     ] = Ok(
       @async.with_timeout(timeout_ms, async fn() {
         let client = connect_client(connection.config, conn_group)
-        let listed = client.list_tools()
-        (client, listed.tools)
+        let tools = @mcp.list_all_mcp_tools(client)
+        (client, tools)
       }),
     ) catch {
       err if @async.is_being_cancelled() => raise err

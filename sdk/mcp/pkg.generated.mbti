@@ -3,6 +3,7 @@ package "KKKIIO/pi/sdk/mcp"
 
 import {
   "KKKIIO/pi/sdk/tools",
+  "colmugx/mcp/client",
   "colmugx/mcp/protocol/types",
   "moonbitlang/core/json",
 }
@@ -11,6 +12,8 @@ import {
 pub fn build_mcp_tool_definitions(ArrayView[McpToolBinding]) -> Array[@tools.ToolDefinition]
 
 pub fn create_mcp_tool_name(String, String, is_taken? : (String) -> Bool) -> String
+
+pub async fn list_all_mcp_tools(@client.MCPClient) -> Array[@types.ToolDefinition]
 
 pub fn mcp_error_text(Error) -> String
 

@@ -75,8 +75,8 @@ pub async fn RemoteMcpManager::connect(
           version="0.6.0",
           extra_headers=config.headers,
         )
-        let listed = client.list_tools()
-        (client, listed.tools)
+        let tools = @mcp.list_all_mcp_tools(client)
+        (client, tools)
       }),
     ) catch {
       err if @async.is_being_cancelled() => raise err

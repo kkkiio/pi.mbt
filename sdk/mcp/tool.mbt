@@ -142,3 +142,24 @@ pub fn build_mcp_tool_definitions(
   }
   definitions
 }
+
+///|
+/// Lists every MCP tool from `client`, following `nextCursor` pages until complete.
+pub async fn list_all_mcp_tools(
+  client : @mcp_sdk.MCPClient,
+) -> Array[@mcp_sdk.ToolDefinition] {
+  let tools : Array[@mcp_sdk.ToolDefinition] = []
+  let mut cursor : String? = None
+  for ;; {
+    let listed = match cursor {
+      None => client.list_tools()
+      Some(cursor) => client.list_tools(cursor~)
+    }
+    tools.append(listed.tools)
+    match listed.next_cursor {
+      Some(next) if !next.is_empty() => cursor = Some(next)
+      _ => break
+    }
+  }
+  tools
+}

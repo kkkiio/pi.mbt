@@ -356,3 +356,63 @@ async test "mcp codemode resolves error CallToolResult instead of rejecting" {
     manager.close()
   })
 }
+
+///|
+async test "mcp stdio follows tools/list pagination" {
+  let dir = @coding_agent.create_temp_dir("pim-mcp-pagination-")
+  defer @coding_agent.remove_dir(dir)
+  let script = "\{dir}/paginate.cjs"
+  @coding_agent.write_bytes_file(
+    script,
+    @utf8.encode(
+      (
+        #|const readline = require("node:readline");
+        #|const rl = readline.createInterface({ input: process.stdin });
+        #|function send(value) { process.stdout.write(JSON.stringify(value) + "\n"); }
+        #|rl.on("line", (line) => {
+        #|  let msg;
+        #|  try { msg = JSON.parse(line); } catch { return; }
+        #|  if (msg.method === "server/discover") {
+        #|    send({ jsonrpc: "2.0", id: msg.id, result: {
+        #|      supportedVersions: ["2026-07-28"], capabilities: { tools: {} },
+        #|    }});
+        #|    return;
+        #|  }
+        #|  if (msg.method === "tools/list") {
+        #|    const cursor = msg.params && msg.params.cursor;
+        #|    if (!cursor) {
+        #|      send({ jsonrpc: "2.0", id: msg.id, result: {
+        #|        tools: [{ name: "first", inputSchema: { type: "object" } }],
+        #|        nextCursor: "page-2",
+        #|      }});
+        #|    } else {
+        #|      send({ jsonrpc: "2.0", id: msg.id, result: {
+        #|        tools: [{ name: "second", inputSchema: { type: "object" } }],
+        #|      }});
+        #|    }
+        #|  }
+        #|});
+      ),
+    ),
+  )
+  let config = @local.LocalMcpServerConfig::{
+    name: "pages",
+    description: "",
+    enabled: true,
+    timeout_seconds: 5.0,
+    command: "node",
+    args: [script],
+    env: {},
+    cwd: None,
+  }
+  @async.with_task_group(group => {
+    let manager = @local.LocalMcpManager::connect([config], group~)
+    assert_true(manager.errors().is_empty(), msg=manager.errors().join("\n"))
+    let tools = manager.tools()
+    assert_eq(tools.length(), 2)
+    assert_eq(tools.map(tool => tool.name), [
+      "mcp__pages__first", "mcp__pages__second",
+    ])
+    manager.close()
+  })
+}
