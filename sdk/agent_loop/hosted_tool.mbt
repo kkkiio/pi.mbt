@@ -3,6 +3,7 @@
 #derive(Debug, ToJson, FromJson)
 pub(all) enum HostedToolCall {
   WebSearch(WebSearchCall)
+  WebFetch(WebFetchCall)
 }
 
 ///|
@@ -12,6 +13,19 @@ pub(all) struct WebSearchCall {
   id : String
   status : String
   action : WebSearchAction
+  error_code : String?
+}
+
+///|
+/// URL reading activity and its outcome, keyed by the provider's item ID.
+/// `url` is empty when the provider reported neither an action nor a page URL.
+#derive(Debug, ToJson, FromJson)
+pub(all) struct WebFetchCall {
+  id : String
+  status : String
+  url : String
+  title : String?
+  published_at : String?
   error_code : String?
 }
 
@@ -34,6 +48,9 @@ pub(all) struct WebSearchSource {
   snippet : String?
   published_at : String?
 }
+
+///|
+pub extend WebFetchCall with ToJson::{to_json}
 
 ///|
 pub extend WebSearchCall with ToJson::{to_json}

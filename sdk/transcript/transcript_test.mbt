@@ -230,3 +230,68 @@ test "from_entries respects context_edit and surfaces tool_result is_error and a
     ),
   )
 }
+
+///|
+test "from_messages renders hosted web search and web fetch calls" {
+  let messages : Array[@agent_loop.AgentMessage] = [
+    @agent_loop.AgentMessage::User({
+      content: [
+        @agent_loop.InputMessageContent::Text(
+          "Summarize https://example.com in one sentence",
+        ),
+      ],
+      timestamp: 1000,
+    }),
+    @agent_loop.AgentMessage::Assistant({
+      content: [
+        @agent_loop.AssistantMessageContent::HostedToolCall(
+          WebFetch({
+            id: "srvtoolu_rl_1",
+            status: "completed",
+            url: "https://example.com",
+            title: Some("Example Domain"),
+            published_at: None,
+            error_code: None,
+          }),
+          signature={ "type": "web_search_call" },
+        ),
+        @agent_loop.AssistantMessageContent::HostedToolCall(
+          WebSearch({
+            id: "ws_1",
+            status: "failed",
+            action: Search(queries=["example.com"], sources=None),
+            error_code: Some("unavailable"),
+          }),
+          signature={ "type": "web_search_call" },
+        ),
+        @agent_loop.AssistantMessageContent::Text(
+          "The example.com domain is reserved for documentation.",
+          signature={},
+        ),
+      ],
+      api: "openai-responses",
+      provider: "deepseek",
+      model: "deepseek-flash",
+      stop_reason: @agent_loop.StopReason::Stop,
+      error_message: None,
+      usage: None,
+      timestamp: 1001,
+    }),
+  ]
+  inspect(
+    @transcript.from_messages(messages),
+    content=(
+      #|- user: Summarize https://example.com in one sentence
+      #|
+      #|- assistant:
+      #|    - hosted_tool_call: web_fetch
+      #|      result: |-
+      #|        {"id":"srvtoolu_rl_1","status":"completed","url":"https://example.com","title":"Example Domain"}
+      #|    - hosted_tool_call: web_search
+      #|      result: |-
+      #|        {"id":"ws_1","status":"failed","action":["Search",{"queries":["example.com"]}],"error_code":"unavailable"}
+      #|    - text: The example.com domain is reserved for documentation.
+      #|
+    ),
+  )
+}

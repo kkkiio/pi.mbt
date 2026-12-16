@@ -5,6 +5,7 @@ import { runPim, sseResponse } from "./cli-harness.mjs";
 const selection = process.argv[2];
 const tools = selection === undefined ? [] : ["--tools", selection];
 const expectWebSearch = selection === undefined || selection.split(",").includes("web_search");
+const expectWebFetch = selection === undefined || selection.split(",").includes("web_fetch");
 const env = { ...process.env };
 delete env.PIM_TOOLS;
 
@@ -33,6 +34,8 @@ const result = await runPim({
     assert.ok(body.instructions.includes("Global guidance from XDG."));
     const hostedSearch = body.tools.filter(tool => tool.type === "deepseek_web_search");
     assert.equal(hostedSearch.length, expectWebSearch ? 1 : 0);
+    const hostedFetch = body.tools.filter(tool => tool.type === "deepseek_read_url");
+    assert.equal(hostedFetch.length, expectWebFetch ? 1 : 0);
     assert.equal(body.input[0].role, "user");
     assert.deepEqual(body.input[0].content, [{ type: "input_text", text: "offline-json" }]);
     const events = [["response.created", { response: { status: "in_progress" } }]];

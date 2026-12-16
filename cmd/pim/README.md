@@ -79,7 +79,7 @@ pim loads `$XDG_CONFIG_HOME/agents/AGENTS.md` as global context, falling back to
 
 ### Tools and sessions
 
-By default, pim can run shell commands in the working directory and search the web. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
+By default, pim can run shell commands in the working directory, search the web, and read the URLs in the prompt. `web_search` and `web_fetch` are hosted tools: the provider runs them, and `web_fetch` reads links from the last user message. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
 
 To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. This requires Node.js and the [codemode sidecar](../../scripts/codemode-sidecar.mjs) with `@earendil-works/pi-codemode` installed.
 
@@ -107,7 +107,7 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | --- | --- |
 | `PIM_CONFIG_DIR` | Directory for `auth.json` and default session storage. Defaults to `~/.pim`. |
 | `PIM_SESSION_DIR` | Override the session directory. Equivalent to `--session-dir` in print mode. |
-| `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search`. |
+| `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search,web_fetch`. |
 | `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
 | `DEEPSEEK_API_KEY` | API key used when no key is configured in `auth.json`. |
 | `DEEPSEEK_BASE_URL` | Base URL for a DeepSeek-compatible API. |

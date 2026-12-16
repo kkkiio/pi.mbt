@@ -397,3 +397,50 @@ async test "hosted search survives journal round trip without executing a local 
   @coding_agent.remove_file(path)
   @coding_agent.remove_dir(dir)
 }
+
+///|
+async test "hosted web fetch survives journal round trip with its page signature" {
+  let dir = @coding_agent.create_temp_dir("pim-hosted-fetch-")
+  let path = "\{dir}/fetch.jsonl"
+  let file = @session_files.create(path, cwd=dir)
+  let journal = file as &@agent_session.SessionJournal
+  let call : @agent_loop.AssistantMessageContent = HostedToolCall(
+    WebFetch({
+      id: "srvtoolu_rl_saved",
+      status: "completed",
+      url: "https://example.com",
+      title: Some("Example Domain"),
+      published_at: None,
+      error_code: None,
+    }),
+    signature={
+      "type": "web_search_call",
+      "id": "srvtoolu_rl_saved",
+      "status": "completed",
+      "kind": "read_link",
+      "action": { "type": "open_page", "url": "https://example.com" },
+      "page": {
+        "url": "https://example.com",
+        "title": "Example Domain",
+        "published_at": null,
+      },
+      "signature": "encrypted-page",
+    },
+  )
+  let llm = @faux.FauxLLM::FauxLLM()
+  llm.set_responses([@faux.faux_message([call, @faux.faux_text("read it")])])
+  let session = @coding_agent.new_coding_session(llm, cwd=dir, journal~, hosted_tools=[
+    WebFetch,
+  ])
+  session.prompt([user_message("read https://example.com")])
+  file.close()
+  let entries = @jsonl.active_entries(@session_files.read(path)[:])
+  assert_eq(entries.length(), 2)
+  guard entries[1].content
+    is Message(Assistant({ content: [restored, Text("read it", ..)], .. })) else {
+    fail("expected only the user and assistant messages")
+  }
+  assert_eq(restored.to_json(), call.to_json())
+  @coding_agent.remove_file(path)
+  @coding_agent.remove_dir(dir)
+}
