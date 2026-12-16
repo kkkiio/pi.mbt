@@ -1,6 +1,7 @@
 # pi.mbt
 
 [![Coverage Status](https://coveralls.io/repos/github/kkkiio/pi.mbt/badge.svg?branch=main)](https://coveralls.io/github/kkkiio/pi.mbt?branch=main)
+[![doc](https://img.shields.io/badge/docs-mooncakes.io-green)](https://mooncakes.io/docs/KKKIIO/pi)
 
 pi.mbt is a MoonBit SDK for building server-side agents, inspired by [pi](https://github.com/earendil-works/pi). Your service can keep a session for each conversation, give the agent tools, and stream replies and tool calls to clients.
 
