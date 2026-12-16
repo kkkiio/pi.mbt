@@ -15,7 +15,7 @@ pub async fn serve(AcpConfig) -> Unit
 pub struct AcpConfig {
   // private fields
 }
-pub fn AcpConfig::AcpConfig(llm~ : &@agent_loop.LLM, session_dir? : (String) -> String?, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], tools? : ArrayView[@tools.ToolDefinition], tools_provider? : (async (String) -> Array[@tools.ToolDefinition])?, version? : String, prompt_image? : Bool, global_agents_path? : String?) -> Self
+pub fn AcpConfig::AcpConfig(llm~ : &@agent_loop.LLM, session_dir? : (String) -> String?, session_dirs? : () -> Array[String], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], tools? : ArrayView[@tools.ToolDefinition], tools_provider? : (async (String) -> Array[@tools.ToolDefinition])?, version? : String, prompt_image? : Bool, global_agents_path? : String?) -> Self
 
 // Type aliases
 pub type SessionDirResolver = (String) -> String?
