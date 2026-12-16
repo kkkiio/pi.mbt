@@ -29,7 +29,7 @@
 │   ├── session_storage/      # JSONL journal 与 session files
 │   ├── tools/                # 工具定义
 │   │   └── codemode_tool/    # codemode 工具:描述、执行、输出整形
-│   └── transcript/           # 会话记录渲染
+│   └── trajectory_snapshot/  # 轨迹快照渲染(YAML)
 └── tests/
     ├── cram/                 # CLI/ACP 契约离线测试转录(由 moon cram test 执行)
     │   ├── cli.md

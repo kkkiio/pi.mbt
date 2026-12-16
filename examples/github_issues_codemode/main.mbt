@@ -35,7 +35,14 @@ async fn main {
       timestamp: @env.now(),
     },
   ])
-  println(@transcript.from_entries(journal.get_entries()))
+  println(
+    @trajectory_snapshot.Snapshot::from_entries(
+      journal.get_entries(),
+      system_prompt=session.system_prompt(),
+      tools=session.tool_definitions(),
+      hosted_tools=session.hosted_tools(),
+    ).to_yaml(),
+  )
 }
 
 ///|

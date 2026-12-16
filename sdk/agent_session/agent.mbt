@@ -139,6 +139,50 @@ pub fn Agent::system_prompt(self : Agent) -> String {
 }
 
 ///|
+/// Returns the function tool definitions currently exposed to the model.
+///
+/// - Returns: active non-hidden tools converted to model-facing definitions in declaration order.
+pub fn Agent::tool_definitions(
+  self : Agent,
+) -> Array[@agent_loop.ToolDefinition] raise {
+  self.resolved_tools().map(to_model_tool_definition)
+}
+
+///|
+/// Returns the provider-hosted tools enabled for this agent.
+pub fn Agent::hosted_tools(self : Agent) -> ArrayView[@agent_loop.HostedTool] {
+  self.hosted_tools
+}
+
+///|
+fn Agent::resolved_tools(self : Agent) -> Array[@tools.ToolDefinition] raise {
+  let tools : Array[@tools.ToolDefinition] = []
+  for name in self.active_tools {
+    guard self.tool_registry.get_tool(name) is Some(tool) else {
+      fail("unknown tool: \{name}")
+    }
+    if tool.exposure is @tools.ToolExposure::Hidden {
+      continue
+    }
+    tools.push(tool)
+  }
+  tools
+}
+
+///|
+fn to_model_tool_definition(
+  tool : @tools.ToolDefinition,
+) -> @agent_loop.ToolDefinition {
+  @agent_loop.ToolDefinition::{
+    name: tool.name,
+    description: tool.description,
+    parameters: tool.parameters,
+    constrained_sampling: tool.constrained_sampling,
+    execution_mode: tool.execution_mode,
+  }
+}
+
+///|
 /// Runs one attempt, delivering ordered events and delivery context to `on_event`.
 /// Empty prompts continue the transcript; extension errors propagate.
 /// Cancellation closes the current turn before leaving the task.
@@ -157,24 +201,9 @@ async fn Agent::run_attempt(
   on_event~ : @agent_loop.EventSink,
   queued_prompt~ : Bool,
 ) -> Bool {
-  let tools : Array[@tools.ToolDefinition] = []
-  for name in self.active_tools {
-    guard self.tool_registry.get_tool(name) is Some(tool) else {
-      fail("unknown tool: \{name}")
-    }
-    if tool.exposure is @tools.ToolExposure::Hidden {
-      continue
-    }
-    tools.push(tool)
-  }
+  let tools = self.resolved_tools()
   let tool_map = tools.iter().map(t => (t.name, t)) |> Map::from_iter
-  let agent_tools = tools.map(d => @agent_loop.ToolDefinition::{
-    name: d.name,
-    description: d.description,
-    parameters: d.parameters,
-    constrained_sampling: d.constrained_sampling,
-    execution_mode: d.execution_mode,
-  })
+  let agent_tools = tools.map(to_model_tool_definition)
   let system_prompt = self.system_prompt()
   let mut skip_initial_steering = queued_prompt
   let steer_channel : () -> ArrayView[@agent_loop.UserMessage] = () => {
