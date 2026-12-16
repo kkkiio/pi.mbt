@@ -16,7 +16,7 @@ extern "js" fn install_fetch(mode : String) -> FetchFixture =
   #|   globalThis.fetch = (_url, options) => {
   #|     fixture.calls++;
   #|     fixture.body = new TextDecoder().decode(options.body);
-  #|     if (mode === "capture" || mode === "hosted") {
+  #|     if (mode === "capture" || mode === "hosted" || mode === "fetch") {
   #|       const message = {
   #|         type: "message", id: "msg_capture", role: "assistant", status: "completed",
   #|         content: [{ type: "output_text", text: "ok", annotations: [] }],
@@ -27,6 +27,37 @@ extern "js" fn install_fetch(mode : String) -> FetchFixture =
   #|           { type: "url", url: "https://www.moonbitlang.com/", title: "MoonBit", snippet: "A programming language" }
   #|         ] }
   #|       };
+  #|       const fetched = {
+  #|         type: "web_search_call", id: "srvtoolu_rl_1", status: "completed", kind: "read_link",
+  #|         action: { type: "open_page", url: "https://example.com" },
+  #|         page: { url: "https://example.com", title: "Example Domain", published_at: "2026-01-02" },
+  #|         signature: "encrypted-page",
+  #|       };
+  #|       const denied = {
+  #|         type: "web_search_call", id: "srvtoolu_rl_2", status: "failed", kind: "read_link",
+  #|         action: { type: "open_page", url: "https://blocked.example" },
+  #|         error: { code: "url_not_allowed" },
+  #|       };
+  #|       if (mode === "fetch") {
+  #|         const events = [
+  #|           ["response.created", { response: { status: "in_progress" } }],
+  #|           ...(fixture.calls === 1 ? [
+  #|             ["response.output_item.added", { output_index: 0, item: { ...fetched, status: "in_progress" } }],
+  #|             ["response.output_item.done", { output_index: 0, item: fetched }],
+  #|             ["response.output_item.added", { output_index: 1, item: { ...denied, status: "in_progress" } }],
+  #|             ["response.output_item.done", { output_index: 1, item: denied }],
+  #|           ] : []),
+  #|           ["response.output_item.added", { output_index: 2, item: { ...message, content: [], status: "in_progress" } }],
+  #|           ["response.output_text.delta", { output_index: 2, delta: "ok" }],
+  #|           ["response.output_item.done", { output_index: 2, item: message }],
+  #|           ["response.completed", { response: {
+  #|             status: "completed", output: [fetched, denied, message], error: null, incomplete_details: null,
+  #|             usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
+  #|           } }],
+  #|         ];
+  #|         const sse = events.map(([t, d]) => `event: ${t}\ndata: ${JSON.stringify({ type: t, ...d })}\n\n`).join("");
+  #|         return Promise.resolve(new Response(sse, { headers: { "Content-Type": "text/event-stream" } }));
+  #|       }
   #|       if (mode === "hosted") {
   #|         message.content.push({ type: "output_text", text: " MoonBit", annotations: [
   #|           { type: "url_citation", url: "https://www.moonbitlang.com/", title: "MoonBit", start_index: 1, end_index: 8 }
@@ -406,4 +437,88 @@ async test "hosted search is declared by model and its output items replay intac
     is { "tools": [{ "type": "web_search", .. }], .. } else {
     fail("expected Pro hosted declaration")
   }
+}
+
+///|
+async test "hosted web fetch is declared by flash and its output items replay intact" {
+  fetch_gate.acquire()
+  defer fetch_gate.release()
+  let fixture = install_fetch("fetch")
+  defer fixture.restore()
+  let provider = @providers.DeepSeekProvider(api_key="offline")
+  let flash = provider.new_llm("deepseek-flash")
+  let user : @agent_loop.AgentMessage = User({
+    content: [Text("Summarize https://example.com")],
+    timestamp: 1,
+  })
+  let context : @agent_loop.Context = {
+    ..empty_context(),
+    messages: [user],
+    hosted_tools: [WebFetch],
+  }
+  let first = flash.generate(context, sink=_ => ())
+  assert_true(first.stop_reason is Stop)
+  guard @json.parse(fixture.request_body())
+    is { "tools": [{ "type": "deepseek_read_url" }], .. } else {
+    fail("expected a Flash hosted web fetch declaration")
+  }
+  guard first.content
+    is [
+      HostedToolCall(
+        WebFetch(
+          {
+            id: "srvtoolu_rl_1",
+            status: "completed",
+            url: "https://example.com",
+            title: Some("Example Domain"),
+            published_at: Some("2026-01-02"),
+            error_code: None,
+          },
+        ),
+        signature=fetched_item,
+      ),
+      HostedToolCall(
+        WebFetch(
+          {
+            id: "srvtoolu_rl_2",
+            status: "failed",
+            url: "https://blocked.example",
+            title: None,
+            published_at: None,
+            error_code: Some("url_not_allowed"),
+          },
+        ),
+        signature=denied_item,
+      ),
+      Text("ok", signature=text_item),
+    ] else {
+    fail("expected a completed and a failed hosted web fetch before the text")
+  }
+  let second = flash.generate(
+    { ..context, messages: [user, Assistant(first), user], hosted_tools: [], },
+    sink=_ => (),
+  )
+  guard @json.parse(fixture.request_body())
+    is {
+      "tools": [],
+      "input": [_, replayed_fetch, replayed_denied, replayed_text, _],
+      ..
+    } else {
+    fail("expected replay even when hosted web fetch is disabled")
+  }
+  assert_eq(replayed_fetch, fetched_item)
+  assert_eq(replayed_denied, denied_item)
+  assert_eq(replayed_text, text_item)
+  assert_eq(second.content[0].to_json(), first.content[0].to_json())
+  let pro_error = try {
+    ignore(
+      provider
+      .new_llm("deepseek-v4-pro")
+      .generate({ ..context, tools: [], }, sink=_ => ()),
+    )
+    ""
+  } catch {
+    err => err.to_string()
+  }
+  assert_true(pro_error.contains("Hosted web fetch is unsupported"))
 }

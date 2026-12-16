@@ -106,11 +106,13 @@ pub(all) enum GrammarFormat {
 #derive(Eq)
 pub(all) enum HostedTool {
   WebSearch
+  WebFetch
 }
 
 #derive(@debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum HostedToolCall {
   WebSearch(WebSearchCall)
+  WebFetch(WebFetchCall)
 }
 
 pub(all) enum InputMessageContent {
@@ -213,6 +215,17 @@ pub(all) struct UserMessage {
 }
 pub fn UserMessage::to_json(Self) -> @json.Json
 pub impl @json.ToJson for UserMessage
+
+#derive(@debug.Debug, @json.FromJson, @json.ToJson)
+pub(all) struct WebFetchCall {
+  id : String
+  status : String
+  url : String
+  title : String?
+  published_at : String?
+  error_code : String?
+}
+pub fn WebFetchCall::to_json(Self) -> @json.Json
 
 #derive(@debug.Debug, @json.FromJson, @json.ToJson)
 pub(all) enum WebSearchAction {
