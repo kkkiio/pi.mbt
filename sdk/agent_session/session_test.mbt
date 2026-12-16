@@ -587,6 +587,34 @@ async test "session offers only its active tools to the model" {
 }
 
 ///|
+/// Accessors expose the assembled prompt, model-facing tool definitions, and hosted tools.
+test "session exposes prompt, tool definitions, and hosted tools" {
+  let registry = @tools.ToolRegistry()
+  registry.register_tool(fake_tool("bash"))
+  registry.register_tool({
+    ..fake_tool("hidden"),
+    exposure: @tools.ToolExposure::Hidden,
+  })
+  let first : @agent_session.SystemPromptContributor = _ => "first"
+  let second : @agent_session.SystemPromptContributor = _ => "second"
+  let session = @agent_session.AgentSession(
+    StubLLM::{ },
+    system_prompt_contributes=[first, second],
+    tool_registry=registry,
+    active_tools=["bash", "hidden"],
+    hosted_tools=[
+      @agent_loop.HostedTool::WebSearch,
+      @agent_loop.HostedTool::WebFetch,
+    ],
+  )
+  assert_eq(session.system_prompt(), "first\nsecond")
+  assert_eq(session.tool_definitions().map(d => d.name), ["bash"])
+  assert_eq(session.hosted_tools().length(), 2)
+  assert_true(session.hosted_tools()[0] is @agent_loop.HostedTool::WebSearch)
+  assert_true(session.hosted_tools()[1] is @agent_loop.HostedTool::WebFetch)
+}
+
+///|
 /// Activating a name that was never registered is a configuration error and
 /// must fail loudly at prompt time instead of silently exposing fewer tools.
 async test "activating an unregistered tool fails at prompt time" {

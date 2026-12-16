@@ -38,12 +38,14 @@ pub struct Agent {
 pub fn Agent::Agent(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], messages? : ArrayView[@agent_loop.AgentMessage], finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, tool_execution? : @agent_loop.ToolExecutionMode, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
 pub fn Agent::active_tool_names(Self) -> ArrayView[String]
 pub fn Agent::has_tool(Self, String) -> Bool
+pub fn Agent::hosted_tools(Self) -> ArrayView[@agent_loop.HostedTool]
 pub fn Agent::messages(Self) -> ArrayView[@agent_loop.AgentMessage]
 pub async fn Agent::run(Self, ArrayView[@agent_loop.UserMessage], on_event~ : async (@agent_loop.AgentEvent, @agent_loop.EventContext) -> Unit) -> Unit
 pub fn Agent::set_active_tools(Self, ArrayView[String]) -> Unit raise
 pub fn Agent::set_finish_turn_hook(Self, async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?) -> Unit
 pub fn Agent::set_messages(Self, ArrayView[@agent_loop.AgentMessage]) -> Unit
 pub fn Agent::system_prompt(Self) -> String
+pub fn Agent::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise
 
 pub struct AgentSession {
   journal : &SessionJournal
@@ -56,12 +58,15 @@ pub fn AgentSession::AgentSession(&@agent_loop.LLM, system_prompt_contributes? :
 pub fn AgentSession::abort(Self) -> Unit
 pub fn AgentSession::active_tool_names(Self) -> ArrayView[String]
 pub fn AgentSession::follow_up(Self, @agent_loop.UserMessage) -> Bool
+pub fn AgentSession::hosted_tools(Self) -> ArrayView[@agent_loop.HostedTool]
 pub fn AgentSession::messages(Self) -> ArrayView[@agent_loop.AgentMessage]
 pub async fn AgentSession::prompt(Self, Array[@agent_loop.UserMessage]) -> Unit
 pub fn AgentSession::set_active_tools(Self, ArrayView[String]) -> Unit raise
 pub fn AgentSession::set_finish_turn_hook(Self, async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?) -> Unit
 pub fn AgentSession::steer(Self, @agent_loop.UserMessage) -> Bool
 pub fn AgentSession::subscribe(Self, async (AgentSessionEvent) -> Unit) -> Unit
+pub fn AgentSession::system_prompt(Self) -> String
+pub fn AgentSession::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise
 
 pub enum AgentSessionEvent {
   Loop(@agent_loop.AgentEvent)
