@@ -1,6 +1,6 @@
 {
   "name": "@kkkiio/pim",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "MoonBit coding agent (a pi subset): native ACP agent, bash tool, JSONL session journals",
   "type": "module",
   "license": "Apache-2.0",

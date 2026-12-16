@@ -67,7 +67,7 @@ pub async fn RemoteMcpManager::connect(
           group,
           url=config.url,
           client_name="pim",
-          client_version="0.6.0",
+          client_version="0.7.0",
           headers=Map(config.headers),
           requester?=requester_for(config),
           handshake_timeout_ms=timeout_ms,
