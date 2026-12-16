@@ -7,7 +7,7 @@ pi.mbt is a MoonBit SDK for building server-side agents, inspired by [pi](https:
 
 [**pim**](cmd/pim/README.md) is a small command-line agent harness built with the SDK. Here it is running in Zed over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP).
 
-![pim explaining prompt queues in Zed alongside the MoonBit source](docs/assets/zed-session.png)
+![pim explaining prompt queues in Zed alongside the MoonBit source](https://raw.githubusercontent.com/kkkiio/pi.mbt/main/docs/assets/zed-session.png)
 
 ## Installation
 
