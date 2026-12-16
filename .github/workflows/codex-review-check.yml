@@ -16,7 +16,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: codex-review-${{ github.repository }}-${{ inputs['pull-request'] || github.event.pull_request.number }}
+  group: codex-review-gate-${{ github.repository }}-${{ inputs['pull-request'] || github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
@@ -26,8 +26,8 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Check Codex review state
-        uses: kkkiio/codex-review-check@fd9c653d66dc3602a9d8d57b01f325c4810fcb0c
+        uses: kkkiio/codex-review-check@5e37a5e3234f258527157c11d8f5c074a86a3b5f
         with:
           github-token: ${{ github.token }}
           pull-request: ${{ inputs['pull-request'] || github.event.pull_request.number }}
-          require-lgtm: false
+          require-lgtm: true
