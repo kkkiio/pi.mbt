@@ -106,11 +106,17 @@ just eval
 DEEPSEEK_API_KEY=sk-... moon cram test --work-directory . tests/live
 ```
 
-### PR Review
+### PR Workflow
 
-Github PR 配置了 codex review (on pr).
-新提交的 PR 可以 watch [codex review check](.github/workflows/codex-review-check.yml) 来等待 review 结果.
+GitHub PRs are gated by [Codex Review Check](.github/workflows/codex-review-check.yml) (`require-lgtm: true`) and structured by [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md).
 
-Review 通过后可以 squash merge.
-如果有 review 意见, 可以根据意见修复, 推送后 `@codex review` 重新 review.
-如果 review 超过 3 次仍未通过, 可能是 PR 方向有误, 或者是 codex 理解不对, 停下并联系项目维护者沟通.
+When asked to open or update a PR (e.g. after aligning on a design/spec):
+
+1. **Write a high-signal PR description**: Fill out every section of [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (`Goal`, `Unknown Unknowns & Plan Drifts`, `Visual Explanation & Live Evidence`) as an implementation report for the human — do not restate file-by-file diffs or routine CI test logs.
+2. **Self-heal CI & Codex Review in the background**:
+   - Wait for checks with `gh pr checks --watch`.
+   - If CI or `Codex Review Gate` fails, inspect the failure with `gh run view <run-id> --log-failed`. Fix valid findings (or reply with reasoning and resolve the thread), push, and trigger `@codex review` as instructed until the current `HEAD` receives an LGTM.
+   - Update the PR description if fixes introduce new plan drifts or findings worth noting.
+3. **Hand off for human merge (or escalate)**:
+   - Once CI and `Codex Review Gate` pass on the current `HEAD`, stop and share the PR URL with the maintainer to review and merge — do **not** merge the PR yourself.
+   - Stop early and discuss with the maintainer if the review loop does not pass after 3 rounds or a finding requires changing the agreed design/spec.
