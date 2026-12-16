@@ -1,0 +1,30 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/trajectory_snapshot"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/agent_session",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) struct Snapshot {
+  system_prompt : String
+  tools : Array[SnapshotTool]
+  messages : Array[@agent_loop.AgentMessage]
+}
+pub fn Snapshot::from_entries(ArrayView[@agent_session.SessionEntry], system_prompt? : String, tools? : ArrayView[@agent_loop.ToolDefinition], hosted_tools? : ArrayView[@agent_loop.HostedTool]) -> Self
+pub fn Snapshot::new(messages? : ArrayView[@agent_loop.AgentMessage], system_prompt? : String, tools? : ArrayView[@agent_loop.ToolDefinition], hosted_tools? : ArrayView[@agent_loop.HostedTool]) -> Self
+pub fn Snapshot::to_yaml(Self) -> String
+
+pub(all) enum SnapshotTool {
+  Function(@agent_loop.ToolDefinition)
+  Hosted(@agent_loop.HostedTool)
+}
+
+// Type aliases
+
+// Traits

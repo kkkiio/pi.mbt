@@ -4,7 +4,7 @@ import {
   "KKKIIO/pi/sdk/coding_agent",
   "KKKIIO/pi/sdk/providers",
   "KKKIIO/pi/sdk/tools",
-  "KKKIIO/pi/sdk/transcript",
+  "KKKIIO/pi/sdk/trajectory_snapshot",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/async/process",

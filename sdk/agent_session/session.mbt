@@ -307,6 +307,28 @@ pub fn AgentSession::messages(
 }
 
 ///|
+/// Returns the assembled system prompt for the current active tools.
+pub fn AgentSession::system_prompt(self : AgentSession) -> String {
+  self.agent.system_prompt()
+}
+
+///|
+/// Returns the function tool definitions currently exposed to the model.
+pub fn AgentSession::tool_definitions(
+  self : AgentSession,
+) -> Array[@agent_loop.ToolDefinition] raise {
+  self.agent.tool_definitions()
+}
+
+///|
+/// Returns the provider-hosted tools enabled for this session.
+pub fn AgentSession::hosted_tools(
+  self : AgentSession,
+) -> ArrayView[@agent_loop.HostedTool] {
+  self.agent.hosted_tools()
+}
+
+///|
 /// Delegates to the inner agent.
 pub fn AgentSession::set_finish_turn_hook(
   self : AgentSession,
