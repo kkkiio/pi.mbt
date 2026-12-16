@@ -54,7 +54,7 @@ async fn run_connection(connection : LocalConnection) -> Unit {
           env=config.env,
           cwd?=config.cwd,
           client_name="pim",
-          client_version="0.7.0",
+          client_version="0.8.0",
           handshake_timeout_ms=timeout_ms,
         ).client()
         errdefer client.close()
