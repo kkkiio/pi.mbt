@@ -14,6 +14,7 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/random",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/x/fs" @xfs,
 }
 
 supported_targets = "+native"

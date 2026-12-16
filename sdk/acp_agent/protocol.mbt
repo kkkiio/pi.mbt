@@ -179,11 +179,19 @@ fn normalize_initialize_frame(frame : Bytes) -> Bytes {
   }
   guard obj.get("method") is Some(String("initialize")) else { return frame }
   guard obj.get("params") is Some(Object(params)) else { return frame }
+  let version_is_v2 = match params.get("protocolVersion") {
+    Some(Number(version, ..)) => version > 1.0
+    _ => false
+  }
+  let v2_shape = version_is_v2 ||
+    params.contains("info") ||
+    params.contains("capabilities")
+  if !v2_shape {
+    return frame
+  }
   match params.get("protocolVersion") {
-    Some(Number(version, ..)) =>
-      if version > 1.0 {
-        params["protocolVersion"] = Json::number(1.0)
-      }
+    Some(Number(version, ..)) if version > 1.0 =>
+      params["protocolVersion"] = Json::number(1.0)
     _ => ()
   }
   if params.get("clientInfo") is None {
@@ -201,23 +209,6 @@ fn normalize_initialize_frame(frame : Bytes) -> Bytes {
     }
   } else {
     params.remove("capabilities")
-  }
-  match params.get("clientCapabilities") {
-    Some(Object(capabilities)) => {
-      let supported : Map[String, Json] = Map([])
-      for key, value in capabilities {
-        let field : Map[String, Json] = Map([])
-        field[key] = value
-        try {
-          ignore(@acp.client_capabilities_from_json(Json::object(field)))
-          supported[key] = value
-        } catch {
-          _ => ()
-        }
-      }
-      params["clientCapabilities"] = Json::object(supported)
-    }
-    _ => ()
   }
   @utf8.encode(parsed.stringify() + "\n")
 }

@@ -244,6 +244,7 @@ $ node tests/cram/testdata/json-cli.mjs bash,web_search > /dev/null
 `pim acp` 通过 stdio 走 ACP v1。离线桩覆盖：initialize、session/new、
 session/prompt（长文本、图片、工具调用与流式回复）、超大请求出错后继续使用连接，
 session/load 恢复空会话或重放当前分支，
+session/list 按 cwd 过滤、按文件 mtime 倒序分页并从首条用户消息提取标题，
 以及从 `$XDG_CONFIG_HOME/agents/AGENTS.md` 加载 global context。
 
 ```mooncram

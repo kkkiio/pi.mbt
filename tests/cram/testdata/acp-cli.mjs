@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sseResponse } from "./cli-harness.mjs";
@@ -149,13 +149,19 @@ try {
     clientCapabilities: {
       fs: { readTextFile: false, writeTextFile: false },
       terminal: false,
-      session: { compaction: { compact: true } },
-      subagents: { enabled: true },
+      session: {
+        compaction: {},
+        configOptions: { boolean: {} },
+        notices: {},
+      },
+      subagents: {},
     },
   });
   assert.equal(init.protocolVersion, 1);
   assert.equal(init.agentInfo.name, "pim");
   assert.equal(init.agentCapabilities.promptCapabilities.image, true);
+  assert.ok(init.agentCapabilities.sessionCapabilities?.list);
+  assert.ok(init.agentCapabilities.sessionCapabilities?.close);
 
   const large = Buffer.alloc(1024 * 1024, 0x61);
   client.proc.stdin.write('{"jsonrpc":"2.0","method":"session/prompt","id":999,"params":{"prompt":[{"type":"text","text":"');
@@ -234,6 +240,58 @@ try {
     .map(n => n.params.update.content.text);
   assert.equal(slowReplay.length, history.length);
   assert.ok(slowReplay.every((text, i) => text === history[i].message.content[0].text));
+
+  const listDir = join(dir, "sessions");
+  const sessionHeader = cwd => JSON.stringify({
+    type: "session", version: 3, id: "header", cwd,
+    timestamp: "2026-01-01T00:00:00.000Z",
+  });
+  const userEntry = (text, id) => JSON.stringify({
+    type: "message", id, parentId: null,
+    timestamp: "2026-01-01T00:00:01.000Z",
+    message: { role: "user", content: [{ type: "text", text }], timestamp: 1 },
+  });
+  const titledPath = join(listDir, "titled.jsonl");
+  writeFileSync(titledPath, [sessionHeader(dir), userEntry("  hello \n  world  ", "u1")].join("\n") + "\n");
+  utimesSync(titledPath, new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
+  const otherPath = join(listDir, "other-cwd.jsonl");
+  writeFileSync(otherPath, [sessionHeader("/other/project"), userEntry("other project", "u1")].join("\n") + "\n");
+  utimesSync(otherPath, new Date("2040-01-01T00:00:00Z"), new Date("2040-01-01T00:00:00Z"));
+  writeFileSync(join(listDir, "broken.jsonl"), "not json\n");
+  writeFileSync(join(listDir, "header-only.jsonl"), sessionHeader(dir) + "\n");
+  writeFileSync(
+    join(listDir, "large.jsonl"),
+    [sessionHeader(dir), userEntry("LargePrompt " + "x".repeat(70 * 1024), "u1")].join("\n") + "\n",
+  );
+  for (let i = 0; i < 52; i++) {
+    writeFileSync(
+      join(listDir, `page-${String(i).padStart(2, "0")}.jsonl`),
+      [sessionHeader(dir), userEntry(`page ${i}`, "u1")].join("\n") + "\n",
+    );
+  }
+  const listed = await resumed.request("session/list", { cwd: dir });
+  assert.equal(listed.sessions.length, 50);
+  assert.equal(listed.nextCursor, "50");
+  assert.equal(listed.sessions[0].sessionId, "titled");
+  assert.equal(listed.sessions[0].cwd, dir);
+  assert.equal(listed.sessions[0].title, "hello world");
+  assert.equal(listed.sessions[0].updatedAt, "2030-01-01T00:00:00.000Z");
+  assert.ok(!listed.sessions.some(s => s.sessionId === "other-cwd"));
+  assert.ok(!listed.sessions.some(s => s.sessionId === "broken"));
+  const listedPage2 = await resumed.request("session/list", { cwd: dir, cursor: listed.nextCursor });
+  assert.equal(listedPage2.sessions.length, 7);
+  assert.equal(listedPage2.nextCursor, null);
+  const listedIds = new Set([...listed.sessions, ...listedPage2.sessions].map(s => s.sessionId));
+  assert.equal(listedIds.size, 57);
+  assert.ok(listedIds.has(session.sessionId));
+  assert.ok(listedIds.has(empty.sessionId));
+  assert.ok([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "large")?.title?.startsWith("LargePrompt"));
+  assert.equal([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "header-only")?.title, null);
+  const unscoped = await resumed.request("session/list", {});
+  assert.equal(unscoped.sessions[0].sessionId, "other-cwd");
+  assert.equal(unscoped.sessions[0].cwd, "/other/project");
+  const otherScoped = await resumed.request("session/list", { cwd: "/other/project" });
+  assert.deepEqual(otherScoped.sessions.map(s => s.sessionId), ["other-cwd"]);
   await resumed.close();
   const v2client = new AcpClient();
   const v2init = await v2client.request("initialize", {
