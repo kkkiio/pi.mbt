@@ -496,3 +496,89 @@ test "empty snapshot renders an empty YAML mapping" {
 test "quickcheck: trajectory snapshot parses as YAML and preserves generated strings" {
   @quickcheck.check(snapshot_yaml_property, count=500)
 }
+
+///|
+test "snapshot preserves trailing newlines and quotes YAML-resolved schema keys" {
+  let tool = @agent_loop.ToolDefinition::{
+    name: "schema",
+    description: "schema tool",
+    parameters: {
+      "type": "object",
+      "properties": {
+        "True": { "type": "string" },
+        "TRUE": { "type": "string" },
+        "False": { "type": "boolean" },
+        "Null": { "type": "string" },
+      },
+    },
+    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
+      strict=true,
+    ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
+  }
+  let trajectory_messages : Array[@agent_loop.AgentMessage] = [
+    @agent_loop.AgentMessage::User({
+      content: [@agent_loop.InputMessageContent::Text("foo\n\n")],
+      timestamp: 1,
+    }),
+  ]
+  let snapshot = @trajectory_snapshot.Snapshot::new(
+    messages=trajectory_messages,
+    system_prompt="system\n\n",
+    tools=[tool],
+  )
+  let yaml = snapshot.to_yaml()
+  let docs = @yaml.Yaml::load_from_string(yaml) catch {
+    _ => fail("invalid YAML\n\{yaml}")
+  }
+  guard docs is [doc] else { fail("expected one YAML document\n\{yaml}") }
+  let root = yaml_map(doc)
+  match root.get("system_prompt") {
+    Some(value) =>
+      if yaml_string(value) != "system\n\n" {
+        fail("system_prompt trailing newlines changed\n\{yaml}")
+      }
+    None => fail("missing system_prompt\n\{yaml}")
+  }
+  let tool_items = match root.get("tools") {
+    Some(@yaml.Yaml::Array(items)) => items
+    _ => fail("missing tools\n\{yaml}")
+  }
+  guard tool_items is [tool_yaml] else { fail("expected one tool\n\{yaml}") }
+  let tool_map = yaml_map(tool_yaml)
+  let parameters = match tool_map.get("parameters") {
+    Some(value) => yaml_map(value)
+    None => fail("missing parameters\n\{yaml}")
+  }
+  let properties = match parameters.get("properties") {
+    Some(value) => yaml_map(value)
+    None => fail("missing properties\n\{yaml}")
+  }
+  guard properties.get("True") is Some(_) else {
+    fail("missing True key\n\{yaml}")
+  }
+  guard properties.get("TRUE") is Some(_) else {
+    fail("missing TRUE key\n\{yaml}")
+  }
+  guard properties.get("False") is Some(_) else {
+    fail("missing False key\n\{yaml}")
+  }
+  guard properties.get("Null") is Some(_) else {
+    fail("missing Null key\n\{yaml}")
+  }
+  let message_items = match root.get("messages") {
+    Some(@yaml.Yaml::Array(items)) => items
+    _ => fail("missing messages\n\{yaml}")
+  }
+  guard message_items is [user_yaml] else {
+    fail("expected one message\n\{yaml}")
+  }
+  let user_map = yaml_map(user_yaml)
+  match user_map.get("user") {
+    Some(value) =>
+      if yaml_string(value) != "foo\n\n" {
+        fail("message trailing newlines changed\n\{yaml}")
+      }
+    None => fail("missing user message\n\{yaml}")
+  }
+}

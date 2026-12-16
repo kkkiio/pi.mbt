@@ -390,11 +390,7 @@ fn is_simple_yaml_key(key : String) -> Bool {
       }
     }
   }
-  let parsed : Json = @json.parse(key) catch { _ => return true }
-  match parsed {
-    Json::String(text) => text == key
-    _ => false
-  }
+  !is_yaml_non_string_scalar(key)
 }
 
 ///|
@@ -450,19 +446,9 @@ fn write_yaml_block_tail(
   indent : Int32,
 ) -> Unit {
   let content = value.trim_end(chars="\n")
-  let trailing = trailing_newline_count(value)
-  let chomp = if trailing == 0 {
-    "|-"
-  } else if trailing == 1 {
-    "|"
-  } else {
-    "|+"
-  }
+  let chomp = if trailing_newline_count(value) == 0 { "|-" } else { "|" }
   buf.write_string("\{chomp}\n")
   write_yaml_block_lines(buf, content, indent)
-  for _ in 1..<trailing {
-    buf.write_string("\n")
-  }
 }
 
 ///|
@@ -512,34 +498,7 @@ fn can_plain_yaml(value : String) -> Bool {
     value.has_suffix(":") {
     return false
   }
-  for c in value {
-    if c == '+' {
-      return false
-    }
-    break
-  }
-  if value is ("true" | "True" | "TRUE" | "false" | "False" | "FALSE" | "null") {
-    return false
-  }
-  if value.has_prefix("0x") || value.has_prefix("0o") {
-    return false
-  }
-  if value is (".inf" | ".Inf" | ".INF" | ".nan" | ".NaN" | ".NAN") {
-    return false
-  }
-  let int_ok = try {
-    ignore(@string.parse_int64(value))
-    true
-  } catch {
-    _ => false
-  }
-  let double_ok = try {
-    ignore(@string.parse_double(value))
-    true
-  } catch {
-    _ => false
-  }
-  if int_ok || double_ok {
+  if is_yaml_non_string_scalar(value) {
     return false
   }
   let indicators = [
@@ -551,15 +510,60 @@ fn can_plain_yaml(value : String) -> Bool {
       return false
     }
   }
-  let parsed : Json = @json.parse(value) catch { _ => return true }
+  true
+}
+
+///|
+fn is_yaml_non_string_scalar(value : String) -> Bool {
+  if value
+    is ("true"
+    | "True"
+    | "TRUE"
+    | "false"
+    | "False"
+    | "FALSE"
+    | "null"
+    | "Null"
+    | "NULL"
+    | "~") {
+    return true
+  }
+  if value.has_prefix("+") || value.has_prefix("0x") || value.has_prefix("0o") {
+    return true
+  }
+  if value is (".inf" | ".Inf" | ".INF" | ".nan" | ".NaN" | ".NAN") {
+    return true
+  }
+  let int_ok = try {
+    ignore(@string.parse_int64(value))
+    true
+  } catch {
+    _ => false
+  }
+  if int_ok {
+    return true
+  }
+  let double_ok = try {
+    ignore(@string.parse_double(value))
+    true
+  } catch {
+    _ => false
+  }
+  if double_ok {
+    return true
+  }
+  let parsed : Json = @json.parse(value) catch { _ => return false }
   match parsed {
     Json::String(text) => text != value
-    _ => false
+    _ => true
   }
 }
 
 ///|
 fn can_block_yaml(value : String) -> Bool {
+  if trailing_newline_count(value) > 1 {
+    return false
+  }
   let content = value.trim_end(chars="\n")
   if content.is_empty() {
     return false
