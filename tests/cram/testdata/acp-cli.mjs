@@ -149,8 +149,12 @@ try {
     clientCapabilities: {
       fs: { readTextFile: false, writeTextFile: false },
       terminal: false,
-      session: { compaction: { compact: true } },
-      subagents: { enabled: true },
+      session: {
+        compaction: {},
+        configOptions: { boolean: {} },
+        notices: {},
+      },
+      subagents: {},
     },
   });
   assert.equal(init.protocolVersion, 1);
@@ -255,6 +259,10 @@ try {
   utimesSync(otherPath, new Date("2040-01-01T00:00:00Z"), new Date("2040-01-01T00:00:00Z"));
   writeFileSync(join(listDir, "broken.jsonl"), "not json\n");
   writeFileSync(join(listDir, "header-only.jsonl"), sessionHeader(dir) + "\n");
+  writeFileSync(
+    join(listDir, "large.jsonl"),
+    [sessionHeader(dir), userEntry("LargePrompt " + "x".repeat(70 * 1024), "u1")].join("\n") + "\n",
+  );
   for (let i = 0; i < 52; i++) {
     writeFileSync(
       join(listDir, `page-${String(i).padStart(2, "0")}.jsonl`),
@@ -271,12 +279,13 @@ try {
   assert.ok(!listed.sessions.some(s => s.sessionId === "other-cwd"));
   assert.ok(!listed.sessions.some(s => s.sessionId === "broken"));
   const listedPage2 = await resumed.request("session/list", { cwd: dir, cursor: listed.nextCursor });
-  assert.equal(listedPage2.sessions.length, 6);
+  assert.equal(listedPage2.sessions.length, 7);
   assert.equal(listedPage2.nextCursor, null);
   const listedIds = new Set([...listed.sessions, ...listedPage2.sessions].map(s => s.sessionId));
-  assert.equal(listedIds.size, 56);
+  assert.equal(listedIds.size, 57);
   assert.ok(listedIds.has(session.sessionId));
   assert.ok(listedIds.has(empty.sessionId));
+  assert.ok([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "large")?.title?.startsWith("LargePrompt"));
   assert.equal([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "header-only")?.title, null);
   const unscoped = await resumed.request("session/list", {});
   assert.equal(unscoped.sessions[0].sessionId, "other-cwd");

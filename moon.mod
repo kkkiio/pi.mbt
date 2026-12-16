@@ -28,5 +28,5 @@ description = "MoonBit agent SDK and pim coding agent CLI"
 import {
   "moonbitlang/x@0.5.9",
   "moonbitlang/jsonl@0.2.1",
-  "colmugx/acp@0.4.0",
+  "colmugx/acp@0.5.0",
 }

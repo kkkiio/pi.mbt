@@ -11,14 +11,6 @@ priv struct ListedSession {
 let session_list_page_size : Int32 = 50
 
 ///|
-fn read_session_head(path : String) -> String {
-  let bytes = @coding_agent.read_file_at(path, position=0, length=64 * 1024) catch {
-    _ => b""
-  }
-  @utf8.decode_lossy(bytes)
-}
-
-///|
 fn parse_session_cwd(line : StringView) -> String? {
   let json = @json.parse(line) catch { _ => return None }
   guard json is Object(fields) else { return None }
@@ -107,33 +99,104 @@ fn session_mtime_ms(path : String) -> UInt64? {
 }
 
 ///|
+let session_line_limit_bytes : Int32 = 32 * 1024 * 1024
+
+///|
+priv struct SessionScanState {
+  mut first : Bool
+  mut cwd : String?
+  mut title : String?
+  mut invalid : Bool
+}
+
+///|
+fn SessionScanState::SessionScanState() -> SessionScanState {
+  { first: true, cwd: None, title: None, invalid: false, }
+}
+
+///|
+fn SessionScanState::consume(
+  self : SessionScanState,
+  line : StringView,
+) -> Unit {
+  let trimmed = line.trim()
+  if trimmed.is_empty() || self.invalid {
+    return
+  }
+  if self.first {
+    self.first = false
+    match parse_session_cwd(trimmed) {
+      Some(cwd) => self.cwd = Some(cwd)
+      None => self.invalid = true
+    }
+  } else if self.title is None {
+    self.title = user_title_from_line(trimmed)
+  }
+}
+
+///|
+fn SessionScanState::done(self : SessionScanState) -> Bool {
+  self.invalid || self.title is Some(_)
+}
+
+///|
 fn listed_session(
   path : String,
   session_id : String,
   cwd_filter : String?,
 ) -> ListedSession? {
-  let head = read_session_head(path)
-  let mut session_cwd : String? = None
-  let mut title : String? = None
-  let mut first_line = true
-  for line in head.split("\n") {
-    let line = line.trim()
-    if line.is_empty() {
-      continue
-    }
-    if first_line {
-      first_line = false
-      match parse_session_cwd(line) {
-        Some(cwd) => session_cwd = Some(cwd)
-        None => return None
-      }
-    } else if title is None {
-      title = user_title_from_line(line)
-    } else {
+  let file = @xfs.open(path, mode=ReadOnly, create_mode=OpenExisting) catch {
+    _ => return None
+  }
+  defer file.close()
+  let state = SessionScanState::SessionScanState()
+  let chunk : FixedArray[Byte] = FixedArray::make(64 * 1024, b'\x00')
+  let line = @buffer.Buffer::Buffer()
+  let mut oversized = false
+  while !state.done() {
+    let n = file.read_into(chunk.mut_view()) catch { _ => return None }
+    if n <= 0 {
       break
     }
+    let bytes = chunk.unsafe_reinterpret_as_bytes()[:n]
+    let mut consumed = 0
+    while consumed < n && !state.done() {
+      let rest = bytes[consumed:]
+      match rest.find(b"\n") {
+        Some(index) => {
+          if !oversized {
+            line.write_bytesview(rest[:index])
+          }
+          if oversized {
+            if state.first {
+              state.invalid = true
+            }
+          } else {
+            state.consume(@utf8.decode_lossy(line.to_bytes()))
+          }
+          line.reset()
+          oversized = false
+          consumed += index + 1
+        }
+        None => {
+          if !oversized {
+            if line.length() + rest.length() > session_line_limit_bytes {
+              oversized = true
+              line.reset()
+            } else {
+              line.write_bytesview(rest)
+            }
+          }
+          consumed = n
+        }
+      }
+    }
   }
-  guard session_cwd is Some(cwd) else { return None }
+  guard !state.invalid else { return None }
+  if !state.done() && !oversized && !line.is_empty() {
+    state.consume(@utf8.decode_lossy(line.to_bytes()))
+  }
+  guard state.cwd is Some(cwd) else { return None }
   match cwd_filter {
     Some(wanted) if wanted != cwd => return None
     _ => ()
@@ -142,7 +205,7 @@ fn listed_session(
   Some({
     session_id,
     cwd,
-    title,
+    title: state.title,
     updated_at: @agent_session.format_journal_timestamp(updated_ms),
     updated_ms,
   })
