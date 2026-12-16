@@ -11,6 +11,7 @@ pub type ToolsProvider = async (String) -> Array[@tools.ToolDefinition]
 pub struct AcpConfig {
   priv llm : &@agent_loop.LLM
   priv session_dir : SessionDirResolver
+  priv session_dirs : () -> Array[String]
   priv active_tools : Array[String]
   priv hosted_tools : Array[@agent_loop.HostedTool]
   priv tools : Array[@tools.ToolDefinition]
@@ -25,6 +26,7 @@ pub struct AcpConfig {
 pub fn AcpConfig::AcpConfig(
   llm~ : &@agent_loop.LLM,
   session_dir~ : SessionDirResolver = fn(_cwd) { None },
+  session_dirs~ : () -> Array[String] = fn() { [] },
   active_tools~ : ArrayView[String] = [
     @coding_agent.BASH_TOOL_NAME,
     @coding_agent.CODEMODE_TOOL_NAME,
@@ -39,6 +41,7 @@ pub fn AcpConfig::AcpConfig(
   {
     llm,
     session_dir,
+    session_dirs,
     active_tools: active_tools.to_owned(),
     hosted_tools: hosted_tools.to_owned(),
     tools: tools.to_owned(),

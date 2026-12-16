@@ -4,11 +4,18 @@ priv struct ServerState {
   sessions : Map[String, AcpSession]
   transitioning : Set[String]
   mut next_session_seq : UInt64
+  mut last_cwd : String?
 }
 
 ///|
 fn ServerState::ServerState(config : AcpConfig) -> ServerState {
-  { config, sessions: Map([]), transitioning: Set([]), next_session_seq: 0, }
+  {
+    config,
+    sessions: Map([]),
+    transitioning: Set([]),
+    next_session_seq: 0,
+    last_cwd: None,
+  }
 }
 
 ///|
@@ -45,6 +52,7 @@ async fn ServerState::new_session(
     )
   }
   let id = self.new_session_id(cwd)
+  self.last_cwd = Some(cwd)
   let tools = self.tools_for(cwd)
   let (journal, close_journal) : (&@agent_session.SessionJournal, () -> Unit) = match
     (self.config.session_dir)(cwd) {
@@ -263,6 +271,7 @@ async fn ServerState::load_session(
       message="Unknown sessionId: \{params.session_id}",
     )
   }
+  self.last_cwd = Some(cwd)
   self.begin_transition(params.session_id)
   defer self.transitioning.remove(params.session_id)
   if self.sessions.remove_and_get(params.session_id) is Some(existing) {
@@ -296,6 +305,92 @@ async fn ServerState::load_session(
     config_options: @acp.ProtocolNullable::Omitted,
     meta: @acp.ProtocolNullable::Omitted,
   }
+}
+
+///|
+async fn ServerState::list_sessions(
+  self : ServerState,
+  _context : @acp.AgentContext,
+  params : @acp.ListSessionsParams,
+) -> @acp.ListSessionsResult {
+  @async.pause()
+  let cwd_filter = match params.cwd {
+    @acp.ProtocolNullable::Value(cwd) => {
+      if cwd.is_empty() || !cwd.has_prefix("/") {
+        raise @acp.HandlerError::InvalidParams(
+          message="cwd must be an absolute path: \{cwd}",
+        )
+      }
+      Some(cwd)
+    }
+    _ => None
+  }
+  let dirs : Array[String] = []
+  match cwd_filter {
+    Some(cwd) =>
+      match (self.config.session_dir)(cwd) {
+        Some(dir) => dirs.push(dir)
+        None => ()
+      }
+    None => {
+      for dir in (self.config.session_dirs)() {
+        dirs.push(dir)
+      }
+      if dirs.is_empty() {
+        let cwd = match self.last_cwd {
+          Some(cwd) => Some(cwd)
+          None => @env.current_dir()
+        }
+        match cwd {
+          Some(cwd) =>
+            match (self.config.session_dir)(cwd) {
+              Some(dir) => dirs.push(dir)
+              None => ()
+            }
+          None => ()
+        }
+      }
+    }
+  }
+  let sessions = list_persisted_sessions(dirs, cwd_filter)
+  let offset = match params.cursor {
+    @acp.ProtocolNullable::Value(cursor) => parse_cursor_offset(cursor)
+    _ => 0
+  }
+  let total = sessions.length()
+  let start = if offset < 0 {
+    0
+  } else if offset > total {
+    total
+  } else {
+    offset
+  }
+  let end = if start + session_list_page_size < total {
+    start + session_list_page_size
+  } else {
+    total
+  }
+  let infos : Array[@acp.SessionInfo] = []
+  for i = start; i < end; i = i + 1 {
+    let session = sessions[i]
+    infos.push({
+      session_id: session.session_id,
+      cwd: session.cwd,
+      additional_directories: @acp.ProtocolNullable::Omitted,
+      title: match session.title {
+        Some(title) => @acp.ProtocolNullable::Value(title)
+        None => @acp.ProtocolNullable::Null
+      },
+      updated_at: @acp.ProtocolNullable::Value(session.updated_at),
+      meta: @acp.ProtocolNullable::Omitted,
+    })
+  }
+  let next_cursor = if end < total {
+    @acp.ProtocolNullable::Value(end.to_string())
+  } else {
+    @acp.ProtocolNullable::Null
+  }
+  { sessions: infos, next_cursor, meta: @acp.ProtocolNullable::Omitted, }
 }
 
 ///|
@@ -339,6 +434,7 @@ pub async fn serve(config : AcpConfig) -> Unit {
       prompt=async fn(context, params) { state.prompt(context, params) },
       cancel=async fn(context, params) { state.cancel(context, params) },
       load=async fn(context, params) { state.load_session(context, params) },
+      list=async fn(context, params) { state.list_sessions(context, params) },
       close=async fn(context, params) { state.close_session(context, params) },
     ),
     support=@acp.agent_support(

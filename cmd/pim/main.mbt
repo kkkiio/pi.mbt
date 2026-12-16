@@ -126,6 +126,7 @@ async fn run_acp() -> Unit {
           None => Some(default_session_dir(cwd))
         }
       },
+      session_dirs=fn() { list_session_dirs(session_dir_override) },
       active_tools~,
       hosted_tools~,
       tools_provider=Some(load_tools),

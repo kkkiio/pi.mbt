@@ -120,3 +120,20 @@ fn encode_cwd(cwd : String) -> String {
 fn default_session_dir(cwd : String) -> String {
   "\{config_dir()}/sessions/\{encode_cwd(cwd)}"
 }
+
+///|
+/// Lists session directories that can be scanned for unscoped session listing.
+fn list_session_dirs(session_dir_override : String?) -> Array[String] {
+  match session_dir_override {
+    Some(dir) => [dir]
+    None => {
+      let base = "\{config_dir()}/sessions"
+      let dirs : Array[String] = []
+      let names = @coding_agent.read_dir(base) catch { _ => return dirs }
+      for name in names {
+        dirs.push("\{base}/\{name}")
+      }
+      dirs
+    }
+  }
+}
