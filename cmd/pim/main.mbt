@@ -1,9 +1,13 @@
 ///|
-fn acp_enabled_tools() -> Array[String] {
-  let raw = match @env.get_env_var("PIM_TOOLS") {
-    Some(value) if !value.trim().is_empty() => value
-    _ => "bash,web_search"
-  }
+/// The default tool list, shared by print mode and the ACP server.
+const DEFAULT_TOOLS : String = "bash,web_search,web_fetch"
+
+///|
+/// Parse a comma-separated tool list into trimmed, non-empty names.
+///
+/// - `raw`: comma-separated tool names, e.g. `bash,web_search`.
+/// - Returns: tool names in declaration order; empty when `raw` has no names.
+fn split_tool_names(raw : String) -> Array[String] {
   let names : Array[String] = []
   for name in raw.split(",") {
     let name = name.trim()
@@ -12,6 +16,44 @@ fn acp_enabled_tools() -> Array[String] {
     }
   }
   names
+}
+
+///|
+/// The hosted tool a CLI tool name selects, if any. Hosted tools run inside
+/// the provider instead of as local tools.
+///
+/// - `name`: one entry from the enabled tool list.
+/// - Returns: the matching hosted tool, or `None` for a local tool name.
+fn hosted_tool(name : String) -> @agent_loop.HostedTool? {
+  match name {
+    "web_search" => Some(WebSearch)
+    "web_fetch" => Some(WebFetch)
+    _ => None
+  }
+}
+
+///|
+/// Split an enabled tool list into local tool names and hosted tools.
+fn partition_tools(
+  names : Array[String],
+) -> (Array[String], Array[@agent_loop.HostedTool]) {
+  let active : Array[String] = []
+  let hosted : Array[@agent_loop.HostedTool] = []
+  for name in names {
+    match hosted_tool(name) {
+      Some(tool) => hosted.push(tool)
+      None => active.push(name)
+    }
+  }
+  (active, hosted)
+}
+
+///|
+fn acp_enabled_tools() -> Array[String] {
+  match @env.get_env_var("PIM_TOOLS") {
+    Some(value) if !value.trim().is_empty() => split_tool_names(value)
+    _ => split_tool_names(DEFAULT_TOOLS)
+  }
 }
 
 ///|
@@ -72,15 +114,7 @@ async fn run_acp() -> Unit {
     None => fatal("Error: \{missing_api_key_message()}")
   }
   let llm = deepseek.new_llm("deepseek-v4-flash", thinking="high")
-  let enabled_tools = acp_enabled_tools()
-  let active_tools = enabled_tools.filter(name => name != "web_search")
-  let hosted_tools : Array[@agent_loop.HostedTool] = if enabled_tools.contains(
-      "web_search",
-    ) {
-    [WebSearch]
-  } else {
-    []
-  }
+  let (active_tools, hosted_tools) = partition_tools(acp_enabled_tools())
   let session_dir_override = match @env.get_env_var("PIM_SESSION_DIR") {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
@@ -166,7 +200,7 @@ fn acp_usage() -> String {
     #|working directory. Configuration is read from the environment:
     #|
     #|  PIM_CONFIG_DIR    directory for auth.json and mcp.json (default ~/.pim)
-    #|  PIM_TOOLS         comma-separated tools (default bash,web_search)
+    #|  PIM_TOOLS         comma-separated tools (default bash,web_search,web_fetch)
     #|  XDG_CONFIG_HOME   base directory for the global AGENTS.md (default ~/.config)
     #|  DEEPSEEK_API_KEY  API key used when auth.json has none
   )
@@ -224,7 +258,7 @@ async fn main {
           "tools",
           long="tools",
           env="PIM_TOOLS",
-          about="comma-separated tools to enable (default: bash,web_search)",
+          about="comma-separated tools to enable (default: bash,web_search,web_fetch)",
         ),
       ],
       positionals=[
@@ -376,26 +410,10 @@ async fn main {
     _ => None
   }
   let enabled_tools : Array[String] = match matches.values {
-    { "tools": [tools, ..], .. } => {
-      let names : Array[String] = []
-      for name in tools.split(",") {
-        let name = name.trim()
-        if !name.is_empty() {
-          names.push(name.to_owned())
-        }
-      }
-      names
-    }
-    _ => [@coding_agent.BASH_TOOL_NAME, "web_search"]
+    { "tools": [tools, ..], .. } => split_tool_names(tools)
+    _ => split_tool_names(DEFAULT_TOOLS)
   }
-  let active_tools = enabled_tools.filter(name => name != "web_search")
-  let hosted_tools : Array[@agent_loop.HostedTool] = if enabled_tools.contains(
-      "web_search",
-    ) {
-    [WebSearch]
-  } else {
-    []
-  }
+  let (active_tools, hosted_tools) = partition_tools(enabled_tools)
   let mcp_config = @mcp_config.load_mcp_config(config_dir=config_dir(), cwd~)
   report_mcp_config_errors(mcp_config)
   let (journal, cleanup) = match resume_path {

@@ -20,7 +20,10 @@ pub(all) struct Context {
 /// A tool executed by the model provider.
 #derive(Eq)
 pub(all) enum HostedTool {
+  /// Let the provider search the web on its own.
   WebSearch
+  /// Let the provider read the URLs found in the last user message.
+  WebFetch
 }
 
 ///|

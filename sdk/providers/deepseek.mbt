@@ -117,7 +117,32 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
     provider="deepseek",
   )
   let custom_tool_input_properties = Map([])
+  let hosted_search = context.hosted_tools.contains(WebSearch)
+  let hosted_fetch = context.hosted_tools.contains(WebFetch)
+  let flash = match self.model_id {
+    "deepseek-flash" | "deepseek-v4-flash" => true
+    _ => false
+  }
   let tools : Array[Json] = []
+  if hosted_search {
+    if flash {
+      tools.push({ "type": "deepseek_web_search" })
+    } else if self.model_id == "deepseek-v4-pro" {
+      tools.push({ "type": "web_search" })
+    } else {
+      fail(
+        "Hosted web search is unsupported for DeepSeek model \{self.model_id}",
+      )
+    }
+  }
+  if hosted_fetch {
+    if !flash {
+      fail(
+        "Hosted web fetch is unsupported for DeepSeek model \{self.model_id}",
+      )
+    }
+    tools.push({ "type": "deepseek_read_url" })
+  }
   for tool in context.tools {
     match tool.constrained_sampling {
       JsonSchema(strict~) =>
@@ -146,23 +171,12 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
       }
     }
   }
-  let hosted_search = context.hosted_tools.contains(WebSearch)
-  if hosted_search {
-    let tool_type = match self.model_id {
-      "deepseek-flash" | "deepseek-v4-flash" => "deepseek_web_search"
-      "deepseek-v4-pro" => "web_search"
-      _ =>
-        fail(
-          "Hosted web search is unsupported for DeepSeek model \{self.model_id}",
-        )
-    }
-    if tool_type == "deepseek_web_search" &&
-      !custom_tool_input_properties.is_empty() {
-      fail(
-        "DeepSeek Flash hosted web search cannot be combined with custom grammar tools",
-      )
-    }
-    tools.insert(0, { "type": tool_type })
+  if flash &&
+    (hosted_search || hosted_fetch) &&
+    !custom_tool_input_properties.is_empty() {
+    fail(
+      "DeepSeek Flash hosted web tools cannot be combined with custom grammar tools",
+    )
   }
   let fields : Map[String, Json] = {
     "model": self.model_id,
@@ -172,7 +186,7 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
     "tools": tools,
     "input": input,
   }
-  if !hosted_search {
+  if !(hosted_search || hosted_fetch) {
     fields["tool_choice"] = "auto"
   }
   let body = Json::object(fields)

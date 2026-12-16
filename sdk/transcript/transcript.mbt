@@ -56,17 +56,15 @@ pub fn from_messages(messages : ArrayView[@agent_loop.AgentMessage]) -> String {
                 write_yaml_field(buf, "    - thinking", thinking, 8)
               @agent_loop.AssistantMessageContent::Text(text, ..) =>
                 write_yaml_field(buf, "    - text", text, 8)
-              @agent_loop.AssistantMessageContent::HostedToolCall(
-                WebSearch(call),
-                ..
-              ) => {
-                buf.write_string("    - hosted_tool_call: web_search\n")
-                write_yaml_field(
-                  buf,
-                  "      result",
-                  call.to_json().stringify(),
-                  8,
-                )
+              @agent_loop.AssistantMessageContent::HostedToolCall(call, ..) => {
+                let (name, result) = match call {
+                  @agent_loop.HostedToolCall::WebSearch(call) =>
+                    ("web_search", call.to_json())
+                  @agent_loop.HostedToolCall::WebFetch(call) =>
+                    ("web_fetch", call.to_json())
+                }
+                buf.write_string("    - hosted_tool_call: \{name}\n")
+                write_yaml_field(buf, "      result", result.stringify(), 8)
               }
               @agent_loop.AssistantMessageContent::ToolCall(call, ..) => {
                 buf.write_string("    - tool_call: \{call.name}\n")

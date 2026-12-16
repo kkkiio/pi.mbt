@@ -355,7 +355,7 @@ fn merge_terminal_output(
               content[position] = Text(text, signature~)
             }
           ("web_search_call", HostedToolCall(_, ..)) =>
-            if decode_web_search_call(item) is Some(block) {
+            if decode_hosted_tool_call(item) is Some(block) {
               content[position] = block
             }
           _ => ()
@@ -363,7 +363,7 @@ fn merge_terminal_output(
       }
       None =>
         if kind == "web_search_call" &&
-          decode_web_search_call(item) is Some(block) {
+          decode_hosted_tool_call(item) is Some(block) {
           content.insert(next_content_index, block)
         }
     }
@@ -460,7 +460,7 @@ fn parse_sse_event(
           sse_delta(@agent_loop.TextStart(content_index~, partial=in_flight()))
         }
         "web_search_call" => {
-          if decode_web_search_call(item_json) is Some(block) {
+          if decode_hosted_tool_call(item_json) is Some(block) {
             acc.push(block)
             slots[output_index] = HostedTool(content_index)
           }
@@ -703,7 +703,7 @@ fn parse_sse_event(
           )
         }
         ("web_search_call", _) => {
-          if decode_web_search_call(item_json) is Some(block) {
+          if decode_hosted_tool_call(item_json) is Some(block) {
             match slots.get(output_index) {
               Some(HostedTool(content_index)) => acc[content_index] = block
               _ => acc.push(block)
