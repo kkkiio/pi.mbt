@@ -235,6 +235,17 @@ try {
   assert.equal(slowReplay.length, history.length);
   assert.ok(slowReplay.every((text, i) => text === history[i].message.content[0].text));
   await resumed.close();
+  const v2client = new AcpClient();
+  const v2init = await v2client.request("initialize", {
+    protocolVersion: 2,
+    info: { name: "windsurf", version: "1.0" },
+    capabilities: { fs: { readTextFile: true, writeTextFile: true } },
+  });
+  assert.equal(v2init.protocolVersion, 1);
+  assert.equal(v2init.agentInfo.name, "pim");
+  const v2session = await v2client.request("session/new", { cwd: dir, mcpServers: [] });
+  assert.ok(v2session.sessionId);
+  await v2client.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");
 } finally {
