@@ -29,9 +29,14 @@ let config = @acp_agent.AcpConfig::AcpConfig(
 - `sessions.mbt` — persisted JSONL session discovery, title extraction, mtime ordering, and cursor pagination.
 - `translate.mbt` — translation from pim messages and tool events to ACP v2 content and tool-call updates.
 - `stream.mbt` — text/thought delta batching with per-message ids.
+- `plan.mbt` — the `plan` tool: writes plan Markdown to `<session_dir>/plans/` and feeds the ACP plan channel.
 
 ## Prompt lifecycle
 
 A `session/prompt` request immediately creates a user `messageId` and returns `PromptResult { message_id }`. Accepted prompts are queued per session and executed in FIFO order. Each turn emits `state_update running`, streamed message/thought chunks, tool-call patch updates, and a final `state_update idle` with `stopReason` (`end_turn`, `max_tokens`, `cancelled`, or `error`). `session/cancel` aborts the active turn and drops queued prompts; `session/close` and `session/resume` cancel active work before releasing or replacing the session.
 
-Model/provider selection is fixed per agent process; session configuration options are not advertised, so models do not change inside a session. The same adapter serves ACP v2 clients (Devin, Zed `acp-beta`) and ACP v1 clients (stock Zed 1.33) through `sdk/acp_v2` protocol-version routing.
+Model/provider selection is fixed per agent process; session configuration options are not advertised, so models do not change inside a session.
+
+## Plan tool
+
+Every session registers the `plan` tool. The model records a research plan as complete Markdown (`content`, optional `title`); the tool writes it to `<session_dir>/plans/<slug>-plan.md` and the adapter reports a v2 `plan_update` (Markdown plus the file path) for client-side review. The plan replaces any earlier plan under the same `planId`. ACP v1 clients have no plan channel, so the same content degrades to an `agent_message_chunk`. `session/resume` and `session/load` re-derive the `plan_update` from the journal during replay, and when session persistence is disabled the tool reports the plan without a file. The same adapter serves ACP v2 clients (Devin, Zed `acp-beta`) and ACP v1 clients (stock Zed 1.33) through `sdk/acp_v2` protocol-version routing.

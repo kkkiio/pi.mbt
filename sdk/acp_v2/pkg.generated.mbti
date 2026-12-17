@@ -219,6 +219,7 @@ pub(all) enum SessionUpdate {
   StateUpdate(state~ : SessionState, stop_reason~ : StopReason?, error~ : ErrorInfo?)
   ToolCallUpdate(update~ : ToolCallUpdate)
   AvailableCommandsUpdate(commands~ : Array[AvailableCommand])
+  PlanUpdate(plan_id~ : String, content~ : String, path~ : String?)
   ReplayComplete
 }
 
