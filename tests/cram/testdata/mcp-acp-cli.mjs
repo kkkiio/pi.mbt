@@ -183,9 +183,38 @@ class AcpClient {
   }
 }
 
+async function waitUntil(predicate, message, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error("timed out waiting for: " + message);
+}
+
+function sessionUpdates(client, sessionId) {
+  return client.notifications
+    .filter(n => n.method === "session/update" && n.params.sessionId === sessionId)
+    .map(n => n.params.update);
+}
+
+async function waitIdle(client, sessionId) {
+  await waitUntil(
+    () => sessionUpdates(client, sessionId).some(u => u.sessionUpdate === "state_update" && u.state === "idle"),
+    "idle state update",
+  );
+  return sessionUpdates(client, sessionId)
+    .filter(u => u.sessionUpdate === "state_update" && u.state === "idle")
+    .at(-1);
+}
+
 try {
   const client = new AcpClient();
-  await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
+  await client.request("initialize", {
+    protocolVersion: 2,
+    info: { name: "zed", version: "1.0" },
+    capabilities: {},
+  });
   const [session, raceSession] = await Promise.all([
     client.request("session/new", { cwd: projectDir, mcpServers: [] }),
     client.request("session/new", { cwd: projectDir, mcpServers: [] }),
@@ -196,37 +225,37 @@ try {
     1,
     "concurrent session/new for the same cwd must start one MCP server",
   );
-  const first = await client.request("session/prompt", {
+  const firstAccepted = await client.request("session/prompt", {
     sessionId: session.sessionId,
     prompt: [{ type: "text", text: "offline-acp with-mcp-1" }],
   });
-  assert.equal(first.stopReason, "end_turn");
-  let updates = client.notifications.filter(n => n.method === "session/update").map(n => n.params.update);
+  assert.ok(firstAccepted.messageId);
+  assert.equal((await waitIdle(client, session.sessionId)).stopReason, "end_turn");
+  let updates = sessionUpdates(client, session.sessionId);
   assert.ok(updates.some(u =>
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
     JSON.stringify(u.content).includes("acp-mcp-1")));
 
-  client.notifications.length = 0;
   const raced = await client.request("session/prompt", {
     sessionId: raceSession.sessionId,
     prompt: [{ type: "text", text: "offline-acp with-mcp-1" }],
   });
-  assert.equal(raced.stopReason, "end_turn");
+  assert.ok(raced.messageId);
+  assert.equal((await waitIdle(client, raceSession.sessionId)).stopReason, "end_turn");
 
-  client.notifications.length = 0;
-  await client.request("session/load", {
+  await client.request("session/resume", {
     sessionId: session.sessionId,
     cwd: projectDir,
-    mcpServers: [],
   });
   client.notifications.length = 0;
   const second = await client.request("session/prompt", {
     sessionId: session.sessionId,
     prompt: [{ type: "text", text: "offline-acp with-mcp-2" }],
   });
-  assert.equal(second.stopReason, "end_turn");
-  updates = client.notifications.filter(n => n.method === "session/update").map(n => n.params.update);
+  assert.ok(second.messageId);
+  assert.equal((await waitIdle(client, session.sessionId)).stopReason, "end_turn");
+  updates = sessionUpdates(client, session.sessionId);
   assert.ok(updates.some(u =>
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
@@ -237,7 +266,8 @@ try {
     sessionId: other.sessionId,
     prompt: [{ type: "text", text: "offline-acp without-mcp" }],
   });
-  assert.equal(noMcp.stopReason, "end_turn");
+  assert.ok(noMcp.messageId);
+  assert.equal((await waitIdle(client, other.sessionId)).stopReason, "end_turn");
 
   await client.close();
   assert.ok(existsSync(pidPath));

@@ -7,9 +7,13 @@ pub type SessionDirResolver = (String) -> String?
 pub type ToolsProvider = async (String) -> Array[@tools.ToolDefinition]
 
 ///|
+/// Creates the LLM bound to one ACP session id.
+pub type LlmFactory = (String) -> &@agent_loop.LLM raise
+
+///|
 /// Configuration injected by the CLI entry point.
 pub struct AcpConfig {
-  priv llm : &@agent_loop.LLM
+  priv llm_factory : LlmFactory
   priv session_dir : SessionDirResolver
   priv session_dirs : () -> Array[String]
   priv active_tools : Array[String]
@@ -24,7 +28,7 @@ pub struct AcpConfig {
 ///|
 /// Creates an ACP agent configuration.
 pub fn AcpConfig::AcpConfig(
-  llm~ : &@agent_loop.LLM,
+  llm_factory~ : LlmFactory,
   session_dir~ : SessionDirResolver = fn(_cwd) { None },
   session_dirs~ : () -> Array[String] = fn() { [] },
   active_tools~ : ArrayView[String] = [
@@ -39,7 +43,7 @@ pub fn AcpConfig::AcpConfig(
   global_agents_path~ : String? = None,
 ) -> AcpConfig {
   {
-    llm,
+    llm_factory,
     session_dir,
     session_dirs,
     active_tools: active_tools.to_owned(),
@@ -50,4 +54,10 @@ pub fn AcpConfig::AcpConfig(
     prompt_image,
     global_agents_path,
   }
+}
+
+///|
+/// Returns the LLM factory for this configuration.
+pub fn AcpConfig::llm_factory(self : AcpConfig) -> LlmFactory {
+  self.llm_factory
 }

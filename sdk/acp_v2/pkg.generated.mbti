@@ -1,0 +1,268 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/acp_v2"
+
+import {
+  "KKKIIO/pi/sdk/jsonrpc",
+  "moonbitlang/core/async",
+  "moonbitlang/core/json",
+  "moonbitlang/core/set",
+}
+
+// Values
+pub fn agent_spec(info~ : Implementation, new_session~ : async (NewSessionParams) -> NewSessionResult, resume_session~ : async (SessionContext, ResumeSessionParams) -> ResumeSessionResult, list_sessions~ : async (ListSessionsParams) -> ListSessionsResult, close_session~ : async (SessionContext, CloseSessionParams) -> Unit, prompt~ : async (SessionContext, PromptParams) -> PromptResult, cancel? : (SessionContext, CancelParams) -> Unit, on_close? : async () -> Unit, prompt_image? : Bool, prompt_embedded_context? : Bool) -> AgentSpec
+
+pub fn error_code(AcpError) -> Int32
+
+pub fn error_message(AcpError) -> String
+
+pub fn initialize_result_json(InitializeResult) -> @json.Json
+
+pub fn initialize_result_v1_json(Implementation, Bool, Bool) -> @json.Json
+
+pub fn list_sessions_result_json(ListSessionsResult) -> @json.Json
+
+pub fn new_session_result_json(NewSessionResult) -> @json.Json
+
+pub fn parse_cancel_params(@json.Json) -> CancelParams raise AcpError
+
+pub fn parse_close_session_params(@json.Json) -> CloseSessionParams raise AcpError
+
+pub fn parse_initialize_params(@json.Json) -> InitializeParams raise AcpError
+
+pub fn parse_list_sessions_params(@json.Json) -> ListSessionsParams
+
+pub fn parse_load_session_params(@json.Json) -> LoadSessionParamsV1 raise AcpError
+
+pub fn parse_new_session_params(@json.Json) -> NewSessionParams raise AcpError
+
+pub fn parse_prompt_params(@json.Json) -> PromptParams raise AcpError
+
+pub fn parse_protocol_version(@json.Json) -> Int32 raise AcpError
+
+pub fn parse_resume_session_params(@json.Json) -> ResumeSessionParams raise AcpError
+
+pub fn prompt_result_json(PromptResult) -> @json.Json
+
+pub fn prompt_result_v1_json(StopReason) -> @json.Json
+
+pub fn resume_session_result_json(ResumeSessionResult) -> @json.Json
+
+pub async fn serve(AgentSpec) -> Unit
+
+pub fn session_update_json(SessionUpdate) -> @json.Json
+
+pub fn session_update_params_json(String, SessionUpdate) -> @json.Json
+
+pub fn v1_session_updates(String, SessionUpdate, @set.Set[String]) -> Array[@json.Json]
+
+// Errors
+pub(all) suberror AcpError {
+  InvalidParams(message~ : String)
+  InvalidRequest(message~ : String)
+  MethodNotFound(method_name~ : String)
+  UnsupportedProtocolVersion(version~ : Int32)
+  SessionNotFound(session_id~ : String)
+  SessionBusy(session_id~ : String)
+  UnsupportedContent(message~ : String)
+  Internal(message~ : String)
+}
+
+// Types and methods
+pub(all) struct AgentCapabilities {
+  prompt_image : Bool
+  prompt_embedded_context : Bool
+}
+
+pub struct AgentSpec {
+  info : Implementation
+  prompt_image : Bool
+  prompt_embedded_context : Bool
+  new_session : async (NewSessionParams) -> NewSessionResult
+  resume_session : async (SessionContext, ResumeSessionParams) -> ResumeSessionResult
+  list_sessions : async (ListSessionsParams) -> ListSessionsResult
+  close_session : async (SessionContext, CloseSessionParams) -> Unit
+  prompt : async (SessionContext, PromptParams) -> PromptResult
+  cancel : (SessionContext, CancelParams) -> Unit
+  on_close : async () -> Unit
+}
+pub fn AgentSpec::info(Self) -> Implementation
+
+pub(all) struct AvailableCommand {
+  name : String
+  description : String
+  input_hint : String?
+}
+
+pub(all) struct CancelParams {
+  session_id : String
+}
+
+pub(all) struct CloseSessionParams {
+  session_id : String
+}
+
+pub(all) enum ContentBlock {
+  TextBlock(text~ : String)
+  ImageBlock(data~ : String, mime_type~ : String)
+  ResourceLinkBlock(uri~ : String, name~ : String)
+  ResourceTextBlock(uri~ : String, text~ : String)
+  ResourceBlobBlock(uri~ : String, blob~ : String, mime_type~ : String)
+  AudioBlock(data~ : String, mime_type~ : String)
+}
+
+pub(all) struct ErrorInfo {
+  code : Int32
+  message : String
+}
+
+pub(all) struct Implementation {
+  name : String
+  title : String?
+  version : String
+}
+
+pub(all) struct InitializeParams {
+  protocol_version : Int32
+  info : Implementation
+  capabilities : @json.Json
+}
+
+pub(all) struct InitializeResult {
+  protocol_version : Int32
+  info : Implementation
+  capabilities : AgentCapabilities
+}
+
+pub(all) struct ListSessionsParams {
+  cwd : String?
+  cursor : String?
+}
+
+pub(all) struct ListSessionsResult {
+  sessions : Array[SessionInfo]
+  next_cursor : String?
+}
+
+pub(all) struct LoadSessionParamsV1 {
+  session_id : String
+  cwd : String
+}
+
+pub(all) struct NewSessionParams {
+  cwd : String
+  additional_directories : Array[String]
+  mcp_servers : @json.Json?
+}
+
+pub(all) struct NewSessionResult {
+  session_id : String
+  available_commands : Array[AvailableCommand]?
+}
+
+pub(all) enum Patch[T] {
+  PatchOmit
+  PatchNull
+  PatchSet(T)
+}
+
+pub(all) struct PromptParams {
+  session_id : String
+  prompt : Array[ContentBlock]
+  idempotency_key : String?
+}
+
+pub(all) struct PromptResult {
+  message_id : String
+}
+
+pub(all) enum ReplayFrom {
+  ReplayFromStart
+}
+
+pub(all) struct ResumeSessionParams {
+  session_id : String
+  cwd : String
+  replay_from : ReplayFrom?
+  additional_directories : Array[String]
+  mcp_servers : @json.Json?
+}
+
+pub(all) struct ResumeSessionResult {
+  available_commands : Array[AvailableCommand]?
+}
+
+pub struct SessionContext {
+  // private fields
+}
+pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32) -> Self
+pub fn SessionContext::complete_cancelled(Self) -> Unit
+pub fn SessionContext::session_id(Self) -> String
+pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit
+pub fn SessionContext::spawn(Self, async () -> Unit) -> Unit
+
+pub(all) struct SessionInfo {
+  session_id : String
+  cwd : String
+  title : String?
+  updated_at : String?
+}
+
+pub(all) enum SessionState {
+  StateRunning
+  StateIdle
+}
+
+pub(all) enum SessionUpdate {
+  UserMessage(message_id~ : String, content~ : Array[ContentBlock])
+  AgentMessageChunk(message_id~ : String, content~ : ContentBlock)
+  AgentThoughtChunk(message_id~ : String, content~ : ContentBlock)
+  StateUpdate(state~ : SessionState, stop_reason~ : StopReason?, error~ : ErrorInfo?)
+  ToolCallUpdate(update~ : ToolCallUpdate)
+  AvailableCommandsUpdate(commands~ : Array[AvailableCommand])
+  ReplayComplete
+}
+
+pub(all) enum StopReason {
+  StopEndTurn
+  StopMaxTokens
+  StopMaxTurnRequests
+  StopRefusal
+  StopCancelled
+  StopError
+}
+
+pub(all) enum ToolCallStatus {
+  ToolPending
+  ToolInProgress
+  ToolPaused
+  ToolCompleted
+  ToolFailed
+  ToolCancelled
+}
+
+pub(all) struct ToolCallUpdate {
+  tool_call_id : String
+  title : Patch[String]
+  kind : Patch[ToolKind]
+  status : Patch[ToolCallStatus]
+  content : Patch[Array[ContentBlock]]
+  raw_input : Patch[@json.Json]
+  raw_output : Patch[@json.Json]
+}
+
+pub(all) enum ToolKind {
+  ToolRead
+  ToolEdit
+  ToolDelete
+  ToolMove
+  ToolSearch
+  ToolExecute
+  ToolThink
+  ToolFetch
+  ToolSwitchMode
+  ToolOther
+}
+
+// Type aliases
+
+// Traits

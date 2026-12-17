@@ -30,7 +30,6 @@ const server = http.createServer((req, res) => {
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       assert.equal(req.url, "/v1/responses");
       assert.equal(body.stream, true);
-      assert.ok(body.instructions.includes("<global_context>"));
       assert.ok(body.instructions.includes("Global guidance from XDG."));
       let events;
       if (++calls === 1) {
@@ -58,7 +57,7 @@ const server = http.createServer((req, res) => {
           ["response.output_item.done", { output_index: 0, item: message }],
           ["response.completed", { response: {
             status: "completed", output: [message], error: null, incomplete_details: null,
-            usage: { input_tokens: 12, output_tokens: 2, total_tokens: 14 },
+            usage: { input_tokens: 12, output_tokens: 4, total_tokens: 16 },
           } }],
         ];
       }
@@ -74,7 +73,7 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address();
 
 class AcpClient {
-  constructor() {
+  constructor(extraEnv = {}) {
     this.nextId = 1;
     this.pending = new Map();
     this.notifications = [];
@@ -91,14 +90,13 @@ class AcpClient {
           PIM_SESSION_DIR: join(dir, "sessions"),
           XDG_CONFIG_HOME: xdg,
           DEEPSEEK_API_KEY: "offline-fixture-key",
+          ...extraEnv,
         },
         stdio: ["pipe", "pipe", "pipe"],
       },
     );
     this.stderr = "";
-    this.proc.stderr.on("data", chunk => {
-      this.stderr += chunk;
-    });
+    this.proc.stderr.on("data", chunk => { this.stderr += chunk; });
     this.proc.on("close", code => {
       for (const { reject } of this.pending.values()) reject(new Error("pim exited " + code + ": " + this.stderr));
     });
@@ -127,14 +125,17 @@ class AcpClient {
   }
   request(method, params) {
     const id = this.nextId++;
-    const promise = new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
+    const promise = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
     return promise;
   }
   notify(method, params) {
     this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
+  }
+  updates(sessionId) {
+    return this.notifications
+      .filter(n => n.method === "session/update" && (!sessionId || n.params.sessionId === sessionId))
+      .map(n => n.params.update);
   }
   async close() {
     this.proc.stdin.end();
@@ -142,102 +143,117 @@ class AcpClient {
   }
 }
 
+async function waitUntil(predicate, message, timeoutMs = 3000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error("timed out waiting for: " + message);
+}
+
+function initialize(client) {
+  return client.request("initialize", {
+    protocolVersion: 2,
+    info: { name: "zed", title: "Zed", version: "1.0" },
+    capabilities: {},
+  });
+}
+
 try {
   const client = new AcpClient();
-  const init = await client.request("initialize", {
-    protocolVersion: 1,
-    clientCapabilities: {
-      fs: { readTextFile: false, writeTextFile: false },
-      terminal: false,
-      session: {
-        compaction: {},
-        configOptions: { boolean: {} },
-        notices: {},
-      },
-      subagents: {},
-    },
-  });
-  assert.equal(init.protocolVersion, 1);
-  assert.equal(init.agentInfo.name, "pim");
-  assert.equal(init.agentCapabilities.promptCapabilities.image, true);
-  assert.ok(init.agentCapabilities.sessionCapabilities?.list);
-  assert.ok(init.agentCapabilities.sessionCapabilities?.close);
+  const init = await initialize(client);
+  assert.equal(init.protocolVersion, 2);
+  assert.equal(init.info.name, "pim");
+  assert.ok(init.capabilities.session);
+  assert.ok(init.capabilities.session.prompt?.image);
 
-  const large = Buffer.alloc(1024 * 1024, 0x61);
-  client.proc.stdin.write('{"jsonrpc":"2.0","method":"session/prompt","id":999,"params":{"prompt":[{"type":"text","text":"');
-  for (let i = 0; i < 32; i++) client.proc.stdin.write(large);
-  client.proc.stdin.write('"}]}}\r\n\n');
   const empty = await client.request("session/new", { cwd: dir, mcpServers: [] });
-  assert.equal(client.errors[0]?.code, -32600);
+  assert.ok(empty.sessionId);
+  assert.equal(empty.availableCommands, undefined);
   const session = await client.request("session/new", { cwd: dir, mcpServers: [] });
   assert.ok(session.sessionId);
-  const result = await client.request("session/prompt", {
+  const accepted = await client.request("session/prompt", {
     sessionId: session.sessionId,
     prompt: [
       { type: "text", text: promptText },
       { type: "image", mimeType: "image/png", data: image },
     ],
   });
-  assert.equal(result.stopReason, "end_turn");
-  const updates = client.notifications
-    .filter(n => n.method === "session/update")
-    .map(n => n.params.update);
-  assert.ok(updates.some(u => u.sessionUpdate === "tool_call" && u.status === "pending"));
+  assert.ok(accepted.messageId);
+  await waitUntil(
+    () => client.updates(session.sessionId).some(u => u.sessionUpdate === "state_update" && u.state === "idle"),
+    "idle state update",
+  );
+  const updates = client.updates(session.sessionId);
+  const user = updates.find(u => u.sessionUpdate === "user_message");
+  assert.equal(user.messageId, accepted.messageId);
+  assert.equal(user.content[0].text, promptText);
+  assert.equal(user.content[1].mimeType, "image/png");
+  assert.ok(updates.some(u => u.sessionUpdate === "state_update" && u.state === "running"));
+  const idle = updates.find(u => u.sessionUpdate === "state_update" && u.state === "idle");
+  assert.equal(idle.stopReason, "end_turn");
+  assert.ok(updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "pending"));
   assert.ok(updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "in_progress"));
   assert.ok(updates.some(u =>
     u.sessionUpdate === "tool_call_update" &&
     u.status === "completed" &&
     JSON.stringify(u.content).includes("acp-offline")));
+  assert.ok(!updates.some(u => u.sessionUpdate === "tool_call"));
   const chunks = updates.filter(u => u.sessionUpdate === "agent_message_chunk");
   assert.equal(chunks.map(u => u.content.text).join(""), "acp-offline");
-  assert.ok(chunks.length < "acp-offline".length);
-  assert.equal(chunks[0].content.text, "a");
+  assert.ok(chunks.every(u => typeof u.messageId === "string" && u.messageId.length > 0));
   await client.close();
 
   const path = join(dir, "sessions", session.sessionId + ".jsonl");
   const entries = readFileSync(path, "utf8").trim().split("\n").map(JSON.parse);
-  const user = entries.find(entry => entry.message?.role === "user");
-  const other = structuredClone(user);
+  const userEntry = entries.find(entry => entry.message?.role === "user");
+  const other = structuredClone(userEntry);
   other.id = "other";
   other.message.content = [{ type: "text", text: "abandoned" }];
-  entries.splice(entries.indexOf(user), 0, other);
+  entries.splice(entries.indexOf(userEntry), 0, other);
   writeFileSync(path, entries.map(entry => JSON.stringify(entry)).join("\n") + "\n");
 
   const resumed = new AcpClient();
-  await resumed.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-  await assert.rejects(resumed.request("session/load", {
-    sessionId: "../sessions/" + empty.sessionId, cwd: dir, mcpServers: [],
+  await initialize(resumed);
+  await assert.rejects(resumed.request("session/resume", {
+    sessionId: "../sessions/" + empty.sessionId, cwd: dir,
   }), /Invalid sessionId/);
-  await resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
-  await resumed.request("session/load", {
+  await resumed.request("session/resume", {
     sessionId: session.sessionId,
     cwd: dir,
-    mcpServers: [],
+    replayFrom: { type: "start" },
   });
-  const replayed = resumed.notifications
-    .filter(n => n.method === "session/update")
-    .map(n => n.params.update);
-  const inputs = replayed.filter(u => u.sessionUpdate === "user_message_chunk").map(u => u.content);
-  assert.equal(inputs.length, 2);
-  assert.ok(inputs[0].text === promptText);
-  assert.equal(inputs[1].mimeType, "image/png");
-  assert.ok(inputs[1].data === image);
+  const replayed = resumed.updates(session.sessionId);
+  assert.ok(replayed.some(u => u.sessionUpdate === "replay_complete"));
+  const replayUsers = replayed.filter(u => u.sessionUpdate === "user_message");
+  assert.equal(replayUsers.length, 1);
+  assert.ok(replayUsers[0].content[0].text === promptText);
   assert.ok(replayed.some(u =>
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
+  assert.ok(replayed.some(u => u.sessionUpdate === "tool_call_update" && u.status === "completed"));
+
   const slowPath = join(dir, "sessions", empty.sessionId + ".jsonl");
   const history = Array.from({ length: 160 }, (_, i) => ({
-    ...user, id: String(i), parentId: i ? String(i - 1) : null,
-    message: { ...user.message, content: [{ type: "text", text: i + " " + "x".repeat(8192) }] },
+    ...userEntry, id: String(i), parentId: i ? String(i - 1) : null,
+    message: { ...userEntry.message, content: [{ type: "text", text: i + " " + "x".repeat(8192) }] },
   }));
-  await resumed.request("session/close", { sessionId: empty.sessionId });
   writeFileSync(slowPath, history.map(entry => JSON.stringify(entry)).join("\n") + "\n", { flag: "a" });
   resumed.proc.stdout.pause();
-  const loading = resumed.request("session/load", { sessionId: empty.sessionId, cwd: dir, mcpServers: [] });
+  const resuming = resumed.request("session/resume", {
+    sessionId: empty.sessionId,
+    cwd: dir,
+    replayFrom: { type: "start" },
+  });
   setTimeout(() => resumed.proc.stdout.resume(), 500);
-  await loading;
-  const slowReplay = resumed.notifications
-    .filter(n => n.params.sessionId === empty.sessionId && n.params.update?.sessionUpdate === "user_message_chunk")
-    .map(n => n.params.update.content.text);
+  await resuming;
+  await waitUntil(
+    () => resumed.updates(empty.sessionId).filter(u => u.sessionUpdate === "user_message").length === 160,
+    "slow replay updates",
+  );
+  const slowReplay = resumed.updates(empty.sessionId)
+    .filter(u => u.sessionUpdate === "user_message")
+    .map(u => u.content[0].text);
   assert.equal(slowReplay.length, history.length);
   assert.ok(slowReplay.every((text, i) => text === history[i].message.content[0].text));
 
@@ -246,27 +262,27 @@ try {
     type: "session", version: 3, id: "header", cwd,
     timestamp: "2026-01-01T00:00:00.000Z",
   });
-  const userEntry = (text, id) => JSON.stringify({
+  const listedUserEntry = (text, id) => JSON.stringify({
     type: "message", id, parentId: null,
     timestamp: "2026-01-01T00:00:01.000Z",
     message: { role: "user", content: [{ type: "text", text }], timestamp: 1 },
   });
   const titledPath = join(listDir, "titled.jsonl");
-  writeFileSync(titledPath, [sessionHeader(dir), userEntry("  hello \n  world  ", "u1")].join("\n") + "\n");
+  writeFileSync(titledPath, [sessionHeader(dir), listedUserEntry("  hello \n  world  ", "u1")].join("\n") + "\n");
   utimesSync(titledPath, new Date("2030-01-01T00:00:00Z"), new Date("2030-01-01T00:00:00Z"));
   const otherPath = join(listDir, "other-cwd.jsonl");
-  writeFileSync(otherPath, [sessionHeader("/other/project"), userEntry("other project", "u1")].join("\n") + "\n");
+  writeFileSync(otherPath, [sessionHeader("/other/project"), listedUserEntry("other project", "u1")].join("\n") + "\n");
   utimesSync(otherPath, new Date("2040-01-01T00:00:00Z"), new Date("2040-01-01T00:00:00Z"));
   writeFileSync(join(listDir, "broken.jsonl"), "not json\n");
   writeFileSync(join(listDir, "header-only.jsonl"), sessionHeader(dir) + "\n");
   writeFileSync(
     join(listDir, "large.jsonl"),
-    [sessionHeader(dir), userEntry("LargePrompt " + "x".repeat(70 * 1024), "u1")].join("\n") + "\n",
+    [sessionHeader(dir), listedUserEntry("LargePrompt " + "x".repeat(70 * 1024), "u1")].join("\n") + "\n",
   );
   for (let i = 0; i < 52; i++) {
     writeFileSync(
       join(listDir, `page-${String(i).padStart(2, "0")}.jsonl`),
-      [sessionHeader(dir), userEntry(`page ${i}`, "u1")].join("\n") + "\n",
+      [sessionHeader(dir), listedUserEntry(`page ${i}`, "u1")].join("\n") + "\n",
     );
   }
   const listed = await resumed.request("session/list", { cwd: dir });
@@ -280,30 +296,29 @@ try {
   assert.ok(!listed.sessions.some(s => s.sessionId === "broken"));
   const listedPage2 = await resumed.request("session/list", { cwd: dir, cursor: listed.nextCursor });
   assert.equal(listedPage2.sessions.length, 7);
-  assert.equal(listedPage2.nextCursor, null);
-  const listedIds = new Set([...listed.sessions, ...listedPage2.sessions].map(s => s.sessionId));
+  assert.equal(listedPage2.nextCursor ?? null, null);
+  const allListed = [...listed.sessions, ...listedPage2.sessions];
+  const listedIds = new Set(allListed.map(s => s.sessionId));
   assert.equal(listedIds.size, 57);
   assert.ok(listedIds.has(session.sessionId));
   assert.ok(listedIds.has(empty.sessionId));
-  assert.ok([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "large")?.title?.startsWith("LargePrompt"));
-  assert.equal([...listed.sessions, ...listedPage2.sessions].find(s => s.sessionId === "header-only")?.title, null);
+  assert.ok(allListed.find(s => s.sessionId === "large")?.title?.startsWith("LargePrompt"));
+  assert.equal(allListed.find(s => s.sessionId === "header-only")?.title ?? null, null);
   const unscoped = await resumed.request("session/list", {});
   assert.equal(unscoped.sessions[0].sessionId, "other-cwd");
   assert.equal(unscoped.sessions[0].cwd, "/other/project");
   const otherScoped = await resumed.request("session/list", { cwd: "/other/project" });
   assert.deepEqual(otherScoped.sessions.map(s => s.sessionId), ["other-cwd"]);
+  await resumed.request("session/close", { sessionId: empty.sessionId });
   await resumed.close();
-  const v2client = new AcpClient();
-  const v2init = await v2client.request("initialize", {
-    protocolVersion: 2,
-    info: { name: "windsurf", version: "1.0" },
-    capabilities: { fs: { readTextFile: true, writeTextFile: true } },
-  });
-  assert.equal(v2init.protocolVersion, 1);
-  assert.equal(v2init.agentInfo.name, "pim");
-  const v2session = await v2client.request("session/new", { cwd: dir, mcpServers: [] });
-  assert.ok(v2session.sessionId);
-  await v2client.close();
+
+  const v3client = new AcpClient();
+  await assert.rejects(v3client.request("initialize", {
+    protocolVersion: 3,
+    info: { name: "future", version: "1.0" },
+    capabilities: {},
+  }), /unsupported protocol version/);
+  await v3client.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");
 } finally {

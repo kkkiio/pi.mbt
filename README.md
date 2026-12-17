@@ -72,4 +72,4 @@ In a service, keep the `AgentSession` across requests for the same conversation.
 - **Build a coding agent.** Use [`new_coding_session`](sdk/coding_agent/) to give the agent a working directory, project instructions, and skills.
 - **Connect another model.** Implement the [`LLM`](sdk/agent_loop/) trait and pass it to `AgentSession`.
 - **Resume conversations.** Save sessions with [JSONL storage](sdk/session_storage/) and reload them after a restart.
-- **Connect an editor.** Use the [ACP server](sdk/acp_agent/) to handle sessions and stream agent events over stdio.
+- **Connect an editor.** Use the [ACP v2 server](sdk/acp_v2/) with the [pim adapter](sdk/acp_agent/) to handle sessions and stream agent events over stdio.
