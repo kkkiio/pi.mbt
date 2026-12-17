@@ -115,6 +115,13 @@ pub fn v1_session_updates(
           "content": content_block_json(content),
         }),
       )
+    PlanUpdate(content~, ..) =>
+      out.push(
+        v1_update_params(session_id, {
+          "sessionUpdate": Json::string("agent_message_chunk"),
+          "content": content_block_json(ContentBlock::TextBlock(text=content)),
+        }),
+      )
     StateUpdate(..) | ReplayComplete | AvailableCommandsUpdate(..) => ()
     ToolCallUpdate(update~) => {
       let fields = tool_call_update_json(update)

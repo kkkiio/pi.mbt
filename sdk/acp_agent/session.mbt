@@ -5,6 +5,7 @@ priv struct OpenTool {
   mut announced : Bool
   mut completed : Bool
   mut last_emit_ms : UInt64
+  mut plan : (String, String)?
 }
 
 ///|
@@ -38,6 +39,7 @@ priv struct AcpSession {
   mut last_stop : @agent_loop.StopReason?
   mut last_error : String?
   mut translation : TranslationState
+  plan_dir : String?
   mut thought_message_id : String?
   mut text_message_id : String?
   message_nonce : String
@@ -48,6 +50,7 @@ priv struct AcpSession {
 fn AcpSession::AcpSession(
   session : @agent_session.AgentSession,
   close_journal : () -> Unit,
+  plan_dir~ : String? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
@@ -61,6 +64,7 @@ fn AcpSession::AcpSession(
     last_stop: None,
     last_error: None,
     translation: TranslationState::TranslationState(),
+    plan_dir,
     thought_message_id: None,
     text_message_id: None,
     message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
@@ -272,6 +276,7 @@ fn AcpSession::find_or_create_tool(
         announced: false,
         completed: false,
         last_emit_ms: 0,
+        plan: None,
       }
       self.translation.tools.set(id, tool)
       tool
@@ -446,6 +451,9 @@ async fn AcpSession::handle_tool_execution_start(
   call : @agent_loop.ToolCall,
 ) -> Unit {
   let tool = self.find_or_create_tool(call.id, call.name)
+  if call.name == PLAN_TOOL_NAME {
+    tool.plan = parse_plan_args(call.arguments)
+  }
   if tool.announced {
     self.send_update(
       context,
@@ -531,6 +539,8 @@ async fn AcpSession::handle_tool_execution_end(
   let id = result.tool_call_id
   let tool = self.find_or_create_tool(id, result.tool_name)
   tool.completed = true
+  let plan = tool.plan
+  tool.plan = None
   let contents = tool_contents(result.content)
   self.send_update(
     context,
@@ -554,6 +564,12 @@ async fn AcpSession::handle_tool_execution_end(
       raw_output=patch_json(result.details),
     ),
   )
+  if plan is Some((title, content)) && !result.is_error {
+    self.send_update(
+      context,
+      plan_session_update(self.plan_dir, title, content),
+    )
+  }
   self.remove_tool(id)
 }
 

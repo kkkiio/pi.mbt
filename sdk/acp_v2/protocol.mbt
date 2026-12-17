@@ -204,6 +204,7 @@ pub(all) enum SessionUpdate {
   )
   ToolCallUpdate(update~ : ToolCallUpdate)
   AvailableCommandsUpdate(commands~ : Array[AvailableCommand])
+  PlanUpdate(plan_id~ : String, content~ : String, path~ : String?)
   ReplayComplete
 }
 
@@ -682,6 +683,19 @@ pub fn session_update_json(update : SessionUpdate) -> Json {
     AvailableCommandsUpdate(commands~) => {
       fields["sessionUpdate"] = Json::string("available_commands_update")
       fields["availableCommands"] = encode_available_commands(commands)
+    }
+    PlanUpdate(plan_id~, content~, path~) => {
+      fields["sessionUpdate"] = Json::string("plan_update")
+      let plan : Map[String, Json] = {
+        "type": Json::string("markdown"),
+        "planId": Json::string(plan_id),
+        "content": Json::string(content),
+      }
+      match path {
+        Some(path) => plan["path"] = Json::string(path)
+        None => ()
+      }
+      fields["plan"] = Json::object(plan)
     }
     ReplayComplete => fields["sessionUpdate"] = Json::string("replay_complete")
   }

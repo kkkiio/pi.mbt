@@ -22,11 +22,37 @@ fn ServerState::ServerState(config : AcpConfig) -> ServerState {
 async fn ServerState::tools_for(
   self : ServerState,
   cwd : String,
+  session_id : String,
 ) -> Array[@tools.ToolDefinition] {
-  match self.config.tools_provider {
+  let tools = match self.config.tools_provider {
     Some(provider) => provider(cwd)
     None => self.config.tools.copy()
   }
+  let has_plan_tool = {
+    let mut found = false
+    for tool in tools {
+      if tool.name == PLAN_TOOL_NAME {
+        found = true
+        break
+      }
+    }
+    found
+  }
+  if !has_plan_tool {
+    tools.push(
+      new_plan_tool_definition((self.config.session_dir)(cwd), session_id),
+    )
+  }
+  tools
+}
+
+///|
+fn ServerState::session_tool_names(self : ServerState) -> Array[String] {
+  let names = self.config.active_tools.copy()
+  if !names.contains(PLAN_TOOL_NAME) {
+    names.push(PLAN_TOOL_NAME)
+  }
+  names
 }
 
 ///|
@@ -46,9 +72,10 @@ async fn ServerState::new_session(
   let cwd = params.cwd
   let id = self.new_session_id(cwd)
   self.last_cwd = Some(cwd)
-  let tools = self.tools_for(cwd)
+  let tools = self.tools_for(cwd, id)
+  let session_dir = (self.config.session_dir)(cwd)
   let (journal, close_journal) : (&@agent_session.SessionJournal, () -> Unit) = match
-    (self.config.session_dir)(cwd) {
+    session_dir {
     Some(dir) => {
       @coding_agent.create_dir(dir) catch {
         err =>
@@ -68,11 +95,15 @@ async fn ServerState::new_session(
     cwd~,
     journal~,
     tools~,
-    active_tools=self.config.active_tools,
+    active_tools=self.session_tool_names(),
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
   )
-  let acp_session = AcpSession::AcpSession(session, close_journal)
+  let acp_session = AcpSession::AcpSession(
+    session,
+    close_journal,
+    plan_dir=plans_dir_path(session_dir, id),
+  )
   self.sessions.set(id, acp_session)
   { session_id: id, available_commands: None, }
 }
@@ -105,6 +136,7 @@ fn ServerState::cancel(
 async fn replay_history(
   entries : ArrayView[@agent_session.SessionEntry],
   context : @acp_v2.SessionContext,
+  plans_dir : String?,
 ) -> Unit {
   let open_tools : Map[String, @agent_loop.ToolCall] = Map([])
   for entry in entries {
@@ -175,6 +207,7 @@ async fn replay_history(
       @agent_session.SessionEntryContent::Message(
         @agent_loop.AgentMessage::ToolResult(result),
       ) => {
+        let call = open_tools.get(result.tool_call_id)
         open_tools.remove(result.tool_call_id)
         let contents = tool_contents(result.content)
         context.session_update(
@@ -198,6 +231,12 @@ async fn replay_history(
             raw_output=patch_json(result.details),
           ),
         )
+        if call is Some(call) &&
+          call.name == PLAN_TOOL_NAME &&
+          parse_plan_args(call.arguments) is Some((title, content)) &&
+          !result.is_error {
+          context.session_update(plan_session_update(plans_dir, title, content))
+        }
       }
       _ => ()
     }
@@ -255,21 +294,29 @@ async fn ServerState::resume_session(
       )
   }
   let journal = file as &@agent_session.SessionJournal
-  let tools = self.tools_for(cwd)
+  let tools = self.tools_for(cwd, session_id)
   let llm = (self.config.llm_factory)(session_id)
   let agent_session = @coding_agent.new_coding_session(
     llm,
     cwd~,
     journal~,
     tools~,
-    active_tools=self.config.active_tools,
+    active_tools=self.session_tool_names(),
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
   )
-  let acp_session = AcpSession::AcpSession(agent_session, () => file.close())
+  let acp_session = AcpSession::AcpSession(
+    agent_session,
+    () => file.close(),
+    plan_dir=plans_dir_path(Some(dir), session_id),
+  )
   errdefer file.close()
   if params.replay_from is Some(@acp_v2.ReplayFrom::ReplayFromStart) {
-    replay_history(file.get_entries(), context)
+    replay_history(
+      file.get_entries(),
+      context,
+      plans_dir_path(Some(dir), session_id),
+    )
     context.session_update(@acp_v2.SessionUpdate::ReplayComplete)
   }
   self.sessions.set(session_id, acp_session)
