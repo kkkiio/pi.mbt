@@ -29,7 +29,9 @@ Options:
   -r, --resume <resume>        continue the session whose name starts with this prefix
   --session-dir <session_dir>  directory to store session JSONL files (default: <config>/sessions/<cwd>) [env: PIM_SESSION_DIR]
   --mode <mode>                output mode: text or json (default text)
-  --thinking <thinking>        thinking effort level: low, high (default), or max
+  --thinking <thinking>        thinking effort level: low, high (default), or max [env: PIM_THINKING]
+  --provider <provider>        provider: deepseek, opencode, or opencode-go (default deepseek) [env: PIM_PROVIDER]
+  --model <model>              model id (default deepseek-v4-flash or glm-5.3) [env: PIM_MODEL]
   --tools <tools>              comma-separated tools to enable (default: bash,web_search,web_fetch) [env: PIM_TOOLS]
 ```
 
@@ -39,16 +41,20 @@ Options:
 $ moon run --target native cmd/pim -- acp --help
 Usage: pim acp
 
-Serve the Agent Client Protocol (ACP) over stdio. Connect an editor such as
-Zed, Toad, or Devin and configure it to launch `pim acp`.
+Serve the Agent Client Protocol (ACP) over stdio. Connect Zed or Devin and
+configure it to launch `pim acp`.
 
 Sessions are stored under the config directory, keyed by the session's
-working directory. Configuration is read from the environment:
+working directory. Configuration is read from flags or the environment:
 
-  PIM_CONFIG_DIR    directory for auth.json and mcp.json (default ~/.pim)
-  PIM_TOOLS         comma-separated tools (default bash,web_search,web_fetch)
-  XDG_CONFIG_HOME   base directory for the global AGENTS.md (default ~/.config)
-  DEEPSEEK_API_KEY  API key used when auth.json has none
+  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go
+  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
+  --thinking, PIM_THINKING   thinking effort: low, high, or max
+  PIM_CONFIG_DIR             directory for auth.json and mcp.json (default ~/.pim)
+  PIM_TOOLS                  comma-separated tools (default bash,web_search,web_fetch)
+  XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
+  DEEPSEEK_API_KEY           API key used when auth.json has none
+  OPENCODE_API_KEY           API key for opencode / opencode-go
 ```
 
 ## 会话参数
@@ -245,26 +251,58 @@ $ node tests/cram/testdata/json-cli.mjs bash,web_fetch > /dev/null
 
 ## ACP agent 契约
 
-`pim acp` 通过 stdio 走 ACP v1。离线桩覆盖：initialize、session/new、
-session/prompt（长文本、图片、工具调用与流式回复）、超大请求出错后继续使用连接，
-session/load 恢复空会话或重放当前分支，
-session/list 按 cwd 过滤、按文件 mtime 倒序分页并从首条用户消息提取标题，
-以及从 `$XDG_CONFIG_HOME/agents/AGENTS.md` 加载 global context。
+`pim acp` 通过 stdio 走 ACP v2。离线桩覆盖：v2 initialize（不支持的协议版本被拒绝）、
+session/new、session/prompt（返回 messageId，随后以 state_update running/idle、
+带 messageId 的 message chunk 和 tool_call_update 上报）、session/resume
+重放历史与 replay_complete（含慢客户端背压）、session/list 按 cwd 过滤并按文件
+mtime 倒序分页、session/close，以及从 `$XDG_CONFIG_HOME/agents/AGENTS.md` 加载
+global context。
 
 ```mooncram
 $ node tests/cram/testdata/acp-cli.mjs
 acp-contract-ok
 ```
 
+## ACP v1 兼容
+
+当前 Zed 稳定版仍以 ACP v1 连接；同一个 `pim acp` 按 initialize 请求版本分流。
+离线桩验证 v1 initialize 能力、`session/new`、阻塞式 `session/prompt` stopReason、
+v1 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`、
+`session/load` 重放和 `session/list`：
+
+```mooncram
+$ node tests/cram/testdata/acp-v1-cli.mjs
+acp-v1-contract-ok
+```
+
+取消正在运行的 v1 prompt 时，排队中的 prompt 也必须结束，避免 `session/prompt` 永久挂起：
+
+```mooncram
+$ node tests/cram/testdata/acp-v1-cancel-cli.mjs
+acp-v1-cancel-contract-ok
+```
+
 ## ACP prompt 队列与取消
 
-同一 session 上并发 `session/prompt` 按 FIFO 串行执行；`session/cancel` 同时
-取消正在执行的 turn 和队列里的等待请求，并在有排队请求时先发一条
-`agent_message_chunk` 文本 `Cleared queued prompts.`(与 pi-acp 一致)。关闭或重新加载会话时，两类请求也都会收到取消结果，但不发这条提示。
+同一 session 上并发 `session/prompt` 返回各自的 messageId 并按 FIFO 串行执行；
+`session/cancel` 取消正在执行的 turn 并丢弃队列里的等待请求，以 `state_update`
+`idle` + `stopReason: cancelled` 收尾；`session/close` 与 `session/resume` 切换也会
+取消当前 turn。
 
 ```mooncram
 $ node tests/cram/testdata/acp-queue-cli.mjs
 acp-queue-contract-ok
+```
+
+## ACP OpenCode Go GLM-5.3
+
+离线 mock Chat Completions 验证 `PIM_PROVIDER=opencode-go`、`PIM_MODEL=glm-5.3`
+和 `OPENCODE_API_KEY`：请求携带 `x-opencode-session`、reasoning effort 为
+thinking 配置，文本回复经 ACP v2 update 流式返回，且图片 prompt 因能力未声明被拒绝。
+
+```mooncram
+$ node tests/cram/testdata/opencode-acp-cli.mjs
+opencode-acp-contract-ok
 ```
 
 ## MCP 工具

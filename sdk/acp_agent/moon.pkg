@@ -1,7 +1,5 @@
 import {
-  "colmugx/acp",
-  "colmugx/acp/agent" @acp_core_agent,
-  "colmugx/acp/runtime" @acp_runtime,
+  "KKKIIO/pi/sdk/acp_v2",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/coding_agent",

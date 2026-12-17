@@ -20,51 +20,60 @@ fn TranslationState::TranslationState() -> TranslationState {
 
 ///|
 priv struct PendingPrompt {
-  id : Int32
-  context : @acp.AgentContext
-  params : @acp.PromptParams
-  gate : @aqueue.Queue[Unit]
+  context : @acp_v2.SessionContext
+  content : Array[@agent_loop.InputMessageContent]
   mut cancelled : Bool
 }
 
 ///|
 priv struct AcpSession {
-  id : String
   session : @agent_session.AgentSession
   close_journal : () -> Unit
   pending : Array[PendingPrompt]
-  mut next_prompt_id : Int32
-  mut drained : @aqueue.Queue[Unit]?
+  mut next_message_seq : Int32
   mut active : Bool
   mut cancelled : Bool
+  mut drained : @aqueue.Queue[Unit]?
   mut stream : DeltaStream?
   mut last_stop : @agent_loop.StopReason?
   mut last_error : String?
   mut translation : TranslationState
+  mut thought_message_id : String?
+  mut text_message_id : String?
+  message_nonce : String
+  idempotency : Map[String, String]
 }
 
 ///|
 fn AcpSession::AcpSession(
-  id : String,
   session : @agent_session.AgentSession,
   close_journal : () -> Unit,
 ) -> AcpSession {
   let acp_session = AcpSession::{
-    id,
     session,
     close_journal,
     pending: [],
-    next_prompt_id: 1,
-    drained: None,
+    next_message_seq: 0,
     active: false,
     cancelled: false,
+    drained: None,
     stream: None,
     last_stop: None,
     last_error: None,
     translation: TranslationState::TranslationState(),
+    thought_message_id: None,
+    text_message_id: None,
+    message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
+    idempotency: Map([]),
   }
   acp_session.session.subscribe(event => acp_session.on_event(event))
   acp_session
+}
+
+///|
+fn AcpSession::new_message_id(self : AcpSession, prefix : String) -> String {
+  self.next_message_seq += 1
+  "\{prefix}-\{self.message_nonce}-\{self.next_message_seq}"
 }
 
 ///|
@@ -79,16 +88,59 @@ async fn AcpSession::close(self : AcpSession) -> Unit {
 }
 
 ///|
+async fn AcpSession::send_update(
+  _self : AcpSession,
+  context : @acp_v2.SessionContext,
+  update : @acp_v2.SessionUpdate,
+) -> Unit {
+  context.session_update(update)
+}
+
+///|
+fn AcpSession::ensure_thought_message_id(self : AcpSession) -> String {
+  match self.thought_message_id {
+    Some(id) => id
+    None => {
+      let id = self.new_message_id("msg_thought")
+      self.thought_message_id = Some(id)
+      id
+    }
+  }
+}
+
+///|
+fn AcpSession::ensure_text_message_id(self : AcpSession) -> String {
+  match self.text_message_id {
+    Some(id) => id
+    None => {
+      let id = self.new_message_id("msg_agent")
+      self.text_message_id = Some(id)
+      id
+    }
+  }
+}
+
+///|
 async fn AcpSession::on_event(
   self : AcpSession,
   event : @agent_session.AgentSessionEvent,
 ) -> Unit {
   guard self.stream is Some(stream) else { return }
   match event {
-    Loop(MessageUpdate(ThinkingDelta(delta~, ..))) =>
-      stream.push(delta, thought=true)
-    Loop(MessageUpdate(TextDelta(delta~, ..))) =>
-      stream.push(delta, thought=false)
+    Loop(MessageUpdate(ThinkingDelta(delta~, ..))) => {
+      let message_id = self.ensure_thought_message_id()
+      stream.push(delta, thought=true, message_id~)
+    }
+    Loop(MessageUpdate(TextDelta(delta~, ..))) => {
+      let message_id = self.ensure_text_message_id()
+      stream.push(delta, thought=false, message_id~)
+    }
+    Loop(MessageEnd(Assistant(_))) => {
+      stream.flush()
+      self.thought_message_id = None
+      self.text_message_id = None
+      self.handle_event(stream.context, event)
+    }
     _ => {
       stream.flush()
       self.handle_event(stream.context, event)
@@ -99,7 +151,7 @@ async fn AcpSession::on_event(
 ///|
 async fn AcpSession::handle_event(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   event : @agent_session.AgentSessionEvent,
 ) -> Unit {
   match event {
@@ -110,18 +162,18 @@ async fn AcpSession::handle_event(
       max_attempts~,
       error_message~,
       ..
-    ) =>
-      send_update(
+    ) => {
+      let message_id = self.ensure_text_message_id()
+      self.send_update(
         context,
-        self.id,
-        @acp.SessionUpdate::AgentMessageChunk(
-          content_chunk(
-            text_block(
-              "\nRetrying (attempt \{attempt}/\{max_attempts}): \{error_message}\n",
-            ),
+        @acp_v2.SessionUpdate::AgentMessageChunk(
+          message_id~,
+          content=@acp_v2.ContentBlock::TextBlock(
+            text="\nRetrying (attempt \{attempt}/\{max_attempts}): \{error_message}\n",
           ),
         ),
       )
+    }
     @agent_session.AgentSessionEvent::AutoRetryEnd(
       attempt~,
       success~,
@@ -129,11 +181,14 @@ async fn AcpSession::handle_event(
     ) =>
       if success {
         self.last_error = None
-        send_update(
+        let message_id = self.ensure_text_message_id()
+        self.send_update(
           context,
-          self.id,
-          @acp.SessionUpdate::AgentMessageChunk(
-            content_chunk(text_block("\nRetry finished, resuming.\n")),
+          @acp_v2.SessionUpdate::AgentMessageChunk(
+            message_id~,
+            content=@acp_v2.ContentBlock::TextBlock(
+              text="\nRetry finished, resuming.\n",
+            ),
           ),
         )
       } else {
@@ -150,7 +205,7 @@ async fn AcpSession::handle_event(
 ///|
 async fn AcpSession::handle_loop_event(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   event : @agent_loop.AgentEvent,
 ) -> Unit {
   match event {
@@ -172,7 +227,7 @@ async fn AcpSession::handle_loop_event(
 ///|
 async fn AcpSession::handle_generation_event(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   event : @agent_loop.GenerationEvent,
 ) -> Unit {
   match event {
@@ -227,7 +282,7 @@ fn AcpSession::find_or_create_tool(
 ///|
 async fn AcpSession::on_tool_call_start(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   content_index : Int32,
   partial : @agent_loop.AssistantMessage,
 ) -> Unit {
@@ -238,17 +293,16 @@ async fn AcpSession::on_tool_call_start(
       if !tool.announced {
         tool.announced = true
         tool.last_emit_ms = @env.now()
-        send_update(
+        self.send_update(
           context,
-          self.id,
-          @acp.SessionUpdate::ToolCall(
-            make_tool_call(
-              call.id,
-              tool_title(call.name, None),
-              tool_kind(call.name),
-              @acp.ToolCallStatus::Pending,
-              None,
-            ),
+          tool_call_update(
+            call.id,
+            title=@acp_v2.Patch::PatchSet(tool_title(call.name, None)),
+            kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+            status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolPending),
+            content=@acp_v2.Patch::PatchOmit,
+            raw_input=@acp_v2.Patch::PatchOmit,
+            raw_output=@acp_v2.Patch::PatchOmit,
           ),
         )
       }
@@ -260,7 +314,7 @@ async fn AcpSession::on_tool_call_start(
 ///|
 async fn AcpSession::on_tool_call_delta(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   content_index : Int32,
   delta : String,
 ) -> Unit {
@@ -274,18 +328,20 @@ async fn AcpSession::on_tool_call_delta(
           let now = @env.now()
           if now >= tool.last_emit_ms + 100 {
             tool.last_emit_ms = now
-            send_update(
+            self.send_update(
               context,
-              self.id,
-              @acp.SessionUpdate::ToolCallUpdate(
-                make_tool_update(
-                  id,
-                  Some(@acp.ToolCallStatus::Pending),
-                  None,
-                  None,
-                  Some(parse_partial_args(tool.args_text.to_string())),
-                  None,
+              tool_call_update(
+                id,
+                title=@acp_v2.Patch::PatchOmit,
+                kind=@acp_v2.Patch::PatchOmit,
+                status=@acp_v2.Patch::PatchSet(
+                  @acp_v2.ToolCallStatus::ToolPending,
                 ),
+                content=@acp_v2.Patch::PatchOmit,
+                raw_input=@acp_v2.Patch::PatchSet(
+                  parse_partial_args(tool.args_text.to_string()),
+                ),
+                raw_output=@acp_v2.Patch::PatchOmit,
               ),
             )
           }
@@ -297,7 +353,7 @@ async fn AcpSession::on_tool_call_delta(
 ///|
 async fn AcpSession::on_tool_call_end(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   content_index : Int32,
   call : @agent_loop.ToolCall,
 ) -> Unit {
@@ -306,32 +362,33 @@ async fn AcpSession::on_tool_call_end(
   if !tool.announced {
     tool.announced = true
     tool.last_emit_ms = @env.now()
-    send_update(
+    self.send_update(
       context,
-      self.id,
-      @acp.SessionUpdate::ToolCall(
-        make_tool_call(
-          call.id,
+      tool_call_update(
+        call.id,
+        title=@acp_v2.Patch::PatchSet(
           tool_title(call.name, Some(call.arguments)),
-          tool_kind(call.name),
-          @acp.ToolCallStatus::Pending,
-          Some(call.arguments),
         ),
+        kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+        status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolPending),
+        content=@acp_v2.Patch::PatchOmit,
+        raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+        raw_output=@acp_v2.Patch::PatchOmit,
       ),
     )
   } else {
-    send_update(
+    self.send_update(
       context,
-      self.id,
-      @acp.SessionUpdate::ToolCallUpdate(
-        make_tool_update(
-          call.id,
-          Some(@acp.ToolCallStatus::Pending),
-          Some(tool_title(call.name, Some(call.arguments))),
-          None,
-          Some(call.arguments),
-          None,
+      tool_call_update(
+        call.id,
+        title=@acp_v2.Patch::PatchSet(
+          tool_title(call.name, Some(call.arguments)),
         ),
+        kind=@acp_v2.Patch::PatchOmit,
+        status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolPending),
+        content=@acp_v2.Patch::PatchOmit,
+        raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+        raw_output=@acp_v2.Patch::PatchOmit,
       ),
     )
   }
@@ -340,7 +397,7 @@ async fn AcpSession::on_tool_call_end(
 ///|
 async fn AcpSession::handle_assistant_end(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   message : @agent_loop.AssistantMessage,
 ) -> Unit {
   self.last_stop = Some(message.stop_reason)
@@ -359,17 +416,20 @@ async fn AcpSession::handle_assistant_end(
           let tool = self.find_or_create_tool(call.id, call.name)
           if !tool.announced {
             tool.announced = true
-            send_update(
+            self.send_update(
               context,
-              self.id,
-              @acp.SessionUpdate::ToolCall(
-                make_tool_call(
-                  call.id,
+              tool_call_update(
+                call.id,
+                title=@acp_v2.Patch::PatchSet(
                   tool_title(call.name, Some(call.arguments)),
-                  tool_kind(call.name),
-                  @acp.ToolCallStatus::Pending,
-                  Some(call.arguments),
                 ),
+                kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+                status=@acp_v2.Patch::PatchSet(
+                  @acp_v2.ToolCallStatus::ToolPending,
+                ),
+                content=@acp_v2.Patch::PatchOmit,
+                raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+                raw_output=@acp_v2.Patch::PatchOmit,
               ),
             )
           }
@@ -382,38 +442,39 @@ async fn AcpSession::handle_assistant_end(
 ///|
 async fn AcpSession::handle_tool_execution_start(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   call : @agent_loop.ToolCall,
 ) -> Unit {
   let tool = self.find_or_create_tool(call.id, call.name)
   if tool.announced {
-    send_update(
+    self.send_update(
       context,
-      self.id,
-      @acp.SessionUpdate::ToolCallUpdate(
-        make_tool_update(
-          call.id,
-          Some(@acp.ToolCallStatus::InProgress),
-          Some(tool_title(call.name, Some(call.arguments))),
-          None,
-          Some(call.arguments),
-          None,
+      tool_call_update(
+        call.id,
+        title=@acp_v2.Patch::PatchSet(
+          tool_title(call.name, Some(call.arguments)),
         ),
+        kind=@acp_v2.Patch::PatchOmit,
+        status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolInProgress),
+        content=@acp_v2.Patch::PatchOmit,
+        raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+        raw_output=@acp_v2.Patch::PatchOmit,
       ),
     )
   } else {
     tool.announced = true
-    send_update(
+    self.send_update(
       context,
-      self.id,
-      @acp.SessionUpdate::ToolCall(
-        make_tool_call(
-          call.id,
+      tool_call_update(
+        call.id,
+        title=@acp_v2.Patch::PatchSet(
           tool_title(call.name, Some(call.arguments)),
-          tool_kind(call.name),
-          @acp.ToolCallStatus::InProgress,
-          Some(call.arguments),
         ),
+        kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+        status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolInProgress),
+        content=@acp_v2.Patch::PatchOmit,
+        raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+        raw_output=@acp_v2.Patch::PatchOmit,
       ),
     )
   }
@@ -422,29 +483,27 @@ async fn AcpSession::handle_tool_execution_start(
 ///|
 async fn AcpSession::handle_tool_execution_update(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   call : @agent_loop.ToolCall,
   content : Array[@agent_loop.InputMessageContent],
   details : @agent_loop.ToolResultDetail,
 ) -> Unit {
   let _ = self.find_or_create_tool(call.id, call.name)
   let contents = tool_contents(content)
-  send_update(
+  self.send_update(
     context,
-    self.id,
-    @acp.SessionUpdate::ToolCallUpdate(
-      make_tool_update(
-        call.id,
-        Some(@acp.ToolCallStatus::InProgress),
-        None,
-        if contents.is_empty() {
-          None
-        } else {
-          Some(contents)
-        },
-        None,
-        Some(details),
-      ),
+    tool_call_update(
+      call.id,
+      title=@acp_v2.Patch::PatchOmit,
+      kind=@acp_v2.Patch::PatchOmit,
+      status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolInProgress),
+      content=if contents.is_empty() {
+        @acp_v2.Patch::PatchOmit
+      } else {
+        @acp_v2.Patch::PatchSet(contents)
+      },
+      raw_input=@acp_v2.Patch::PatchOmit,
+      raw_output=@acp_v2.Patch::PatchSet(details),
     ),
   )
 }
@@ -466,35 +525,33 @@ fn AcpSession::remove_tool(self : AcpSession, id : String) -> Unit {
 ///|
 async fn AcpSession::handle_tool_execution_end(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
   result : @agent_loop.ToolResultMessage,
 ) -> Unit {
   let id = result.tool_call_id
   let tool = self.find_or_create_tool(id, result.tool_name)
   tool.completed = true
   let contents = tool_contents(result.content)
-  send_update(
+  self.send_update(
     context,
-    self.id,
-    @acp.SessionUpdate::ToolCallUpdate(
-      make_tool_update(
-        id,
-        Some(
-          if result.is_error {
-            @acp.ToolCallStatus::Failed
-          } else {
-            @acp.ToolCallStatus::Completed
-          },
-        ),
-        None,
-        if contents.is_empty() {
-          None
+    tool_call_update(
+      id,
+      title=@acp_v2.Patch::PatchOmit,
+      kind=@acp_v2.Patch::PatchOmit,
+      status=@acp_v2.Patch::PatchSet(
+        if result.is_error {
+          @acp_v2.ToolCallStatus::ToolFailed
         } else {
-          Some(contents)
+          @acp_v2.ToolCallStatus::ToolCompleted
         },
-        None,
-        result.details,
       ),
+      content=if contents.is_empty() {
+        @acp_v2.Patch::PatchOmit
+      } else {
+        @acp_v2.Patch::PatchSet(contents)
+      },
+      raw_input=@acp_v2.Patch::PatchOmit,
+      raw_output=patch_json(result.details),
     ),
   )
   self.remove_tool(id)
@@ -503,22 +560,20 @@ async fn AcpSession::handle_tool_execution_end(
 ///|
 async fn AcpSession::finish_prompt_updates(
   self : AcpSession,
-  context : @acp.AgentContext,
+  context : @acp_v2.SessionContext,
 ) -> Unit {
   for _, tool in self.translation.tools {
     if !tool.completed && tool.announced {
-      send_update(
+      self.send_update(
         context,
-        self.id,
-        @acp.SessionUpdate::ToolCallUpdate(
-          make_tool_update(
-            tool.id,
-            Some(@acp.ToolCallStatus::Failed),
-            None,
-            None,
-            None,
-            None,
-          ),
+        tool_call_update(
+          tool.id,
+          title=@acp_v2.Patch::PatchOmit,
+          kind=@acp_v2.Patch::PatchOmit,
+          status=@acp_v2.Patch::PatchSet(@acp_v2.ToolCallStatus::ToolFailed),
+          content=@acp_v2.Patch::PatchOmit,
+          raw_input=@acp_v2.Patch::PatchOmit,
+          raw_output=@acp_v2.Patch::PatchOmit,
         ),
       )
     }
@@ -527,185 +582,127 @@ async fn AcpSession::finish_prompt_updates(
 }
 
 ///|
-fn prompt_content_blocks(
-  blocks : Array[@acp.ContentBlock],
-) -> Array[@agent_loop.InputMessageContent] {
-  let content : Array[@agent_loop.InputMessageContent] = []
-  for block in blocks {
-    match block {
-      @acp.ContentBlock::Text(text) =>
-        content.push(@agent_loop.InputMessageContent::Text(text.text))
-      @acp.ContentBlock::Image(image) =>
-        content.push(
-          @agent_loop.InputMessageContent::Image(
-            data=image.data,
-            mime_type=image.mime_type,
-          ),
-        )
-      @acp.ContentBlock::ResourceLink(link) =>
-        content.push(
-          @agent_loop.InputMessageContent::Text("\n[Context] \{link.uri}"),
-        )
-      @acp.ContentBlock::Resource(resource) =>
-        match resource.resource {
-          @acp.EmbeddedResourceResource::Text(text) =>
-            content.push(
-              @agent_loop.InputMessageContent::Text(
-                "\n[Embedded Context] \{text.uri}\n\{text.text}",
-              ),
-            )
-          @acp.EmbeddedResourceResource::Blob(blob) =>
-            content.push(
-              @agent_loop.InputMessageContent::Text(
-                "\n[Embedded Context] \{blob.uri}",
-              ),
-            )
-        }
-      @acp.ContentBlock::Audio(audio) =>
-        content.push(
-          @agent_loop.InputMessageContent::Text(
-            "\n[Audio] (\{audio.mime_type}) not supported",
-          ),
-        )
-    }
-  }
-  content
-}
-
-///|
-async fn AcpSession::run_prompt(
+async fn AcpSession::submit_prompt(
   self : AcpSession,
-  context : @acp.AgentContext,
-  params : @acp.PromptParams,
-) -> @acp.PromptResult {
-  self.cancelled = false
-  self.last_stop = None
-  self.last_error = None
-  self.translation = TranslationState::TranslationState()
-  defer {
-    self.stream = None
-  }
-  let message : @agent_loop.UserMessage = {
-    content: prompt_content_blocks(params.prompt),
-    timestamp: @env.now(),
-  }
-  let outcome : Result[Unit, Error] = try {
-    @async.with_task_group(group => {
-      let stream = DeltaStream::new(group, context, self.id)
-      self.stream = Some(stream)
-      defer @async.protect_from_cancel(() => stream.flush())
-      self.session.prompt([message])
-    })
-    Ok(())
-  } catch {
-    err => Err(err)
-  }
-  self.finish_prompt_updates(context)
-  match outcome {
-    Err(err) => raise @acp.HandlerError::Application(message=err.to_string())
-    Ok(_) => ()
-  }
-  if self.cancelled ||
-    (match self.last_stop {
-      Some(@agent_loop.StopReason::Aborted) => true
-      _ => false
-    }) {
-    return {
-      stop_reason: @acp.StopReason::Cancelled,
-      meta: @acp.ProtocolNullable::Omitted,
-    }
-  }
-  match self.last_error {
-    Some(message) => raise @acp.HandlerError::Application(message~)
+  context : @acp_v2.SessionContext,
+  params : @acp_v2.PromptParams,
+) -> @acp_v2.PromptResult {
+  match params.idempotency_key {
+    Some(key) =>
+      match self.idempotency.get(key) {
+        Some(message_id) => return { message_id, }
+        None => ()
+      }
     None => ()
   }
-  let stop_reason = match self.last_stop {
-    Some(@agent_loop.StopReason::Length) => @acp.StopReason::MaxTokens
-    _ => @acp.StopReason::EndTurn
+  let message_id = self.new_message_id("msg_user")
+  match params.idempotency_key {
+    Some(key) => self.idempotency.set(key, message_id)
+    None => ()
   }
-  { stop_reason, meta: @acp.ProtocolNullable::Omitted, }
-}
-
-///|
-fn AcpSession::remove_pending(self : AcpSession, id : Int32) -> Unit {
-  for index, pending in self.pending {
-    if pending.id == id {
-      ignore(self.pending.remove(index))
-      break
-    }
-  }
-}
-
-///|
-async fn AcpSession::queue_prompt(
-  self : AcpSession,
-  context : @acp.AgentContext,
-  params : @acp.PromptParams,
-) -> @acp.PromptResult {
   let pending = PendingPrompt::{
-    id: self.next_prompt_id,
     context,
-    params,
-    gate: @aqueue.Queue(kind=@aqueue.Unbounded),
+    content: content_blocks_from_prompt(params.prompt),
     cancelled: false,
   }
-  self.next_prompt_id += 1
-  defer (if !self.active &&
-    self.pending.is_empty() &&
-    self.drained is Some(drained) {
-    ignore(drained.try_put(()) catch { _ => false })
-  })
   self.pending.push(pending)
-  while true {
-    if pending.cancelled {
-      self.remove_pending(pending.id)
-      if !self.active && self.pending.length() > 0 {
-        ignore(self.pending[0].gate.try_put(()) catch { _ => false })
-      }
-      return {
-        stop_reason: @acp.StopReason::Cancelled,
-        meta: @acp.ProtocolNullable::Omitted,
-      }
-    }
-    if !self.active &&
-      self.pending.length() > 0 &&
-      self.pending[0].id == pending.id {
-      ignore(self.pending.remove(0))
-      break
-    }
-    errdefer {
-      self.remove_pending(pending.id)
-      if !self.active && self.pending.length() > 0 {
-        ignore(self.pending[0].gate.try_put(()) catch { _ => false })
-      }
-    }
-    pending.gate.get()
+  context.session_update(
+    @acp_v2.SessionUpdate::UserMessage(message_id~, content=params.prompt),
+  )
+  if !self.active {
+    self.active = true
+    context.spawn(async fn() { self.run_queue() })
   }
-  self.active = true
-  defer {
-    self.active = false
-    if self.pending.length() > 0 {
-      ignore(self.pending[0].gate.try_put(()) catch { _ => false })
-    }
-  }
-  self.run_prompt(pending.context, pending.params)
+  { message_id, }
 }
 
 ///|
-async fn AcpSession::cancel(
-  self : AcpSession,
-  context : @acp.AgentContext,
-) -> Unit {
-  let had_queued = self.pending.length() > 0
-  self.cancel_prompts()
-  if had_queued {
-    send_update(
-      context,
-      self.id,
-      @acp.SessionUpdate::AgentMessageChunk(
-        content_chunk(text_block("Cleared queued prompts.")),
+async fn AcpSession::run_queue(self : AcpSession) -> Unit {
+  while self.pending.length() > 0 {
+    let pending = self.pending[0]
+    ignore(self.pending.remove(0))
+    if pending.cancelled {
+      pending.context.complete_cancelled()
+      continue
+    }
+    let context = pending.context
+    self.cancelled = false
+    self.last_stop = None
+    self.last_error = None
+    self.translation = TranslationState::TranslationState()
+    self.thought_message_id = None
+    self.text_message_id = None
+    context.session_update(
+      @acp_v2.SessionUpdate::StateUpdate(
+        state=@acp_v2.SessionState::StateRunning,
+        stop_reason=None,
+        error=None,
       ),
     )
+    if self.cancelled {
+      context.session_update(
+        @acp_v2.SessionUpdate::StateUpdate(
+          state=@acp_v2.SessionState::StateIdle,
+          stop_reason=Some(@acp_v2.StopReason::StopCancelled),
+          error=None,
+        ),
+      )
+      continue
+    }
+    let message : @agent_loop.UserMessage = {
+      content: pending.content,
+      timestamp: @env.now(),
+    }
+    let outcome : Result[Unit, Error] = try {
+      @async.with_task_group(group => {
+        let stream = DeltaStream::new(group, context)
+        self.stream = Some(stream)
+        defer @async.protect_from_cancel(() => stream.flush())
+        self.session.prompt([message])
+      })
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    self.stream = None
+    self.finish_prompt_updates(context)
+    match outcome {
+      Err(err) => self.last_error = Some(err.to_string())
+      Ok(_) => ()
+    }
+    let (stop_reason, error_info) = if self.cancelled ||
+      (match self.last_stop {
+        Some(@agent_loop.StopReason::Aborted) => true
+        _ => false
+      }) {
+      (@acp_v2.StopReason::StopCancelled, None)
+    } else {
+      match self.last_error {
+        Some(message) =>
+          (
+            @acp_v2.StopReason::StopError,
+            Some(@acp_v2.ErrorInfo::{ code: -32603, message, }),
+          )
+        None =>
+          match self.last_stop {
+            Some(@agent_loop.StopReason::Length) =>
+              (@acp_v2.StopReason::StopMaxTokens, None)
+            _ => (@acp_v2.StopReason::StopEndTurn, None)
+          }
+      }
+    }
+    context.session_update(
+      @acp_v2.SessionUpdate::StateUpdate(
+        state=@acp_v2.SessionState::StateIdle,
+        stop_reason=Some(stop_reason),
+        error=error_info,
+      ),
+    )
+  }
+  self.active = false
+  match self.drained {
+    Some(drained) => ignore(drained.try_put(()) catch { _ => false })
+    None => ()
   }
 }
 
@@ -715,6 +712,13 @@ fn AcpSession::cancel_prompts(self : AcpSession) -> Unit {
   self.session.abort()
   for pending in self.pending {
     pending.cancelled = true
-    ignore(pending.gate.try_put(()) catch { _ => false })
   }
+}
+
+///|
+fn AcpSession::cancel(
+  self : AcpSession,
+  _context : @acp_v2.SessionContext,
+) -> Unit {
+  self.cancel_prompts()
 }
