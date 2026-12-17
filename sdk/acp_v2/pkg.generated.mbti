@@ -8,7 +8,7 @@ import {
 }
 
 // Values
-pub fn agent_spec(info~ : Implementation, new_session~ : async (NewSessionParams) -> NewSessionResult, resume_session~ : async (SessionContext, ResumeSessionParams) -> ResumeSessionResult, list_sessions~ : async (ListSessionsParams) -> ListSessionsResult, close_session~ : async (SessionContext, CloseSessionParams) -> Unit, prompt~ : async (SessionContext, PromptParams) -> PromptResult, cancel? : (SessionContext, CancelParams) -> Unit, on_close? : () -> Unit, prompt_image? : Bool, prompt_embedded_context? : Bool) -> AgentSpec
+pub fn agent_spec(info~ : Implementation, new_session~ : async (NewSessionParams) -> NewSessionResult, resume_session~ : async (SessionContext, ResumeSessionParams) -> ResumeSessionResult, list_sessions~ : async (ListSessionsParams) -> ListSessionsResult, close_session~ : async (SessionContext, CloseSessionParams) -> Unit, prompt~ : async (SessionContext, PromptParams) -> PromptResult, cancel? : (SessionContext, CancelParams) -> Unit, on_close? : async () -> Unit, prompt_image? : Bool, prompt_embedded_context? : Bool) -> AgentSpec
 
 pub fn error_code(AcpError) -> Int32
 
@@ -72,7 +72,7 @@ pub struct AgentSpec {
   close_session : async (SessionContext, CloseSessionParams) -> Unit
   prompt : async (SessionContext, PromptParams) -> PromptResult
   cancel : (SessionContext, CancelParams) -> Unit
-  on_close : () -> Unit
+  on_close : async () -> Unit
 }
 pub fn AgentSpec::info(Self) -> Implementation
 

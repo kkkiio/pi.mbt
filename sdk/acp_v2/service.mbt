@@ -53,7 +53,7 @@ pub struct AgentSpec {
   close_session : async (SessionContext, CloseSessionParams) -> Unit
   prompt : async (SessionContext, PromptParams) -> PromptResult
   cancel : (SessionContext, CancelParams) -> Unit
-  on_close : () -> Unit
+  on_close : async () -> Unit
 }
 
 ///|
@@ -68,7 +68,7 @@ pub fn agent_spec(
   cancel~ : (SessionContext, CancelParams) -> Unit = fn(_context, _params) {
     ()
   },
-  on_close~ : () -> Unit = fn() { () },
+  on_close~ : async () -> Unit = async fn() { @async.pause() },
   prompt_image~ : Bool = false,
   prompt_embedded_context~ : Bool = false,
 ) -> AgentSpec {

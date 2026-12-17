@@ -40,6 +40,7 @@ priv struct AcpSession {
   mut translation : TranslationState
   mut thought_message_id : String?
   mut text_message_id : String?
+  message_nonce : String
   idempotency : Map[String, String]
 }
 
@@ -62,6 +63,7 @@ fn AcpSession::AcpSession(
     translation: TranslationState::TranslationState(),
     thought_message_id: None,
     text_message_id: None,
+    message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
     idempotency: Map([]),
   }
   acp_session.session.subscribe(event => acp_session.on_event(event))
@@ -71,7 +73,7 @@ fn AcpSession::AcpSession(
 ///|
 fn AcpSession::new_message_id(self : AcpSession, prefix : String) -> String {
   self.next_message_seq += 1
-  "\{prefix}-\{self.next_message_seq}"
+  "\{prefix}-\{self.message_nonce}-\{self.next_message_seq}"
 }
 
 ///|
@@ -82,12 +84,6 @@ async fn AcpSession::close(self : AcpSession) -> Unit {
     self.drained = Some(drained)
     @async.protect_from_cancel(async fn() { drained.get() })
   }
-  (self.close_journal)()
-}
-
-///|
-fn AcpSession::close_sync(self : AcpSession) -> Unit {
-  self.cancel_prompts()
   (self.close_journal)()
 }
 

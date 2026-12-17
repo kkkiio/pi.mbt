@@ -360,9 +360,9 @@ async fn ServerState::close_session(
 }
 
 ///|
-fn ServerState::close_all_sync(self : ServerState) -> Unit {
+async fn ServerState::close_all(self : ServerState) -> Unit {
   for _, session in self.sessions {
-    session.close_sync()
+    session.close()
   }
   self.sessions.clear()
 }
@@ -391,7 +391,7 @@ pub async fn serve(config : AcpConfig) -> Unit {
       state.prompt(context, params)
     },
     cancel=fn(context, params) { state.cancel(context, params) },
-    on_close=fn() { state.close_all_sync() },
+    on_close=async fn() { state.close_all() },
   )
   @acp_v2.serve(spec)
 }
