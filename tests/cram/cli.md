@@ -275,6 +275,13 @@ $ node tests/cram/testdata/acp-v1-cli.mjs
 acp-v1-contract-ok
 ```
 
+取消正在运行的 v1 prompt 时，排队中的 prompt 也必须结束，避免 `session/prompt` 永久挂起：
+
+```mooncram
+$ node tests/cram/testdata/acp-v1-cancel-cli.mjs
+acp-v1-cancel-contract-ok
+```
+
 ## ACP prompt 队列与取消
 
 同一 session 上并发 `session/prompt` 返回各自的 messageId 并按 FIFO 串行执行；

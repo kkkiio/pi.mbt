@@ -622,6 +622,7 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
     let pending = self.pending[0]
     ignore(self.pending.remove(0))
     if pending.cancelled {
+      pending.context.complete_cancelled()
       continue
     }
     let context = pending.context

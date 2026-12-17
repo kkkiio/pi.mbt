@@ -85,6 +85,22 @@ pub async fn SessionContext::session_update(
 }
 
 ///|
+/// Completes a queued prompt as cancelled for ACP v1 clients without emitting an update.
+pub fn SessionContext::complete_cancelled(self : SessionContext) -> Unit {
+  if self.state.protocol_version == 1 {
+    match self.state.completion {
+      Some(queue) =>
+        ignore(
+          queue.try_put({ stop_reason: Some(StopCancelled), error: None, }) catch {
+            _ => false
+          },
+        )
+      None => ()
+    }
+  }
+}
+
+///|
 async fn SessionContext::wait_idle(self : SessionContext) -> TurnCompletion {
   match self.state.completion {
     Some(queue) =>

@@ -195,6 +195,7 @@ pub struct SessionContext {
   // private fields
 }
 pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32) -> Self
+pub fn SessionContext::complete_cancelled(Self) -> Unit
 pub fn SessionContext::session_id(Self) -> String
 pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit
 pub fn SessionContext::spawn(Self, async () -> Unit) -> Unit
