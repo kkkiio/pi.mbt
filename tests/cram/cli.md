@@ -265,8 +265,9 @@ acp-contract-ok
 
 ## ACP plan 工具
 
-`pim acp` 注册 `plan` 工具:模型把完整计划以 Markdown 记录,工具写入
-`<session>/plans/<slug>-plan.md` 并以 v2 `plan_update`(markdown + path)上报,
+`pim acp` 注册 `plan` 工具:模型把完整计划以 Markdown 记录,工具写入按
+session 隔离的 `<session>/plans/<session-id>/<slug>-plan.md` 并以 v2
+`plan_update`(markdown + 绝对 path)上报,
 客户端呈现给用户审查;v1 没有 plan 渠道,同一内容降级为 `agent_message_chunk`,
 工具集不随连接版本分叉。`session/resume` / `session/load` 重放时从 journal
 重新派发 `plan_update`。

@@ -159,7 +159,7 @@ try {
     "idle state update",
   );
   const updates = client.updates(session.sessionId);
-  const planPath = join(dir, "sessions", "plans", "refactor-auth-plan.md");
+  const planPath = join(dir, "sessions", "plans", session.sessionId, "refactor-auth-plan.md");
   const planUpdates = updates.filter(u => u.sessionUpdate === "plan_update");
   assert.equal(planUpdates.length, 1);
   assert.equal(planUpdates[0].plan.type, "markdown");
@@ -171,6 +171,9 @@ try {
   assert.ok(updates.some(u =>
     u.sessionUpdate === "tool_call_update" &&
     u.rawInput && JSON.stringify(u.rawInput).includes("Refactor Auth")));
+  assert.ok(updates.some(u =>
+    u.sessionUpdate === "tool_call_update" && u.rawInput &&
+    u.rawInput.title === planTitle && u.rawInput.content === planContent));
   await client.close();
 
   const resumed = new AcpClient({
@@ -205,6 +208,10 @@ try {
   assert.ok(v1Updates.some(u => u.sessionUpdate === "agent_message_chunk" && u.content.text === planContent));
   assert.ok(v1Updates.some(u =>
     u.sessionUpdate === "tool_call" && u.toolCallId === "call_plan" && u.status === "pending"));
+  assert.equal(readFileSync(planPath, "utf8"), planContent);
+  const v1PlanPath = join(dir, "sessions", "plans", v1Session.sessionId, "refactor-auth-plan.md");
+  assert.ok(existsSync(v1PlanPath));
+  assert.notEqual(v1PlanPath, planPath);
   await v1.close();
 
   const v1Resumed = new AcpClient({ protocolVersion: 1, clientCapabilities: {} });

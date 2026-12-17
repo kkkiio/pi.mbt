@@ -9,7 +9,7 @@ import {
 // Values
 pub const PLAN_TOOL_NAME : String = "plan"
 
-pub fn new_plan_tool_definition(String?) -> @tools.ToolDefinition
+pub fn new_plan_tool_definition(String?, String) -> @tools.ToolDefinition
 
 pub async fn serve(AcpConfig) -> Unit
 

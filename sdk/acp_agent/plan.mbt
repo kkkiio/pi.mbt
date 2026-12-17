@@ -40,9 +40,9 @@ fn plan_file_name(title : String) -> String {
 }
 
 ///|
-fn plans_dir_path(session_dir : String?) -> String? {
+fn plans_dir_path(session_dir : String?, session_id : String) -> String? {
   match session_dir {
-    Some(dir) => Some("\{dir}/plans")
+    Some(dir) => Some("\{dir}/plans/\{session_id}")
     None => None
   }
 }
@@ -50,7 +50,14 @@ fn plans_dir_path(session_dir : String?) -> String? {
 ///|
 fn plan_file_path(plans_dir : String?, title : String) -> String? {
   match plans_dir {
-    Some(dir) => Some("\{dir}/\{plan_file_name(title)}")
+    Some(dir) => {
+      let path = "\{dir}/\{plan_file_name(title)}"
+      if path.has_prefix("/") {
+        Some(path)
+      } else {
+        Some("\{@env.current_dir().unwrap_or(".")}/\{path}")
+      }
+    }
     None => None
   }
 }
@@ -79,14 +86,20 @@ fn plan_session_update(
 }
 
 ///|
-/// Builds the `plan` tool bound to one session directory.
-/// `session_dir` resolves the `<dir>/plans` draft area; `None` disables
-/// the file write and the plan travels without a path.
-pub fn new_plan_tool_definition(session_dir : String?) -> @tools.ToolDefinition {
-  let plans_dir = plans_dir_path(session_dir)
+/// Builds the `plan` tool bound to one session.
+/// `session_dir` resolves the `<dir>/plans/<session_id>` draft area and
+/// `session_id` scopes it so concurrent sessions never share plan files;
+/// `None` session persistence disables the file write and the plan
+/// travels without a path.
+pub fn new_plan_tool_definition(
+  session_dir : String?,
+  session_id : String,
+) -> @tools.ToolDefinition {
+  let plans_dir = plans_dir_path(session_dir, session_id)
   @tools.ToolDefinition::new(
     name=PLAN_TOOL_NAME,
     label="Plan",
+    exposure=@tools.ToolExposure::ModelOnly,
     prompt_guidelines=[
       "When asked to research and produce a plan, call `plan` with the complete plan in Markdown, then stop and wait for review",
     ],
