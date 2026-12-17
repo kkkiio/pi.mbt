@@ -596,19 +596,19 @@ async fn AcpSession::submit_prompt(
     None => ()
   }
   let message_id = self.new_message_id("msg_user")
-  context.session_update(
-    @acp_v2.SessionUpdate::UserMessage(message_id~, content=params.prompt),
-  )
+  match params.idempotency_key {
+    Some(key) => self.idempotency.set(key, message_id)
+    None => ()
+  }
   let pending = PendingPrompt::{
     context,
     content: content_blocks_from_prompt(params.prompt),
     cancelled: false,
   }
   self.pending.push(pending)
-  match params.idempotency_key {
-    Some(key) => self.idempotency.set(key, message_id)
-    None => ()
-  }
+  context.session_update(
+    @acp_v2.SessionUpdate::UserMessage(message_id~, content=params.prompt),
+  )
   if !self.active {
     self.active = true
     context.spawn(async fn() { self.run_queue() })
@@ -625,6 +625,12 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
       continue
     }
     let context = pending.context
+    self.cancelled = false
+    self.last_stop = None
+    self.last_error = None
+    self.translation = TranslationState::TranslationState()
+    self.thought_message_id = None
+    self.text_message_id = None
     context.session_update(
       @acp_v2.SessionUpdate::StateUpdate(
         state=@acp_v2.SessionState::StateRunning,
@@ -632,12 +638,16 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
         error=None,
       ),
     )
-    self.cancelled = false
-    self.last_stop = None
-    self.last_error = None
-    self.translation = TranslationState::TranslationState()
-    self.thought_message_id = None
-    self.text_message_id = None
+    if self.cancelled {
+      context.session_update(
+        @acp_v2.SessionUpdate::StateUpdate(
+          state=@acp_v2.SessionState::StateIdle,
+          stop_reason=Some(@acp_v2.StopReason::StopCancelled),
+          error=None,
+        ),
+      )
+      continue
+    }
     let message : @agent_loop.UserMessage = {
       content: pending.content,
       timestamp: @env.now(),
