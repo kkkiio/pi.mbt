@@ -1,9 +1,23 @@
 ///|
+priv struct TurnCompletion {
+  stop_reason : StopReason?
+  error : ErrorInfo?
+}
+
+///|
+priv struct ContextState {
+  protocol_version : Int32
+  seen_tools : Set[String]
+  completion : @aqueue.Queue[TurnCompletion]?
+}
+
+///|
 /// Per-session context handed to agent handlers for updates and background work.
 pub struct SessionContext {
   priv client : @jsonrpc.Client
   priv session_id : String
   priv group : @async.TaskGroup
+  priv state : ContextState
 }
 
 ///|
@@ -12,8 +26,22 @@ pub fn SessionContext::SessionContext(
   client : @jsonrpc.Client,
   session_id : String,
   group : @async.TaskGroup,
+  protocol_version : Int32,
 ) -> SessionContext {
-  { client, session_id, group, }
+  {
+    client,
+    session_id,
+    group,
+    state: {
+      protocol_version,
+      seen_tools: Set([]),
+      completion: if protocol_version == 1 {
+        Some(@aqueue.Queue(kind=@aqueue.Unbounded))
+      } else {
+        None
+      },
+    },
+  }
 }
 
 ///|
@@ -23,13 +51,48 @@ pub fn SessionContext::session_id(self : SessionContext) -> String {
 }
 
 ///|
-/// Sends one `session/update` notification for this session.
+/// Sends one `session/update` notification for this session, translating to v1 when needed.
 pub async fn SessionContext::session_update(
   self : SessionContext,
   update : SessionUpdate,
 ) -> Unit {
-  let params = session_update_params_json(self.session_id, update)
-  self.client.notify(method_="session/update", params~)
+  if self.state.protocol_version == 1 {
+    let completion = match update {
+      StateUpdate(state=StateIdle, stop_reason~, error~) =>
+        Some({ stop_reason, error, })
+      _ => None
+    }
+    let updates = v1_session_updates(
+      self.session_id,
+      update,
+      self.state.seen_tools,
+    )
+    for params in updates {
+      self.client.notify(method_="session/update", params~)
+    }
+    match completion {
+      Some(done) =>
+        match self.state.completion {
+          Some(queue) => ignore(queue.try_put(done) catch { _ => false })
+          None => ()
+        }
+      None => ()
+    }
+  } else {
+    let params = session_update_params_json(self.session_id, update)
+    self.client.notify(method_="session/update", params~)
+  }
+}
+
+///|
+async fn SessionContext::wait_idle(self : SessionContext) -> TurnCompletion {
+  match self.state.completion {
+    Some(queue) =>
+      queue.get() catch {
+        _ => { stop_reason: Some(StopEndTurn), error: None, }
+      }
+    None => { stop_reason: Some(StopEndTurn), error: None, }
+  }
 }
 
 ///|

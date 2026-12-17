@@ -251,7 +251,7 @@ $ node tests/cram/testdata/json-cli.mjs bash,web_fetch > /dev/null
 
 ## ACP agent 契约
 
-`pim acp` 通过 stdio 走 ACP v2。离线桩覆盖：v2 initialize（v1 请求被拒绝）、
+`pim acp` 通过 stdio 走 ACP v2。离线桩覆盖：v2 initialize（不支持的协议版本被拒绝）、
 session/new、session/prompt（返回 messageId，随后以 state_update running/idle、
 带 messageId 的 message chunk 和 tool_call_update 上报）、session/resume
 重放历史与 replay_complete（含慢客户端背压）、session/list 按 cwd 过滤并按文件
@@ -261,6 +261,18 @@ global context。
 ```mooncram
 $ node tests/cram/testdata/acp-cli.mjs
 acp-contract-ok
+```
+
+## ACP v1 兼容
+
+当前 Zed 稳定版仍以 ACP v1 连接；同一个 `pim acp` 按 initialize 请求版本分流。
+离线桩验证 v1 initialize 能力、`session/new`、阻塞式 `session/prompt` stopReason、
+v1 `user_message_chunk` / `agent_message_chunk` / `tool_call` / `tool_call_update`、
+`session/load` 重放和 `session/list`：
+
+```mooncram
+$ node tests/cram/testdata/acp-v1-cli.mjs
+acp-v1-contract-ok
 ```
 
 ## ACP prompt 队列与取消

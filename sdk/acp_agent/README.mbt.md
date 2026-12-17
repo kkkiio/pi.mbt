@@ -34,4 +34,4 @@ let config = @acp_agent.AcpConfig::AcpConfig(
 
 A `session/prompt` request immediately creates a user `messageId` and returns `PromptResult { message_id }`. Accepted prompts are queued per session and executed in FIFO order. Each turn emits `state_update running`, streamed message/thought chunks, tool-call patch updates, and a final `state_update idle` with `stopReason` (`end_turn`, `max_tokens`, `cancelled`, or `error`). `session/cancel` aborts the active turn and drops queued prompts; `session/close` and `session/resume` cancel active work before releasing or replacing the session.
 
-Model/provider selection is fixed per agent process; session configuration options are not advertised, so models do not change inside a session.
+Model/provider selection is fixed per agent process; session configuration options are not advertised, so models do not change inside a session. The same adapter serves ACP v2 clients (Devin, Zed `acp-beta`) and ACP v1 clients (stock Zed 1.33) through `sdk/acp_v2` protocol-version routing.

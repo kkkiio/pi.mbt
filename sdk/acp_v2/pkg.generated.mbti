@@ -5,6 +5,7 @@ import {
   "KKKIIO/pi/sdk/jsonrpc",
   "moonbitlang/core/async",
   "moonbitlang/core/json",
+  "moonbitlang/core/set",
 }
 
 // Values
@@ -15,6 +16,8 @@ pub fn error_code(AcpError) -> Int32
 pub fn error_message(AcpError) -> String
 
 pub fn initialize_result_json(InitializeResult) -> @json.Json
+
+pub fn initialize_result_v1_json(Implementation, Bool, Bool) -> @json.Json
 
 pub fn list_sessions_result_json(ListSessionsResult) -> @json.Json
 
@@ -28,13 +31,19 @@ pub fn parse_initialize_params(@json.Json) -> InitializeParams raise AcpError
 
 pub fn parse_list_sessions_params(@json.Json) -> ListSessionsParams
 
+pub fn parse_load_session_params(@json.Json) -> LoadSessionParamsV1 raise AcpError
+
 pub fn parse_new_session_params(@json.Json) -> NewSessionParams raise AcpError
 
 pub fn parse_prompt_params(@json.Json) -> PromptParams raise AcpError
 
+pub fn parse_protocol_version(@json.Json) -> Int32 raise AcpError
+
 pub fn parse_resume_session_params(@json.Json) -> ResumeSessionParams raise AcpError
 
 pub fn prompt_result_json(PromptResult) -> @json.Json
+
+pub fn prompt_result_v1_json(StopReason) -> @json.Json
 
 pub fn resume_session_result_json(ResumeSessionResult) -> @json.Json
 
@@ -43,6 +52,8 @@ pub async fn serve(AgentSpec) -> Unit
 pub fn session_update_json(SessionUpdate) -> @json.Json
 
 pub fn session_update_params_json(String, SessionUpdate) -> @json.Json
+
+pub fn v1_session_updates(String, SessionUpdate, @set.Set[String]) -> Array[@json.Json]
 
 // Errors
 pub(all) suberror AcpError {
@@ -132,6 +143,11 @@ pub(all) struct ListSessionsResult {
   next_cursor : String?
 }
 
+pub(all) struct LoadSessionParamsV1 {
+  session_id : String
+  cwd : String
+}
+
 pub(all) struct NewSessionParams {
   cwd : String
   additional_directories : Array[String]
@@ -178,7 +194,7 @@ pub(all) struct ResumeSessionResult {
 pub struct SessionContext {
   // private fields
 }
-pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup) -> Self
+pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32) -> Self
 pub fn SessionContext::session_id(Self) -> String
 pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit
 pub fn SessionContext::spawn(Self, async () -> Unit) -> Unit

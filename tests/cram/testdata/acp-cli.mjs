@@ -312,12 +312,13 @@ try {
   await resumed.request("session/close", { sessionId: empty.sessionId });
   await resumed.close();
 
-  const v1client = new AcpClient();
-  await assert.rejects(v1client.request("initialize", {
-    protocolVersion: 1,
-    clientCapabilities: {},
+  const v3client = new AcpClient();
+  await assert.rejects(v3client.request("initialize", {
+    protocolVersion: 3,
+    info: { name: "future", version: "1.0" },
+    capabilities: {},
   }), /unsupported protocol version/);
-  await v1client.close();
+  await v3client.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");
 } finally {

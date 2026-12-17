@@ -3,6 +3,7 @@ import {
   "moonbitlang/core/async",
   "moonbitlang/core/async/stdio",
   "moonbitlang/core/async/io",
+  "moonbitlang/core/async/aqueue",
   "moonbitlang/core/json",
 }
 
@@ -13,5 +14,7 @@ options(
     "moonbitlang/core/async",
     "moonbitlang/core/async/stdio",
     "moonbitlang/core/async/io",
+    "moonbitlang/core/async/aqueue",
+    "moonbitlang/core/async/aqueue",
   ],
 )

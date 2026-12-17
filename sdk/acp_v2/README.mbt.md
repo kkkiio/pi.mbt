@@ -5,6 +5,7 @@ Native ACP v2 protocol model, NDJSON transport, and server state machine for `pi
 ## Files
 
 - `protocol.mbt` — ACP v2 wire types, JSON codecs, and protocol semantics (message ids, state updates, tool-call patch updates, content blocks, slash-command metadata). Decoding is intentionally tolerant of unknown extension fields and uses JSON pattern matching instead of closed-schema validation.
+- `protocol_v1.mbt` — ACP v1 compatibility codecs: initialize response, `session/load` parameters, blocking prompt results, and v1 session-update translation (`user_message_chunk`, `tool_call` creation, no `state_update`).
 - `service.mbt` — `AgentSpec` and `SessionContext` interfaces that connect ACP dispatch to an application session implementation.
 - `server.mbt` — JSON-RPC method dispatch, `initialize` negotiation, session lifecycle, prompt acceptance, cancellation notifications, and error-code mapping.
 - `transport.mbt` — newline-delimited JSON transport over `moonbitlang/core/async/stdio` wired to `@jsonrpc.Client`.
@@ -31,7 +32,7 @@ let spec = @acp_v2.agent_spec(
 
 ## Behavior
 
-- Only ACP protocol version 2 is accepted; other versions return JSON-RPC error `-32022`.
+- ACP v2 and a ACP v1 compatibility mode are selected by the initialize `protocolVersion`; unsupported versions return JSON-RPC error `-32022`.
 - `session/resume` with `replayFrom: { "type": "start" }` replays updates before responding and emits `replay_complete`.
 - `session/cancel` is a notification handled by the session implementation.
 - No `session/set_config_option` or model selector is advertised; provider/model selection belongs to the agent process configuration.

@@ -2,11 +2,12 @@
 priv struct ServerState {
   spec : AgentSpec
   mut initialized : Bool
+  mut protocol_version : Int32
 }
 
 ///|
 fn ServerState::ServerState(spec : AgentSpec) -> ServerState {
-  { spec, initialized: false, }
+  { spec, initialized: false, protocol_version: 0, }
 }
 
 ///|
@@ -14,8 +15,9 @@ fn session_context(
   client : @jsonrpc.Client,
   session_id : String,
   group : @async.TaskGroup,
+  protocol_version : Int32,
 ) -> SessionContext {
-  SessionContext::SessionContext(client, session_id, group)
+  SessionContext::SessionContext(client, session_id, group, protocol_version)
 }
 
 ///|
@@ -67,17 +69,33 @@ async fn handle_request(
   let result : Result[Json, Error] = try {
     match method_name {
       "initialize" => {
-        let _parsed = parse_initialize_params(params)
-        state.initialized = true
-        let result : InitializeResult = {
-          protocol_version: 2,
-          info: state.spec.info,
-          capabilities: {
-            prompt_image: state.spec.prompt_image,
-            prompt_embedded_context: state.spec.prompt_embedded_context,
-          },
+        let version = parse_protocol_version(params)
+        if version == 1 {
+          state.protocol_version = 1
+          state.initialized = true
+          Ok(
+            initialize_result_v1_json(
+              state.spec.info,
+              state.spec.prompt_image,
+              state.spec.prompt_embedded_context,
+            ),
+          )
+        } else if version == 2 {
+          let _parsed = parse_initialize_params(params)
+          state.protocol_version = 2
+          state.initialized = true
+          let result : InitializeResult = {
+            protocol_version: 2,
+            info: state.spec.info,
+            capabilities: {
+              prompt_image: state.spec.prompt_image,
+              prompt_embedded_context: state.spec.prompt_embedded_context,
+            },
+          }
+          Ok(initialize_result_json(result))
+        } else {
+          raise AcpError::UnsupportedProtocolVersion(version~)
         }
-        Ok(initialize_result_json(result))
       }
       "session/new" => {
         ensure_initialized(state, method_name)
@@ -85,10 +103,32 @@ async fn handle_request(
         let result = (state.spec.new_session)(parsed)
         Ok(new_session_result_json(result))
       }
+      "session/load" => {
+        ensure_initialized(state, method_name)
+        if state.protocol_version != 1 {
+          raise AcpError::MethodNotFound(method_name~)
+        }
+        let parsed = parse_load_session_params(params)
+        let context = session_context(client, parsed.session_id, group, 1)
+        let resume_params : ResumeSessionParams = {
+          session_id: parsed.session_id,
+          cwd: parsed.cwd,
+          replay_from: Some(ReplayFromStart),
+          additional_directories: [],
+          mcp_servers: None,
+        }
+        let _ = (state.spec.resume_session)(context, resume_params)
+        Ok(Json::empty_object())
+      }
       "session/resume" => {
         ensure_initialized(state, method_name)
         let parsed = parse_resume_session_params(params)
-        let context = session_context(client, parsed.session_id, group)
+        let context = session_context(
+          client,
+          parsed.session_id,
+          group,
+          state.protocol_version,
+        )
         let result = (state.spec.resume_session)(context, parsed)
         Ok(resume_session_result_json(result))
       }
@@ -101,7 +141,12 @@ async fn handle_request(
       "session/close" => {
         ensure_initialized(state, method_name)
         let parsed = parse_close_session_params(params)
-        let context = session_context(client, parsed.session_id, group)
+        let context = session_context(
+          client,
+          parsed.session_id,
+          group,
+          state.protocol_version,
+        )
         (state.spec.close_session)(context, parsed)
         Ok(Json::empty_object())
       }
@@ -109,9 +154,23 @@ async fn handle_request(
         ensure_initialized(state, method_name)
         let parsed = parse_prompt_params(params)
         check_prompt_capabilities(state.spec, parsed.prompt)
-        let context = session_context(client, parsed.session_id, group)
+        let context = session_context(
+          client,
+          parsed.session_id,
+          group,
+          state.protocol_version,
+        )
         let result = (state.spec.prompt)(context, parsed)
-        Ok(prompt_result_json(result))
+        if state.protocol_version == 1 {
+          let done = context.wait_idle()
+          match done.error {
+            Some(error) => raise AcpError::Internal(message=error.message)
+            None =>
+              Ok(prompt_result_v1_json(done.stop_reason.unwrap_or(StopEndTurn)))
+          }
+        } else {
+          Ok(prompt_result_json(result))
+        }
       }
       _ => raise AcpError::MethodNotFound(method_name~)
     }
@@ -174,7 +233,12 @@ fn handle_notification(
         return
       }
       let parsed = parse_cancel_params(params) catch { _ => return }
-      let context = session_context(client, parsed.session_id, group)
+      let context = session_context(
+        client,
+        parsed.session_id,
+        group,
+        state.protocol_version,
+      )
       (state.spec.cancel)(context, parsed)
     }
     _ => ()

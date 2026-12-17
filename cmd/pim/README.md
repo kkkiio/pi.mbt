@@ -48,7 +48,7 @@ pim --no-session --mode json -p "Summarize the latest commit."
 
 ### Connect an ACP client
 
-Configure [Zed](https://zed.dev) (ACP v2 requires the `acp-beta` feature) or Devin to launch `pim acp` over stdio. The client can list, create, resume, and close sessions; stream prompts with `messageId` and `state_update`; cancel turns; and display text, thinking, and tool calls as they arrive.
+Configure [Zed](https://zed.dev) or Devin to launch `pim acp` over stdio. Stock Zed 1.33 connects over the ACP v1 compatibility layer; Devin and Zed with `acp-beta` use native ACP v2. The client can list, create, resume, and close sessions; stream prompts with `messageId` and `state_update`; cancel turns; and display text, thinking, and tool calls as they arrive.
 
 Prompts accepted while a turn is running are queued and run one after another in order; each `session/prompt` returns its `messageId` immediately and completion arrives through `state_update idle`. `session/cancel` stops the running turn and drops queued prompts.
 
