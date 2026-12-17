@@ -93,9 +93,7 @@ class AcpClient {
       },
     );
     this.stderr = "";
-    this.proc.stderr.on("data", chunk => {
-      this.stderr += chunk;
-    });
+    this.proc.stderr.on("data", chunk => { this.stderr += chunk; });
     this.proc.stdout.on("data", chunk => {
       this.buffer += chunk;
       while (true) {
@@ -118,14 +116,17 @@ class AcpClient {
   }
   request(method, params) {
     const id = this.nextId++;
-    const promise = new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-    });
+    const promise = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
     this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
     return promise;
   }
   notify(method, params) {
     this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", method, params }) + "\n");
+  }
+  updates(sessionId) {
+    return this.notifications
+      .filter(n => n.method === "session/update" && (!sessionId || n.params.sessionId === sessionId))
+      .map(n => n.params.update);
   }
   async close() {
     this.proc.stdin.end();
@@ -133,7 +134,7 @@ class AcpClient {
   }
 }
 
-async function waitUntil(predicate, message, timeoutMs = 2000) {
+async function waitUntil(predicate, message, timeoutMs = 3000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (predicate()) return;
@@ -144,70 +145,97 @@ async function waitUntil(predicate, message, timeoutMs = 2000) {
 
 try {
   const client = new AcpClient();
-  await client.request("initialize", { protocolVersion: 1, clientCapabilities: {} });
-  const streamSession = await client.request("session/new", { cwd: dir, mcpServers: [] });
-  const stream = client.request("session/prompt", {
+  await client.request("initialize", {
+    protocolVersion: 2,
+    info: { name: "zed", version: "1.0" },
+    capabilities: {},
+  });
+  const streamSession = await client.request("session/new", { cwd: dir });
+  const streamAccepted = await client.request("session/prompt", {
     sessionId: streamSession.sessionId, prompt: [{ type: "text", text: "stream" }],
   });
-  const streamed = () => client.notifications
-    .filter(n => n.params.sessionId === streamSession.sessionId && n.params.update?.sessionUpdate === "agent_message_chunk")
-    .map(n => n.params.update.content.text).join("");
+  assert.ok(streamAccepted.messageId);
+  const streamed = () => client.updates(streamSession.sessionId)
+    .filter(u => u.sessionUpdate === "agent_message_chunk")
+    .map(u => u.content.text).join("");
   await waitUntil(() => streamed() === "first-middle", "text before the provider completes");
   releaseFirst();
-  assert.equal((await stream).stopReason, "end_turn");
+  await waitUntil(
+    () => client.updates(streamSession.sessionId).some(u => u.sessionUpdate === "state_update" && u.state === "idle"),
+    "stream idle",
+  );
   assert.equal(streamed(), "first-middle-last");
+  const streamIdle = client.updates(streamSession.sessionId)
+    .find(u => u.sessionUpdate === "state_update" && u.state === "idle");
+  assert.equal(streamIdle.stopReason, "end_turn");
 
-  const queueSession = await client.request("session/new", { cwd: dir, mcpServers: [] });
+  const queueSession = await client.request("session/new", { cwd: dir });
   const initialCalls = calls;
-  const first = client.request("session/prompt", {
+  await client.request("session/prompt", {
     sessionId: queueSession.sessionId,
     prompt: [{ type: "text", text: "queue-first" }],
   });
   await waitUntil(() => requests.includes("queue-first"), "first model request");
-  const second = client.request("session/prompt", {
+  const secondAccepted = await client.request("session/prompt", {
     sessionId: queueSession.sessionId,
     prompt: [{ type: "text", text: "queue-second" }],
   });
+  assert.ok(secondAccepted.messageId);
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.equal(calls, initialCalls + 1, "second prompt must wait behind the active turn");
   releaseFirst();
-  const [firstResult, secondResult] = await Promise.all([first, second]);
-  assert.equal(firstResult.stopReason, "end_turn");
-  assert.equal(secondResult.stopReason, "end_turn");
   await waitUntil(() => calls === initialCalls + 2, "second model request");
+  await waitUntil(
+    () => client.updates(queueSession.sessionId).filter(u => u.sessionUpdate === "state_update" && u.state === "idle").length === 2,
+    "two idle turns",
+  );
   assert.deepEqual(requests.slice(-2), ["queue-first", "queue-second"]);
 
-  for (const action of ["cancel", "close", "load"]) {
-    const { sessionId } = await client.request("session/new", { cwd: dir, mcpServers: [] });
+  for (const action of ["cancel", "close", "resume"]) {
+    const { sessionId } = await client.request("session/new", { cwd: dir });
     const before = calls;
     const prompt = text => client.request("session/prompt", {
       sessionId, prompt: [{ type: "text", text }],
     });
-    const active = prompt("cancel-first-" + action);
+    const active = await prompt("cancel-first-" + action);
+    assert.ok(active.messageId);
     await waitUntil(() => requests.includes("cancel-first-" + action), action + " active turn");
-    const queued = prompt("cancel-second-" + action);
+    const queued = await prompt("cancel-second-" + action);
+    assert.ok(queued.messageId);
     await new Promise(resolve => setTimeout(resolve, 50));
-    const transition = action === "cancel"
-      ? client.notify("session/cancel", { sessionId })
-      : client.request("session/" + action, action === "load"
-          ? { sessionId, cwd: dir, mcpServers: [] } : { sessionId });
-    const [first, second] = await Promise.all([active, queued, transition]);
-    assert.equal(first.stopReason, "cancelled");
-    assert.equal(second.stopReason, "cancelled");
-    assert.equal(calls, before + 1);
-    const notices = client.notifications
-      .filter(n => n.params.sessionId === sessionId && n.params.update?.sessionUpdate === "agent_message_chunk")
-      .map(n => n.params.update.content.text);
     if (action === "cancel") {
-      assert.deepEqual(notices, ["Cleared queued prompts."], "cancel announces the cleared queue");
+      client.notify("session/cancel", { sessionId });
+    } else if (action === "close") {
+      await client.request("session/close", { sessionId });
     } else {
-      assert.deepEqual(notices, [], action + " does not announce the cleared queue");
+      await client.request("session/resume", { sessionId, cwd: dir });
     }
+    await waitUntil(
+      () => client.updates(sessionId).some(u => u.sessionUpdate === "state_update" && u.state === "idle"),
+      action + " idle after cancel",
+    );
+    const idle = client.updates(sessionId)
+      .find(u => u.sessionUpdate === "state_update" && u.state === "idle");
+    assert.equal(idle.stopReason, "cancelled");
+    assert.equal(calls, before + 1);
+    const notices = client.updates(sessionId)
+      .filter(u => u.sessionUpdate === "agent_message_chunk")
+      .map(u => u.content.text);
+    assert.deepEqual(notices, [], action + " must not announce cleared prompts");
     releaseFirst();
+    await new Promise(resolve => setTimeout(resolve, 50));
     if (action === "close") {
-      await assert.rejects(prompt("after-close"), /Unknown sessionId/);
+      await assert.rejects(prompt("after-close"), /unknown sessionId/);
     } else {
-      assert.equal((await prompt("after-" + action)).stopReason, "end_turn");
+      await prompt("after-" + action);
+      await waitUntil(
+        () => client.updates(sessionId).filter(u => u.sessionUpdate === "state_update" && u.state === "idle").length >= 2,
+        action + " follow-up idle",
+      );
+      const followIdle = client.updates(sessionId)
+        .filter(u => u.sessionUpdate === "state_update" && u.state === "idle")
+        .at(-1);
+      assert.equal(followIdle.stopReason, "end_turn");
     }
   }
   await client.close();

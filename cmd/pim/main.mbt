@@ -57,6 +57,130 @@ fn acp_enabled_tools() -> Array[String] {
 }
 
 ///|
+suberror ProviderConfigError {
+  ProviderConfigError(String)
+}
+
+///|
+priv struct ProviderSelection {
+  provider : String
+  model : String
+  thinking : String
+}
+
+///|
+fn resolve_provider_selection(
+  provider_arg : String?,
+  model_arg : String?,
+  thinking_arg : String?,
+) -> ProviderSelection raise ProviderConfigError {
+  let provider = match (provider_arg, @env.get_env_var("PIM_PROVIDER")) {
+    (Some(value), _) | (None, Some(value)) if !value.trim().is_empty() =>
+      value.trim().to_owned()
+    _ => "deepseek"
+  }
+  match provider {
+    "deepseek" | "opencode" | "opencode-go" => ()
+    other =>
+      raise ProviderConfigError(
+        "unknown provider '\{other}' (expected deepseek, opencode, or opencode-go)",
+      )
+  }
+  let default_model = if provider == "deepseek" {
+    "deepseek-v4-flash"
+  } else {
+    "glm-5.3"
+  }
+  let model = match (model_arg, @env.get_env_var("PIM_MODEL")) {
+    (Some(value), _) | (None, Some(value)) if !value.trim().is_empty() =>
+      value.trim().to_owned()
+    _ => default_model
+  }
+  if (provider == "opencode" || provider == "opencode-go") && model != "glm-5.3" {
+    raise ProviderConfigError(
+      "unsupported model '\{model}' for \{provider} (expected glm-5.3)",
+    )
+  }
+  let thinking = match (thinking_arg, @env.get_env_var("PIM_THINKING")) {
+    (Some(value), _) | (None, Some(value)) if !value.trim().is_empty() =>
+      value.trim().to_owned()
+    _ => "high"
+  }
+  guard thinking is ("low" | "high" | "max") else {
+    raise ProviderConfigError(
+      "invalid thinking level '\{thinking}' (expected low, high, or max)",
+    )
+  }
+  { provider, model, thinking, }
+}
+
+///|
+fn create_llm(
+  selection : ProviderSelection,
+  api_key : String,
+  session_id : String,
+) -> &@agent_loop.LLM raise {
+  match selection.provider {
+    "deepseek" => {
+      let provider = @providers.DeepSeekProvider(api_key~)
+      provider.new_llm(selection.model, thinking=selection.thinking)
+    }
+    "opencode" => {
+      let provider = @opencode.OpenCodeProvider::{
+        api_key,
+        session_id,
+        go: false,
+      }
+      provider.new_llm(selection.model, thinking=selection.thinking)
+    }
+    "opencode-go" => {
+      let provider = @opencode.OpenCodeProvider::{
+        api_key,
+        session_id,
+        go: true,
+      }
+      provider.new_llm(selection.model, thinking=selection.thinking)
+    }
+    _ => abort("unreachable provider")
+  }
+}
+
+///|
+fn cli_option(args : Array[String], name : String) -> String? {
+  let prefix = name + "="
+  for i, arg in args {
+    if arg == name {
+      if i + 1 < args.length() {
+        return Some(args[i + 1])
+      }
+      return Some("")
+    }
+    if arg.has_prefix(prefix) {
+      return Some(arg[prefix.length():].to_owned())
+    }
+  }
+  None
+}
+
+///|
+fn matches_or_env(
+  matches : @argparse.Matches,
+  key : String,
+  env_name : String,
+) -> String? {
+  match matches.values.get(key) {
+    Some([value, ..]) if !value.trim().is_empty() => Some(value)
+    _ =>
+      match @env.get_env_var(env_name) {
+        Some(value) if !value.trim().is_empty() => Some(value)
+        _ => None
+      }
+  }
+}
+
+///|
+
+///|
 priv struct McpManagers {
   local_manager : @mcp_local.LocalMcpManager
   remote_manager : @mcp_remote.RemoteMcpManager
@@ -105,16 +229,27 @@ async fn report_mcp_config_errors(config : @mcp_config.McpConfig) -> Unit {
 }
 
 ///|
-async fn run_acp() -> Unit {
-  let api_key = resolve_deepseek_api_key() catch {
+async fn run_acp(args : Array[String]) -> Unit {
+  let selection = resolve_provider_selection(
+    cli_option(args, "--provider"),
+    cli_option(args, "--model"),
+    cli_option(args, "--thinking"),
+  ) catch {
+    ProviderConfigError(message) => fatal("Error: \{message}")
+  }
+  let api_key = resolve_provider_api_key(selection.provider) catch {
     AuthConfigError(message) => fatal("Error: \{message}")
   }
-  let deepseek = match api_key {
-    Some(api_key) => @providers.DeepSeekProvider(api_key~)
-    None => fatal("Error: \{missing_api_key_message()}")
+  let api_key = match api_key {
+    Some(api_key) => api_key
+    None => fatal("Error: \{missing_api_key_message(selection.provider)}")
   }
-  let llm = deepseek.new_llm("deepseek-v4-flash", thinking="high")
-  let (active_tools, hosted_tools) = partition_tools(acp_enabled_tools())
+  let (active_tools, hosted_tools_raw) = partition_tools(acp_enabled_tools())
+  let hosted_tools = if selection.provider == "deepseek" {
+    hosted_tools_raw
+  } else {
+    []
+  }
   let session_dir_override = match @env.get_env_var("PIM_SESSION_DIR") {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
@@ -152,8 +287,11 @@ async fn run_acp() -> Unit {
         }
       }
     }
+    let llm_factory : @acp_agent.LlmFactory = fn(session_id) raise {
+      create_llm(selection, api_key, session_id)
+    }
     let config = @acp_agent.AcpConfig::AcpConfig(
-      llm~,
+      llm_factory~,
       session_dir=fn(cwd) {
         match session_dir_override {
           Some(dir) => Some(dir)
@@ -165,7 +303,7 @@ async fn run_acp() -> Unit {
       hosted_tools~,
       tools_provider=Some(load_tools),
       version="0.5.1",
-      prompt_image=true,
+      prompt_image=selection.provider == "deepseek",
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
     )
     let outcome : Result[Unit, Error] = try {
@@ -193,28 +331,33 @@ fn acp_usage() -> String {
   (
     #|Usage: pim acp
     #|
-    #|Serve the Agent Client Protocol (ACP) over stdio. Connect an editor such as
-    #|Zed, Toad, or Devin and configure it to launch `pim acp`.
+    #|Serve the Agent Client Protocol (ACP) over stdio. Connect Zed or Devin and
+    #|configure it to launch `pim acp`.
     #|
     #|Sessions are stored under the config directory, keyed by the session's
-    #|working directory. Configuration is read from the environment:
+    #|working directory. Configuration is read from flags or the environment:
     #|
-    #|  PIM_CONFIG_DIR    directory for auth.json and mcp.json (default ~/.pim)
-    #|  PIM_TOOLS         comma-separated tools (default bash,web_search,web_fetch)
-    #|  XDG_CONFIG_HOME   base directory for the global AGENTS.md (default ~/.config)
-    #|  DEEPSEEK_API_KEY  API key used when auth.json has none
+    #|  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go
+    #|  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
+    #|  --thinking, PIM_THINKING   thinking effort: low, high, or max
+    #|  PIM_CONFIG_DIR             directory for auth.json and mcp.json (default ~/.pim)
+    #|  PIM_TOOLS                  comma-separated tools (default bash,web_search,web_fetch)
+    #|  XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
+    #|  DEEPSEEK_API_KEY           API key used when auth.json has none
+    #|  OPENCODE_API_KEY           API key for opencode / opencode-go
   )
 }
 
 ///|
 async fn main {
-  match @env.args() {
+  let raw_args = @env.args()
+  match raw_args {
     [_, "acp", "-h" | "--help", ..] => {
       println(acp_usage())
       return
     }
     [_, "acp", ..] => {
-      run_acp()
+      run_acp(raw_args[2:].to_owned())
       return
     }
     _ => ()
@@ -252,7 +395,20 @@ async fn main {
         OptionArg(
           "thinking",
           long="thinking",
+          env="PIM_THINKING",
           about="thinking effort level: low, high (default), or max",
+        ),
+        OptionArg(
+          "provider",
+          long="provider",
+          env="PIM_PROVIDER",
+          about="provider: deepseek, opencode, or opencode-go (default deepseek)",
+        ),
+        OptionArg(
+          "model",
+          long="model",
+          env="PIM_MODEL",
+          about="model id (default deepseek-v4-flash or glm-5.3)",
         ),
         OptionArg(
           "tools",
@@ -319,25 +475,24 @@ async fn main {
   if continue_session && resume_prefix is Some(_) {
     fatal("Error: --continue cannot be combined with --resume")
   }
-  let api_key = resolve_deepseek_api_key() catch {
+  let selection = resolve_provider_selection(
+    matches_or_env(matches, "provider", "PIM_PROVIDER"),
+    matches_or_env(matches, "model", "PIM_MODEL"),
+    matches_or_env(matches, "thinking", "PIM_THINKING"),
+  ) catch {
+    ProviderConfigError(message) => fatal("Error: \{message}")
+  }
+  let api_key = resolve_provider_api_key(selection.provider) catch {
     AuthConfigError(message) => fatal("Error: \{message}")
   }
-  let deepseek = match api_key {
-    Some(api_key) => @providers.DeepSeekProvider(api_key~)
-    None => fatal("Error: \{missing_api_key_message()}")
+  let api_key = match api_key {
+    Some(api_key) => api_key
+    None => fatal("Error: \{missing_api_key_message(selection.provider)}")
   }
-  let thinking = match matches.values.get("thinking") {
-    Some([level, ..]) => {
-      guard level is ("low" | "high" | "max") else {
-        fatal(
-          "Error: invalid thinking level '\{level}' (expected low, high, or max)",
-        )
-      }
-      level
-    }
-    _ => "high"
+  let print_session_id = "pim-print-\{@env.now()}-\{@random.Rand().uint64()}"
+  let llm = create_llm(selection, api_key, print_session_id) catch {
+    err => fatal("Error: \{clean_error_message(err.to_string())}")
   }
-  let llm = deepseek.new_llm("deepseek-v4-flash", thinking~)
   let cwd = @env.current_dir().unwrap()
   // @file 只作用于首条消息(pi `processFileArguments` + `buildInitialMessage`);
   // 这里解析失败要在 TUI/会话副作用之前报错。
@@ -413,7 +568,12 @@ async fn main {
     { "tools": [tools, ..], .. } => split_tool_names(tools)
     _ => split_tool_names(DEFAULT_TOOLS)
   }
-  let (active_tools, hosted_tools) = partition_tools(enabled_tools)
+  let (active_tools, hosted_tools_raw) = partition_tools(enabled_tools)
+  let hosted_tools = if selection.provider == "deepseek" {
+    hosted_tools_raw
+  } else {
+    []
+  }
   let mcp_config = @mcp_config.load_mcp_config(config_dir=config_dir(), cwd~)
   report_mcp_config_errors(mcp_config)
   let (journal, cleanup) = match resume_path {

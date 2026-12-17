@@ -1,6 +1,6 @@
 # pim
 
-pim is a small native coding agent harness built with the [pi.mbt SDK](../../README.md). Run it from a shell for a single prompt or connect an editor over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP).
+pim is a small native coding agent harness built with the [pi.mbt SDK](../../README.md). Run it from a shell for a single prompt or connect an editor over the [Agent Client Protocol](https://agentclientprotocol.com/) (ACP v2).
 
 ## Installation
 
@@ -16,12 +16,19 @@ From a local checkout, run `moon install ./cmd/pim` at the repository root. Make
 
 ### Print a reply
 
-Set your DeepSeek API key and pass a prompt with `-p` or `--print`.
+Set your API key and pass a prompt with `-p` or `--print`.
 
 ```bash
 export DEEPSEEK_API_KEY="your-api-key"
 pim -p "What is the capital of France? Reply with only the city name."
 # Paris
+```
+
+Use OpenCode Go with GLM-5.3:
+
+```bash
+export OPENCODE_API_KEY="your-opencode-key"
+pim --provider opencode-go --model glm-5.3 --thinking low -p "hello"
 ```
 
 Attach a file with `@path`, then continue the conversation in the same directory.
@@ -41,11 +48,11 @@ pim --no-session --mode json -p "Summarize the latest commit."
 
 ### Connect an ACP client
 
-Configure Zed, Toad, Devin, or another ACP client to launch `pim acp` over stdio. The client can list, create, and load sessions, queue prompts within a session, cancel a response, and display text, thinking, and tool calls as they arrive.
+Configure [Zed](https://zed.dev) (ACP v2 requires the `acp-beta` feature) or Devin to launch `pim acp` over stdio. The client can list, create, resume, and close sessions; stream prompts with `messageId` and `state_update`; cancel turns; and display text, thinking, and tool calls as they arrive.
 
-Prompts sent to a session while a turn is running are queued and run one after another in order. `session/cancel` stops the running turn and also drops every queued prompt; each affected `session/prompt` request returns `stopReason: "cancelled"`. This matches [pi-acp](https://github.com/svkozak/pi-acp), which also sends the `agent_message_chunk` text `Cleared queued prompts.` when queued prompts are dropped.
+Prompts accepted while a turn is running are queued and run one after another in order; each `session/prompt` returns its `messageId` immediately and completion arrives through `state_update idle`. `session/cancel` stops the running turn and drops queued prompts.
 
-For [Zed](https://zed.dev), save your key in [auth.json](#authentication) and add this entry to `~/.config/zed/settings.json`.
+Add this entry to `~/.config/zed/settings.json`:
 
 ```json
 {
@@ -59,19 +66,44 @@ For [Zed](https://zed.dev), save your key in [auth.json](#authentication) and ad
 }
 ```
 
-Open the Agent Panel, start a new `pim` thread, and send a prompt. If Zed cannot find `pim`, set `command` to the absolute path printed by `command -v pim`.
+Each provider/model combination is a separate agent profile. For example, configure both DeepSeek and OpenCode Go GLM-5.3:
+
+```json
+{
+  "agent_servers": {
+    "pim-deepseek": {
+      "type": "custom",
+      "command": "pim",
+      "args": ["acp", "--provider", "deepseek", "--model", "deepseek-v4-flash"]
+    },
+    "pim-opencode-glm": {
+      "type": "custom",
+      "command": "pim",
+      "args": ["acp", "--provider", "opencode-go", "--model", "glm-5.3", "--thinking", "low"],
+      "env": { "OPENCODE_API_KEY": "your-opencode-key" }
+    }
+  }
+}
+```
+
+Open the Agent Panel, start a thread with the desired profile, and send a prompt. If Zed cannot find `pim`, set `command` to the absolute path printed by `command -v pim`. Model/provider is fixed per session; switching models means selecting another profile and starting a new session.
 
 ## Configuration
 
 ### Authentication
 
-pim looks for a DeepSeek key in `~/.pim/auth.json` first. If the file or the `deepseek` entry is missing, it reads `DEEPSEEK_API_KEY` from the environment.
+pim checks `~/.pim/auth.json` first, then provider-specific environment variables.
 
 ```json
 {
-  "deepseek": { "type": "api_key", "key": "your-api-key" }
+  "deepseek": { "type": "api_key", "key": "your-deepseek-key" },
+  "opencode-go": { "type": "api_key", "key": "your-opencode-key" }
 }
 ```
+
+- `deepseek` falls back to `DEEPSEEK_API_KEY`.
+- `opencode-go` falls back to `opencode`, then `OPENCODE_API_KEY`.
+- `opencode` falls back to `OPENCODE_API_KEY`.
 
 ### Global instructions
 
@@ -80,6 +112,8 @@ pim loads `$XDG_CONFIG_HOME/agents/AGENTS.md` as global context, falling back to
 ### Tools and sessions
 
 By default, pim can run shell commands in the working directory, search the web, and read the URLs in the prompt. `web_search` and `web_fetch` are hosted tools: the provider runs them, and `web_fetch` reads links from the last user message. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
+
+OpenCode Go uses OpenAI Chat Completions and supports local tools only: hosted tools (`web_search`, `web_fetch`) are disabled and image prompts are not advertised for `opencode` / `opencode-go`.
 
 To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. This requires Node.js and the [codemode sidecar](../../scripts/codemode-sidecar.mjs) with `@earendil-works/pi-codemode` installed.
 
@@ -107,7 +141,13 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | --- | --- |
 | `PIM_CONFIG_DIR` | Directory for `auth.json` and default session storage. Defaults to `~/.pim`. |
 | `PIM_SESSION_DIR` | Override the session directory. Equivalent to `--session-dir` in print mode. |
+| `PIM_PROVIDER` | Provider: `deepseek` (default), `opencode`, or `opencode-go`. |
+| `PIM_MODEL` | Model id (default `deepseek-v4-flash` or `glm-5.3`). |
+| `PIM_THINKING` | Thinking effort: `low`, `high` (default), or `max`. |
 | `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search,web_fetch`. |
 | `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
-| `DEEPSEEK_API_KEY` | API key used when no key is configured in `auth.json`. |
+| `DEEPSEEK_API_KEY` | API key used when no `deepseek` key is configured in `auth.json`. |
 | `DEEPSEEK_BASE_URL` | Base URL for a DeepSeek-compatible API. |
+| `OPENCODE_API_KEY` | API key for `opencode` / `opencode-go`. |
+| `OPENCODE_BASE_URL` | Base URL for an OpenCode-compatible API. |
+| `OPENCODE_GO_BASE_URL` | Base URL for an OpenCode Go-compatible API. |

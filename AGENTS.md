@@ -19,7 +19,8 @@
 │       ├── config.mbt        # 用户配置目录与凭证读取(PIM_CONFIG_DIR / auth.json)
 │       └── io.mbt            # native stdout/stderr
 ├── sdk/                      # 库代码(agent 组装与 provider 集成)
-│   ├── acp_agent/            # ACP v1 agent server: session/prompt 队列、事件翻译
+│   ├── acp_agent/            # pim ACP v2 adapter: session/prompt 队列、事件翻译、持久化
+│   ├── acp_v2/               # 原生 ACP v2 protocol 类型/编解码、server 状态机、NDJSON transport
 │   ├── agent_loop/           # agent 事件循环与消息类型
 │   ├── agent_session/        # 会话、journal、listener、tool registry
 │   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、输出累加

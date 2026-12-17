@@ -40,8 +40,27 @@ fn not_an_api_key_message(path : String, provider_id : String) -> String {
 }
 
 ///|
-fn missing_api_key_message() -> String {
-  "no DeepSeek API key (set DEEPSEEK_API_KEY, or add a \"deepseek\" entry to \{display_path(auth_json_path())})"
+fn provider_env_name(provider_id : String) -> String {
+  match provider_id {
+    "opencode" | "opencode-go" => "OPENCODE_API_KEY"
+    _ => "DEEPSEEK_API_KEY"
+  }
+}
+
+///|
+fn provider_display_name(provider_id : String) -> String {
+  match provider_id {
+    "opencode" => "OpenCode"
+    "opencode-go" => "OpenCode Go"
+    _ => "DeepSeek"
+  }
+}
+
+///|
+fn missing_api_key_message(provider_id : String) -> String {
+  let name = provider_display_name(provider_id)
+  let env_name = provider_env_name(provider_id)
+  "no \{name} API key (set \{env_name}, or add a \"\{provider_id}\" entry to \{display_path(auth_json_path())})"
 }
 
 ///|
@@ -84,11 +103,22 @@ fn read_auth_api_key(provider_id : String) -> String? raise AuthConfigError {
 }
 
 ///|
-fn resolve_deepseek_api_key() -> String? raise AuthConfigError {
-  match read_auth_api_key("deepseek") {
+fn resolve_provider_api_key(
+  provider_id : String,
+) -> String? raise AuthConfigError {
+  let from_file = match read_auth_api_key(provider_id) {
     Some(key) => Some(key)
     None =>
-      match @env.get_env_var("DEEPSEEK_API_KEY") {
+      if provider_id == "opencode-go" {
+        read_auth_api_key("opencode")
+      } else {
+        None
+      }
+  }
+  match from_file {
+    Some(key) => Some(key)
+    None =>
+      match @env.get_env_var(provider_env_name(provider_id)) {
         Some(key) if !key.is_empty() => Some(key)
         _ => None
       }

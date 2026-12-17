@@ -6,6 +6,28 @@ pub(all) struct OpenCodeProvider {
 }
 
 ///|
+fn env_base_url(name : String, fallback : String) -> String {
+  match @env.get_env_var(name) {
+    Some(url) if !url.trim().is_empty() =>
+      url.trim().trim_end(chars="/").to_owned()
+    _ => fallback
+  }
+}
+
+///|
+fn opencode_endpoint(go : Bool) -> String {
+  if go {
+    env_base_url(
+      "OPENCODE_GO_BASE_URL", "https://opencode.ai/inference/go/openai/v1",
+    ) +
+    "/chat/completions"
+  } else {
+    env_base_url("OPENCODE_BASE_URL", "https://opencode.ai/inference/openai/v1") +
+    "/chat/completions"
+  }
+}
+
+///|
 pub impl @providers.LLMProvider for OpenCodeProvider with fn new_llm(
   self,
   model,
@@ -18,11 +40,7 @@ pub impl @providers.LLMProvider for OpenCodeProvider with fn new_llm(
     fail("Missing OpenCode credentials or session")
   }
   @openai_completions.Chat::{
-    endpoint: if self.go {
-      "https://opencode.ai/inference/go/openai/v1/chat/completions"
-    } else {
-      "https://opencode.ai/inference/openai/v1/chat/completions"
-    },
+    endpoint: opencode_endpoint(self.go),
     provider: if self.go {
       "opencode-go"
     } else {
