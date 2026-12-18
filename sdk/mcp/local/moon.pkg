@@ -18,6 +18,7 @@ options(
 
 import {
   "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/xfs",
   "KKKIIO/pi/sdk/agent_loop",
   "moonbitlang/core/async/process",
   "moonbitlang/core/encoding/utf8",

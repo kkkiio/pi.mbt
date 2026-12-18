@@ -3,12 +3,12 @@ import {
   "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/x/fs" @xfs,
+  "moonbitlang/x/fs" @std_fs,
 }
 
 supported_targets = "+native"
 
 import {
-  "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/xfs",
   "moonbitlang/core/encoding/utf8",
 } for "test"

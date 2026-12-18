@@ -122,10 +122,10 @@ pub fn new_plan_tool_definition(
       }
       match plan_file_path(plans_dir, title) {
         Some(path) => {
-          @coding_agent.create_dir(plans_dir.unwrap()) catch {
+          @xfs.create_dir(plans_dir.unwrap()) catch {
             err => fail(err.to_string())
           }
-          @coding_agent.write_bytes_file(path, @utf8.encode(content)) catch {
+          @xfs.write_bytes_file(path, @utf8.encode(content)) catch {
             err => fail(err.to_string())
           }
           @agent_loop.ToolResult::{

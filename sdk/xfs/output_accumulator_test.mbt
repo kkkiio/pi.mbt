@@ -1,8 +1,6 @@
 ///|
-/// Truncation keeps the last `max_lines` lines, and a UTF-8 sequence split
-/// across two `append` calls still decodes.
 async test "output accumulator preserves split UTF-8 and truncates complete lines" {
-  let output = @coding_agent.OutputAccumulator(max_lines=2, max_bytes=100)
+  let output = @xfs.OutputAccumulator(max_lines=2, max_bytes=100)
   output.append(b"first\nsecond\n\xe4\xbd")
   output.append(b"\xa0\nlast")
   output.finish()
@@ -25,10 +23,8 @@ async test "output accumulator preserves split UTF-8 and truncates complete line
 }
 
 ///|
-/// A single line longer than `max_bytes` is cut at a UTF-8 boundary and marked
-/// partial, keeping the original byte length for the spill footer.
 async test "output accumulator truncates a long final line at a UTF-8 boundary" {
-  let output = @coding_agent.OutputAccumulator(max_lines=10, max_bytes=5)
+  let output = @xfs.OutputAccumulator(max_lines=10, max_bytes=5)
   output.append(@utf8.encode("prefix你好"))
   output.finish()
   let snapshot = output.snapshot()
@@ -41,10 +37,8 @@ async test "output accumulator truncates a long final line at a UTF-8 boundary" 
 }
 
 ///|
-/// Truncation spills the original (untruncated) bytes to a temp file, and the
-/// snapshot's path is the file that actually holds them.
 async test "output accumulator persists the original bytes after truncation" {
-  let output = @coding_agent.OutputAccumulator(
+  let output = @xfs.OutputAccumulator(
     max_lines=10,
     max_bytes=4,
     temp_file_prefix="pim-output-accumulator-test",
@@ -57,18 +51,17 @@ async test "output accumulator persists the original bytes after truncation" {
     fail("expected persisted output path")
   }
   output.close_temp_file()
-  inspect(@coding_agent.read_bytes_file(path), content="b\"abcdef\"")
-  @coding_agent.remove_file(path)
+  inspect(@xfs.read_bytes_file(path), content="b\"abcdef\"")
+  @xfs.remove_file(path)
   guard path.rev_before("/") is Some(directory) else {
     fail("expected temporary output directory")
   }
-  @coding_agent.remove_dir(directory.to_owned())
+  @xfs.remove_dir(directory.to_owned())
 }
 
 ///|
-/// `read_full_output` 的字节预算同样约束未溢出的内存输出,而不是只有落盘路径。
 async test "read_full_output applies its byte budget to in-memory output" {
-  let output = @coding_agent.OutputAccumulator(max_lines=10, max_bytes=100)
+  let output = @xfs.OutputAccumulator(max_lines=10, max_bytes=100)
   output.append(@utf8.encode("abcdefghijklmnopqrstuvwxyz"))
   output.finish()
   let full = output.read_full_output(20)

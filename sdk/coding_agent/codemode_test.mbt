@@ -83,10 +83,10 @@ async test "codemode output over the token budget truncates and spills" {
   )
   assert_true(path.contains("pi-codemode-"))
   assert_true(path.has_suffix("/output.log"))
-  assert_eq(@coding_agent.read_text_file(path), big)
-  @coding_agent.remove_file(path)
+  assert_eq(@xfs.read_text_file(path), big)
+  @xfs.remove_file(path)
   match path.rev_before("/") {
-    Some(directory) => @coding_agent.remove_dir(directory.to_owned())
+    Some(directory) => @xfs.remove_dir(directory.to_owned())
     None => ()
   }
 }
@@ -141,10 +141,10 @@ async test "codemode image output is saved to a temp file with a label" {
   let path = path_view.to_owned()
   assert_true(path.contains("pi-codemode-"))
   assert_true(path.has_suffix("/output.png"))
-  assert_eq(@coding_agent.read_bytes_file(path), bytes)
-  @coding_agent.remove_file(path)
+  assert_eq(@xfs.read_bytes_file(path), bytes)
+  @xfs.remove_file(path)
   match path.rev_before("/") {
-    Some(directory) => @coding_agent.remove_dir(directory.to_owned())
+    Some(directory) => @xfs.remove_dir(directory.to_owned())
     None => ()
   }
 }
@@ -227,9 +227,9 @@ async test "nested tool images reach model content through the real pi sandbox" 
         rest.before(" (image/png,") is Some(path) else {
         fail("expected saved image path")
       }
-      @coding_agent.remove_file(path.to_owned())
+      @xfs.remove_file(path.to_owned())
       if path.rev_before("/") is Some(directory) {
-        @coding_agent.remove_dir(directory.to_owned())
+        @xfs.remove_dir(directory.to_owned())
       }
     }
   }

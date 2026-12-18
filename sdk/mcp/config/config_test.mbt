@@ -1,16 +1,16 @@
 ///|
 fn write_test_file(path : String, content : String) -> Unit raise {
-  @coding_agent.write_bytes_file(path, @utf8.encode(content))
+  @xfs.write_bytes_file(path, @utf8.encode(content))
 }
 
 ///|
 test "mcp config parses stdio and http entries and expands env values" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-config-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-config-")
+  defer @xfs.remove_dir(dir)
   let config_dir = "\{dir}/config"
   let project_dir = "\{dir}/project"
-  @coding_agent.create_dir(config_dir)
-  @coding_agent.create_dir(project_dir)
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir(project_dir)
   @env.set_env_var("PIM_TEST_MCP_TOKEN", "secret-token")
   defer @env.unset_env_var("PIM_TEST_MCP_TOKEN")
   write_test_file(
@@ -62,12 +62,12 @@ test "mcp config parses stdio and http entries and expands env values" {
 
 ///|
 test "mcp config skips disabled invalid entries and applies project overrides" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-config-merge-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-config-merge-")
+  defer @xfs.remove_dir(dir)
   let config_dir = "\{dir}/config"
   let project_dir = "\{dir}/project"
-  @coding_agent.create_dir(config_dir)
-  @coding_agent.create_dir("\{project_dir}/.pim")
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir("\{project_dir}/.pim")
   @env.unset_env_var("PIM_TEST_MISSING_MCP_VAR")
   write_test_file(
     "\{config_dir}/mcp.json",
@@ -125,12 +125,12 @@ test "mcp config skips disabled invalid entries and applies project overrides" {
 
 ///|
 test "mcp config reports malformed file and still loads the other scope" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-config-bad-json-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-config-bad-json-")
+  defer @xfs.remove_dir(dir)
   let config_dir = "\{dir}/config"
   let project_dir = "\{dir}/project"
-  @coding_agent.create_dir(config_dir)
-  @coding_agent.create_dir("\{project_dir}/.pim")
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir("\{project_dir}/.pim")
   write_test_file("\{config_dir}/mcp.json", "{ not json")
   write_test_file(
     "\{project_dir}/.pim/mcp.json",
@@ -150,12 +150,12 @@ test "mcp config reports malformed file and still loads the other scope" {
 
 ///|
 test "mcp stdio cwd defaults to session cwd and keeps explicit overrides" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-config-cwd-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-config-cwd-")
+  defer @xfs.remove_dir(dir)
   let config_dir = "\{dir}/config"
   let project_dir = "\{dir}/project"
-  @coding_agent.create_dir(config_dir)
-  @coding_agent.create_dir(project_dir)
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir(project_dir)
   let explicit_abs = project_dir + "/explicit"
   write_test_file(
     "\{config_dir}/mcp.json",

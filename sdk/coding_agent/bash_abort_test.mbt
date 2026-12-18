@@ -16,7 +16,7 @@ fn text_of(content : Array[@agent_loop.InputMessageContent]) -> String raise {
 ///|
 /// Remove a temp file the test may have created, ignoring "already gone".
 fn remove_maybe(path : String) -> Unit {
-  @coding_agent.remove_file(path) catch {
+  @xfs.remove_file(path) catch {
     _ => ()
   }
 }

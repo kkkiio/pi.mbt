@@ -51,6 +51,14 @@ pub fn SessionContext::session_id(self : SessionContext) -> String {
 }
 
 ///|
+/// The connection's task group. Work spawned on it lives as long as the
+/// ACP connection, which is the right owner for session-scoped background
+/// tasks that must outlive individual prompts.
+pub fn SessionContext::task_group(self : SessionContext) -> @async.TaskGroup {
+  self.group
+}
+
+///|
 /// Sends one `session/update` notification for this session, translating to v1 when needed.
 pub async fn SessionContext::session_update(
   self : SessionContext,

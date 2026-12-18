@@ -244,6 +244,9 @@ async fn run_acp(args : Array[String]) -> Unit {
     Some(api_key) => api_key
     None => fatal("Error: \{missing_api_key_message(selection.provider)}")
   }
+  let background_after_s = bash_background_after_s() catch {
+    PimConfigError(message) => fatal("Error: \{message}")
+  }
   let (active_tools, hosted_tools_raw) = partition_tools(acp_enabled_tools())
   let hosted_tools = if selection.provider == "deepseek" {
     hosted_tools_raw
@@ -305,6 +308,7 @@ async fn run_acp(args : Array[String]) -> Unit {
       version="0.5.1",
       prompt_image=selection.provider == "deepseek",
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
+      bash_background_after_s=background_after_s,
     )
     let outcome : Result[Unit, Error] = try {
       @acp_agent.serve(config)
@@ -340,8 +344,9 @@ fn acp_usage() -> String {
     #|  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go
     #|  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
     #|  --thinking, PIM_THINKING   thinking effort: low, high, or max
-    #|  PIM_CONFIG_DIR             directory for auth.json and mcp.json (default ~/.pim)
+    #|  PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
     #|  PIM_TOOLS                  comma-separated tools (default bash,web_search,web_fetch)
+    #|  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
     #|  XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
     #|  DEEPSEEK_API_KEY           API key used when auth.json has none
     #|  OPENCODE_API_KEY           API key for opencode / opencode-go
@@ -489,6 +494,9 @@ async fn main {
     Some(api_key) => api_key
     None => fatal("Error: \{missing_api_key_message(selection.provider)}")
   }
+  let background_after_s = bash_background_after_s() catch {
+    PimConfigError(message) => fatal("Error: \{message}")
+  }
   let print_session_id = "pim-print-\{@env.now()}-\{@random.Rand().uint64()}"
   let llm = create_llm(selection, api_key, print_session_id) catch {
     err => fatal("Error: \{clean_error_message(err.to_string())}")
@@ -586,7 +594,7 @@ async fn main {
     None =>
       match session_dir {
         Some(dir) => {
-          @coding_agent.create_dir(dir) catch {
+          @xfs.create_dir(dir) catch {
             err => fatal("Error: \{clean_error_message(err.to_string())}")
           }
           let rand = @random.Rand()
@@ -605,6 +613,8 @@ async fn main {
   @async.with_task_group(group => {
     let managers = McpManagers::connect(mcp_config, group)
     let custom_tools = managers.tools()
+    let jobs = @bgjobs.BgJobs::new(background_after_s~)
+    ignore(jobs.bind(group))
     let session = @coding_agent.new_coding_session(
       llm,
       cwd~,
@@ -613,6 +623,8 @@ async fn main {
       active_tools~,
       hosted_tools~,
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
+      jobs=Some(jobs),
+      repeat_job_reminder=true,
     )
     if mode is Json {
       // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
@@ -661,6 +673,7 @@ async fn main {
         }
       Err(err) => failure = Some(err)
     }
+    jobs.shutdown()
     managers.close()
     @coding_agent.close_codemode_sidecar()
   })

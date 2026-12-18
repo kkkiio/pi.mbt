@@ -96,11 +96,8 @@ test "detect_supported_image_mime_type rejects unsupported lookalikes" {
 ///|
 /// 文本参数变成 `<file>` 块;相对路径拼到 cwd 并做段规范化。
 test "process_file_arguments inlines text files under <file> blocks" {
-  let dir = @coding_agent.create_temp_dir("pim-attach-text-")
-  @coding_agent.write_bytes_file(
-    dir + "/note.txt",
-    @utf8.encode("hello world\n"),
-  )
+  let dir = @xfs.create_temp_dir("pim-attach-text-")
+  @xfs.write_bytes_file(dir + "/note.txt", @utf8.encode("hello world\n"))
   let result = @coding_agent.process_file_arguments(cwd=dir, [
     "./sub/../note.txt",
   ])
@@ -109,28 +106,28 @@ test "process_file_arguments inlines text files under <file> blocks" {
     result.text,
     "<file name=\"\{dir}/note.txt\">\nhello world\n\n</file>\n",
   )
-  @coding_agent.remove_file(dir + "/note.txt")
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(dir + "/note.txt")
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// 图片参数进 `images`(base64 + mime),text 里只留空的 `<file>` 引用。
 test "process_file_arguments attaches sniffed images inline" {
-  let dir = @coding_agent.create_temp_dir("pim-attach-img-")
-  @coding_agent.write_bytes_file(dir + "/pic.png", test_png_bytes)
+  let dir = @xfs.create_temp_dir("pim-attach-img-")
+  @xfs.write_bytes_file(dir + "/pic.png", test_png_bytes)
   let result = @coding_agent.process_file_arguments(cwd=dir, ["pic.png"])
   assert_eq(result.text, "<file name=\"\{dir}/pic.png\"></file>\n")
   assert_eq(result.images.length(), 1)
   assert_eq(result.images[0].mime_type, "image/png")
   assert_eq(result.images[0].data, @base64.encode(test_png_bytes[:]))
-  @coding_agent.remove_file(dir + "/pic.png")
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(dir + "/pic.png")
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// 不存在的路径、空文件和 `~` 展开三个边界行为。
 test "process_file_arguments error and skip paths" {
-  let dir = @coding_agent.create_temp_dir("pim-attach-edge-")
+  let dir = @xfs.create_temp_dir("pim-attach-edge-")
   // 不存在 → FsError,消息是裸文案(不带 FsError(...) 包装)。
   let missing = Ok(
     @coding_agent.process_file_arguments(cwd=dir, ["missing.txt"]),
@@ -140,7 +137,7 @@ test "process_file_arguments error and skip paths" {
   guard missing is Err(err) else { fail("expected FsError for missing file") }
   assert_eq(err.to_string(), "File not found: \{dir}/missing.txt")
   // 空文件被跳过,不占 text 也不进 images。
-  @coding_agent.write_bytes_file(dir + "/empty.txt", b"")
+  @xfs.write_bytes_file(dir + "/empty.txt", b"")
   let empty_only = @coding_agent.process_file_arguments(cwd=dir, ["empty.txt"])
   assert_eq(empty_only.text, "")
   assert_eq(empty_only.images.length(), 0)
@@ -157,9 +154,9 @@ test "process_file_arguments error and skip paths" {
   }
   assert_eq(err2.to_string(), "File not found: \{dir}/also-missing.txt")
   // `~`/`~/` 展开到 home 目录。
-  let home = @coding_agent.home_dir()
+  let home = @xfs.home_dir()
   let tilde_path = home + "/pim-attach-tilde-7f3a9c.txt"
-  @coding_agent.write_bytes_file(tilde_path, @utf8.encode("from home"))
+  @xfs.write_bytes_file(tilde_path, @utf8.encode("from home"))
   let expanded = @coding_agent.process_file_arguments(cwd=dir, [
     "~/pim-attach-tilde-7f3a9c.txt",
   ])
@@ -167,7 +164,7 @@ test "process_file_arguments error and skip paths" {
     expanded.text,
     "<file name=\"\{tilde_path}\">\nfrom home\n</file>\n",
   )
-  @coding_agent.remove_file(tilde_path)
-  @coding_agent.remove_file(dir + "/empty.txt")
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(tilde_path)
+  @xfs.remove_file(dir + "/empty.txt")
+  @xfs.remove_dir(dir)
 }

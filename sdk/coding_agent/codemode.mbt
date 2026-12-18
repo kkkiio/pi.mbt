@@ -98,7 +98,7 @@ fn default_codemode_sidecar_path() -> String {
     None => ()
   }
   for candidate in candidates {
-    if path_exists(candidate) {
+    if @xfs.path_exists(candidate) {
       return candidate
     }
   }
@@ -164,10 +164,10 @@ pub fn new_codemode_tool_definition(
 fn write_codemode_output_file(
   extension : String,
   data : Bytes,
-) -> String raise FsError {
-  let directory = create_temp_dir("pi-codemode-")
+) -> String raise @xfs.FsError {
+  let directory = @xfs.create_temp_dir("pi-codemode-")
   let path = "\{directory}/output\{extension}"
-  let file = create_file(path)
+  let file = @xfs.create_file(path)
   defer file.close()
   file.write_bytes(data)
   path

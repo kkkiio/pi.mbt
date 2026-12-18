@@ -1,0 +1,72 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/bgjobs"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/xfs",
+  "moonbitlang/core/async",
+}
+
+// Values
+pub fn brief_job_command(String) -> String
+
+// Errors
+
+// Types and methods
+pub struct BgJobs {
+  // private fields
+}
+pub fn BgJobs::allocate(Self) -> (String, String) raise @xfs.FsError
+pub fn BgJobs::background_after_s(Self) -> Int32
+pub fn BgJobs::bind(Self, @async.TaskGroup) -> Bool
+pub fn BgJobs::bound(Self) -> Bool
+pub fn BgJobs::check_capacity(Self) -> Unit raise
+pub fn BgJobs::hard_output_cap(Self) -> Int32
+pub fn BgJobs::mark_surfaced(Self, String) -> Unit
+pub fn BgJobs::new(log_dir? : String?, background_after_s? : Int32, max_running? : Int32, keep_recent? : Int32, hard_output_cap_mb? : Int32, hard_timeout_s? : Int32) -> Self
+pub fn BgJobs::poke_user_input(Self) -> Unit
+pub fn BgJobs::read_tail(Self, String, Int32) -> String raise @xfs.FsError
+pub fn BgJobs::recent(Self) -> Array[JobSnapshot]
+pub fn BgJobs::register(Self, String, String, String, JobHandle) -> JobSnapshot raise
+pub fn BgJobs::request_stop(Self, String, reason? : String?) -> Unit
+pub fn BgJobs::running(Self) -> Array[JobSnapshot]
+pub fn BgJobs::set_idle_delivery(Self, async (@agent_loop.UserMessage) -> Unit) -> Unit
+pub fn BgJobs::set_steer(Self, (@agent_loop.UserMessage) -> Bool) -> Unit
+pub fn BgJobs::shutdown(Self) -> Unit
+pub fn BgJobs::snapshot(Self, String) -> JobSnapshot?
+pub fn BgJobs::stopping(Self) -> Bool
+pub fn BgJobs::supervisor_group(Self) -> @async.TaskGroup raise
+pub async fn BgJobs::wait_any_terminal(Self, ArrayView[String]) -> Unit
+pub async fn BgJobs::wait_terminal(Self, String) -> Unit
+pub async fn BgJobs::wait_user_input(Self) -> Unit
+
+pub struct JobHandle {
+  // private fields
+}
+pub fn JobHandle::new(wait_terminal~ : async () -> Unit, request_stop~ : () -> Unit, status~ : () -> JobStatus, stop_reason? : () -> String?) -> Self
+pub fn JobHandle::request_stop(Self) -> Unit
+pub fn JobHandle::status(Self) -> JobStatus
+pub fn JobHandle::stop_reason(Self) -> String?
+pub async fn JobHandle::wait_terminal(Self) -> Unit
+
+pub(all) struct JobSnapshot {
+  id : String
+  command : String
+  log_path : String
+  started_at : UInt64
+  status : JobStatus
+  stop_reason : String?
+}
+pub fn JobSnapshot::status_label(Self) -> String
+
+#derive(Eq)
+pub(all) enum JobStatus {
+  Running
+  Exited(Int32)
+  Stopped
+}
+pub fn JobStatus::is_terminal(Self) -> Bool
+
+// Type aliases
+
+// Traits

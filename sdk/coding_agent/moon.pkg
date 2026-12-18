@@ -1,5 +1,8 @@
 import {
+  "KKKIIO/pi/sdk/bgjobs",
+  "KKKIIO/pi/sdk/xfs",
   "KKKIIO/pi/sdk/tools/bash_tool",
+  "KKKIIO/pi/sdk/tools/bg_job_tool",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/tools",
@@ -9,14 +12,11 @@ import {
   "moonbitlang/core/async/io",
   "moonbitlang/core/async/aqueue",
   "moonbitlang/core/async/process",
-  "moonbitlang/core/cmp",
   "moonbitlang/core/debug",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/core/json",
-  "moonbitlang/core/random",
-  "moonbitlang/x/fs" @xfs,
 }
 
 import {

@@ -66,3 +66,119 @@ export async function runPim({ args, env = {}, handler }) {
   if (failure) throw failure;
   return { status: code, stdout, stderr, calls };
 }
+
+export function toolCallItem(id, name, args) {
+  return {
+    type: "function_call",
+    id: "fc_" + id,
+    call_id: id,
+    name,
+    arguments: JSON.stringify(args),
+    status: "completed",
+  };
+}
+
+export function textMessage(id, text) {
+  return {
+    type: "message",
+    id: "msg_" + id,
+    role: "assistant",
+    status: "completed",
+    content: [{ type: "output_text", text, annotations: [] }],
+  };
+}
+
+export function toolCallEvents(item) {
+  return [
+    ["response.created", { response: { status: "in_progress" } }],
+    ["response.output_item.added", { output_index: 0, item: { ...item, arguments: "", status: "in_progress" } }],
+    ["response.function_call_arguments.delta", { output_index: 0, delta: item.arguments }],
+    ["response.output_item.done", { output_index: 0, item }],
+    ["response.completed", { response: {
+      status: "completed", output: [item], error: null, incomplete_details: null,
+      usage: { input_tokens: 10, output_tokens: 4, total_tokens: 14 },
+    } }],
+  ];
+}
+
+export function textEvents(message) {
+  return [
+    ["response.created", { response: { status: "in_progress" } }],
+    ["response.output_item.added", { output_index: 0, item: { ...message, content: [], status: "in_progress" } }],
+    ...Array.from(message.content[0].text, delta => ["response.output_text.delta", { output_index: 0, delta }]),
+    ["response.output_item.done", { output_index: 0, item: message }],
+    ["response.completed", { response: {
+      status: "completed", output: [message], error: null, incomplete_details: null,
+      usage: { input_tokens: 10, output_tokens: 4, total_tokens: 14 },
+    } }],
+  ];
+}
+
+export class AcpClient {
+  constructor(env = {}) {
+    this.nextId = 1;
+    this.pending = new Map();
+    this.notifications = [];
+    this.buffer = "";
+    this.stderr = "";
+    this.proc = spawn(
+      process.env.MOON_BIN || "moon",
+      ["run", "--target", "native", "cmd/pim", "--", "acp"],
+      { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] },
+    );
+    this.proc.stderr.on("data", chunk => { this.stderr += chunk; });
+    this.proc.on("close", code => {
+      for (const { reject } of this.pending.values()) {
+        reject(new Error("pim exited " + code + ": " + this.stderr));
+      }
+    });
+    this.proc.stdout.setEncoding("utf8");
+    this.proc.stdout.on("data", chunk => {
+      this.buffer += chunk;
+      while (true) {
+        const index = this.buffer.indexOf("\n");
+        if (index < 0) break;
+        const line = this.buffer.slice(0, index);
+        this.buffer = this.buffer.slice(index + 1);
+        if (!line.trim()) continue;
+        const obj = JSON.parse(line);
+        if (obj.id !== undefined && this.pending.has(obj.id)) {
+          const { resolve, reject } = this.pending.get(obj.id);
+          this.pending.delete(obj.id);
+          if (obj.error) reject(new Error(JSON.stringify(obj.error)));
+          else resolve(obj.result);
+        } else if (obj.method) {
+          this.notifications.push(obj);
+        }
+      }
+    });
+  }
+  request(method, params) {
+    const id = this.nextId++;
+    const promise = new Promise((resolve, reject) => this.pending.set(id, { resolve, reject }));
+    this.proc.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+    return promise;
+  }
+  updates(sessionId) {
+    return this.notifications
+      .filter(n => n.method === "session/update" && (!sessionId || n.params.sessionId === sessionId))
+      .map(n => n.params.update);
+  }
+  async close() {
+    if (this.proc.exitCode !== null) return;
+    this.proc.stdin.end();
+    await new Promise(resolve => {
+      if (this.proc.exitCode !== null) resolve();
+      else this.proc.once("close", resolve);
+    });
+  }
+}
+
+export async function waitUntil(predicate, message, timeoutMs = 5000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  throw new Error("timed out waiting for: " + message);
+}

@@ -1,0 +1,26 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/tools/bg_job_tool"
+
+import {
+  "KKKIIO/pi/sdk/bgjobs",
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+pub const JOB_LIST_TOOL_NAME : String = "job_list"
+
+pub const JOB_OUTPUT_TOOL_NAME : String = "job_output"
+
+pub const JOB_STOP_TOOL_NAME : String = "job_stop"
+
+pub const JOB_WAIT_TOOL_NAME : String = "job_wait"
+
+pub fn new_job_tool_definitions(@bgjobs.BgJobs) -> Array[@tools.ToolDefinition]
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

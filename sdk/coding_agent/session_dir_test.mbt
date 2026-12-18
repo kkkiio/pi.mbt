@@ -2,22 +2,22 @@
 /// Session files list newest first: names start with the creation timestamp, so
 /// reverse name order needs no `stat`; non-`.jsonl` files are ignored.
 async test "list_sessions returns jsonl names newest first" {
-  let dir = @coding_agent.create_temp_dir("pim-sessions-list-")
-  @coding_agent.write_bytes_file("\{dir}/100_b.jsonl", b"")
-  @coding_agent.write_bytes_file("\{dir}/300_d.jsonl", b"")
-  @coding_agent.write_bytes_file("\{dir}/200_c.jsonl", b"")
-  @coding_agent.write_bytes_file("\{dir}/notes.txt", b"")
+  let dir = @xfs.create_temp_dir("pim-sessions-list-")
+  @xfs.write_bytes_file("\{dir}/100_b.jsonl", b"")
+  @xfs.write_bytes_file("\{dir}/300_d.jsonl", b"")
+  @xfs.write_bytes_file("\{dir}/200_c.jsonl", b"")
+  @xfs.write_bytes_file("\{dir}/notes.txt", b"")
   assert_eq(@session_files.list(dir), ["300_d", "200_c", "100_b"])
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// A missing directory is an empty listing, not an error: the per-cwd session
 /// directory only exists after the first session in that directory.
 async test "list_sessions tolerates a missing directory" {
-  let dir = @coding_agent.create_temp_dir("pim-sessions-missing-")
+  let dir = @xfs.create_temp_dir("pim-sessions-missing-")
   assert_eq(@session_files.list("\{dir}/nope"), [])
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_dir(dir)
 }
 
 ///|

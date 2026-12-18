@@ -9,6 +9,8 @@ import {
 // Values
 pub const BASH_TOOL_NAME : String = "bash"
 
+pub let bash_output_schema : @json.Json
+
 pub async fn local_bash_exec(BashExecParams) -> Int32
 
 pub fn new_bash_tool_definition(cwd? : String, exec? : async (BashExecParams) -> Int32) -> @tools.ToolDefinition

@@ -218,9 +218,9 @@ async test "persists various entries in memory and as JSONL" {
   inspect(journal.get_entries().length(), content="6")
 
   // Round-trip: entries written to disk parse back into the same values.
-  let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-roundtrip-")
+  let temp_dir = @xfs.create_temp_dir("pim-jsonl-roundtrip-")
   let path = "\{temp_dir}/journal.jsonl"
-  let file = @coding_agent.create_file(path, allow_existing=true)
+  let file = @xfs.create_file(path, allow_existing=true)
   file.write_bytes(@utf8.encode(writer_text(writer)))
   file.close()
   let fetched = @session_files.read(path)
@@ -304,8 +304,8 @@ async test "persists various entries in memory and as JSONL" {
     },
   ])
 
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(temp_dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(temp_dir)
 
   // The writer received the pi v3 header plus one line per entry.
   inspect(
@@ -324,16 +324,16 @@ async test "persists various entries in memory and as JSONL" {
 
 ///|
 async test "resuming over a torn tail repairs the file before appending" {
-  let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-torn-tail-")
+  let temp_dir = @xfs.create_temp_dir("pim-jsonl-torn-tail-")
   let path = "\{temp_dir}/journal.jsonl"
   let torn = b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"kept\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.007Z\",\"type\":\"custom\",\"customType\":\"kept\"}\n{\"id\":\"torn\",\"paren"
-  @coding_agent.write_bytes_file(path, torn)
+  @xfs.write_bytes_file(path, torn)
   let entries = @session_files.read(path)
   inspect(entries.length(), content="1")
-  assert_eq(@coding_agent.read_bytes_file(path), torn)
+  assert_eq(@xfs.read_bytes_file(path), torn)
   let journal = @session_files.open(path)
   inspect(
-    @utf8.decode_lossy(@coding_agent.read_bytes_file(path)),
+    @utf8.decode_lossy(@xfs.read_bytes_file(path)),
     content=(
       #|{"type":"session","version":3,"id":"hdr","timestamp":"1970-01-01T00:00:00.001Z","cwd":"/tmp"}
       #|{"id":"kept","parentId":null,"timestamp":"1970-01-01T00:00:00.007Z","type":"custom","customType":"kept"}
@@ -353,8 +353,8 @@ async test "resuming over a torn tail repairs the file before appending" {
   let resumed = @session_files.read(path)
   inspect(resumed.length(), content="2")
   assert_eq(resumed[1].parent_id, Some("kept"))
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(temp_dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(temp_dir)
 }
 
 ///|
@@ -363,9 +363,9 @@ async test "resuming over a torn tail repairs the file before appending" {
 /// from the last entry, so the abandoned branch neither hydrates the model nor
 /// becomes the parent of the next append.
 async test "resuming follows the active parentId chain" {
-  let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-branch-")
+  let temp_dir = @xfs.create_temp_dir("pim-jsonl-branch-")
   let path = "\{temp_dir}/journal.jsonl"
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.000Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"a1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"type\":\"custom\",\"customType\":\"root\"}\n{\"id\":\"b1\",\"parentId\":\"a1\",\"timestamp\":\"1970-01-01T00:00:00.002Z\",\"type\":\"custom\",\"customType\":\"abandoned\"}\n{\"id\":\"c1\",\"parentId\":\"a1\",\"timestamp\":\"1970-01-01T00:00:00.003Z\",\"type\":\"custom\",\"customType\":\"active\"}\n",
   )
   let journal = @session_files.open(path)
@@ -373,17 +373,17 @@ async test "resuming follows the active parentId chain" {
   json_inspect(journal.get_entries().to_owned().map(entry => entry.id), content=[
     "a1", "c1",
   ])
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(temp_dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(temp_dir)
 }
 
 ///|
 /// An unsupported header fails rather than being treated as an empty session.
 async test "journal reader rejects a non-pi header without changing it" {
-  let dir = @coding_agent.create_temp_dir("pim-journal-header-")
+  let dir = @xfs.create_temp_dir("pim-journal-header-")
   let path = "\{dir}/journal.jsonl"
   let original = b"{\"kind\":\"header\",\"version\":4,\"id\":\"hdr\",\"createdAt\":1,\"cwd\":\"/tmp\"}\n"
-  @coding_agent.write_bytes_file(path, original)
+  @xfs.write_bytes_file(path, original)
   let failed = try {
     ignore(@session_files.open(path))
     false
@@ -391,24 +391,22 @@ async test "journal reader rejects a non-pi header without changing it" {
     _ => true
   }
   assert_true(failed)
-  assert_eq(@coding_agent.read_bytes_file(path), original)
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  assert_eq(@xfs.read_bytes_file(path), original)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// Resuming appends to the file that is already there: the header is not
 /// written twice, and `fetch_entries` reads back what the append stored.
 async test "appending to an existing journal keeps its header" {
-  let temp_dir = @coding_agent.create_temp_dir(
-    "pim-jsonl-session-journal-test-",
-  )
+  let temp_dir = @xfs.create_temp_dir("pim-jsonl-session-journal-test-")
   let path = "\{temp_dir}/journal.jsonl"
   // 续写已有会话:header 已经在文件里了。
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n",
   )
-  let file = @coding_agent.open_append_file(path)
+  let file = @xfs.open_append_file(path)
   let journal = @jsonl.JsonlSessionJournal::JsonlSessionJournal(
     file,
     rand=@random.Rand::chacha8(),
@@ -436,8 +434,8 @@ async test "appending to an existing journal keeps its header" {
     "type": "custom",
     "customType": "note",
   })
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(temp_dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(temp_dir)
 }
 
 ///|
@@ -564,9 +562,9 @@ test "pi signatures and optional message fields round trip" {
 /// to honour a content replacement, so reading one fails instead of silently
 /// dropping the entry's intent.
 async test "a context_edit content replacement is rejected on read" {
-  let dir = @coding_agent.create_temp_dir("pim-context-edit-reject-")
+  let dir = @xfs.create_temp_dir("pim-context-edit-reject-")
   let path = "\{dir}/journal.jsonl"
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.000Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"e1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"type\":\"context_edit\",\"targetId\":\"e0\",\"replacement\":{\"content\":\"edited\"}}\n",
   )
   let error = try {
@@ -578,8 +576,8 @@ async test "a context_edit content replacement is rejected on read" {
   assert_true(
     error.contains("context_edit content replacement is not supported"),
   )
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
@@ -587,9 +585,9 @@ async test "a context_edit content replacement is rejected on read" {
 /// back with `data` and `mimeType` intact (before the image journal branch a
 /// resume failed with a decode error).
 async test "a user image entry survives a journal round trip" {
-  let temp_dir = @coding_agent.create_temp_dir("pim-jsonl-image-")
+  let temp_dir = @xfs.create_temp_dir("pim-jsonl-image-")
   let path = "\{temp_dir}/journal.jsonl"
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     path, b"{\"type\":\"session\",\"version\":3,\"id\":\"hdr\",\"timestamp\":\"1970-01-01T00:00:00.001Z\",\"cwd\":\"/tmp\"}\n{\"id\":\"e1\",\"parentId\":null,\"timestamp\":\"1970-01-01T00:00:00.002Z\",\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":[{\"type\":\"image\",\"data\":\"aGVsbG8=\",\"mimeType\":\"image/png\"}],\"timestamp\":1}}\n",
   )
   let entries = @session_files.read(path)
@@ -614,6 +612,6 @@ async test "a user image entry survives a journal round trip" {
   json_inspect(user.content, content=[
     { "type": "image", "data": "aGVsbG8=", "mimeType": "image/png" },
   ])
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(temp_dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(temp_dir)
 }

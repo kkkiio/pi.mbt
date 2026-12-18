@@ -26,14 +26,14 @@ async test "system prompt names the role and the working directory" {
 ///|
 /// Global AGENTS.md renders in its own `<global_context>` block before project context.
 async test "coding session loads global AGENTS.md before project context" {
-  let cwd = @coding_agent.create_temp_dir("pim-global-agents-cwd-")
-  defer @coding_agent.remove_dir(cwd)
-  let global_dir = @coding_agent.create_temp_dir("pim-global-agents-config-")
-  defer @coding_agent.remove_dir(global_dir)
+  let cwd = @xfs.create_temp_dir("pim-global-agents-cwd-")
+  defer @xfs.remove_dir(cwd)
+  let global_dir = @xfs.create_temp_dir("pim-global-agents-config-")
+  defer @xfs.remove_dir(global_dir)
   let project_path = "\{cwd}/AGENTS.md"
   let global_path = "\{global_dir}/AGENTS.md"
-  @coding_agent.write_bytes_file(project_path, b"Project guidance.")
-  @coding_agent.write_bytes_file(global_path, b"Global guidance.")
+  @xfs.write_bytes_file(project_path, b"Project guidance.")
+  @xfs.write_bytes_file(global_path, b"Global guidance.")
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(
     llm,
@@ -56,16 +56,16 @@ async test "coding session loads global AGENTS.md before project context" {
 
 ///|
 test "global agents contributor rereads the file on every call" {
-  let dir = @coding_agent.create_temp_dir("pim-global-agents-reload-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-global-agents-reload-")
+  defer @xfs.remove_dir(dir)
   let path = "\{dir}/AGENTS.md"
-  @coding_agent.write_bytes_file(path, b"First global guidance.")
+  @xfs.write_bytes_file(path, b"First global guidance.")
   let contributor = @coding_agent.global_agents_system_prompt_contributor(
     path=Some(path),
   )
   let tools : Array[String] = []
   assert_true(contributor(tools[:]).contains("First global guidance."))
-  @coding_agent.write_bytes_file(path, b"Second global guidance.")
+  @xfs.write_bytes_file(path, b"Second global guidance.")
   let updated = contributor(tools[:])
   assert_true(updated.contains("Second global guidance."))
   assert_false(updated.contains("First global guidance."))
@@ -102,8 +102,8 @@ fn prompt_test_tool(
 
 ///|
 async test "codemode section is absent when codemode is not active" {
-  let cwd = @coding_agent.create_temp_dir("pim-codemode-inactive-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-codemode-inactive-")
+  defer @xfs.remove_dir(cwd)
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(
     llm,
@@ -119,8 +119,8 @@ async test "codemode section is absent when codemode is not active" {
 
 ///|
 async test "codemode section lists only codemode-exposed tools in registration order" {
-  let cwd = @coding_agent.create_temp_dir("pim-codemode-active-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-codemode-active-")
+  defer @xfs.remove_dir(cwd)
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(
     llm,
@@ -155,8 +155,8 @@ async test "codemode section lists only codemode-exposed tools in registration o
 
 ///|
 async test "codemode section is omitted when codemode lists no tools" {
-  let cwd = @coding_agent.create_temp_dir("pim-codemode-empty-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-codemode-empty-")
+  defer @xfs.remove_dir(cwd)
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(
     llm,
@@ -172,8 +172,8 @@ async test "codemode section is omitted when codemode lists no tools" {
 
 ///|
 async test "enabling codemode after a run adds the codemode system prompt section" {
-  let cwd = @coding_agent.create_temp_dir("pim-codemode-enable-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-codemode-enable-")
+  defer @xfs.remove_dir(cwd)
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(
     llm,
@@ -219,11 +219,11 @@ impl @agent_loop.LLM for PromptCapturingLLM with fn generate(
 /// Changing active tools invalidates the cached system prompt so active-tool
 /// contributors reflect the new set on the next run.
 async test "coding session refreshes the prompt as active tools change" {
-  let cwd = @coding_agent.create_temp_dir("pim-prompt-tools-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-prompt-tools-")
+  defer @xfs.remove_dir(cwd)
   let path = "\{cwd}/AGENTS.md"
-  @coding_agent.write_bytes_file(path, b"Keep project guidance.")
-  defer @coding_agent.remove_file(path)
+  @xfs.write_bytes_file(path, b"Keep project guidance.")
+  defer @xfs.remove_file(path)
   let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
   let session = @coding_agent.new_coding_session(llm, cwd~, active_tools=[])
   session.prompt([user_message("initial")])

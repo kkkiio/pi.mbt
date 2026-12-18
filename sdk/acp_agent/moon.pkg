@@ -2,7 +2,9 @@ import {
   "KKKIIO/pi/sdk/acp_v2",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/bgjobs",
   "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/xfs",
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/session_storage/session_files",
   "moonbitlang/core/async",
@@ -12,7 +14,7 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/random",
   "moonbitlang/core/encoding/utf8",
-  "moonbitlang/x/fs" @xfs,
+  "moonbitlang/x/fs" @std_fs,
 }
 
 supported_targets = "+native"

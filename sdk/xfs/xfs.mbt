@@ -19,7 +19,7 @@ pub extend FsError with Show::{to_string, output}
 ///|
 fn as_fs_error(err : Error) -> FsError {
   match err {
-    @xfs.IOError(message) => FsError(message)
+    @std_fs.IOError(message) => FsError(message)
     _ => FsError(err.to_string())
   }
 }
@@ -65,7 +65,7 @@ pub fn home_dir() -> String {
 ///|
 /// Returns whether `path` exists.
 pub fn path_exists(path : String) -> Bool {
-  @xfs.path_exists(path)
+  @std_fs.path_exists(path)
 }
 
 ///|
@@ -74,7 +74,7 @@ pub fn is_regular_file(path : String) -> Bool {
   if !path_exists(path) {
     return false
   }
-  @xfs.is_file(path) catch {
+  @std_fs.is_file(path) catch {
     _ => false
   }
 }
@@ -91,7 +91,7 @@ pub fn read_text_file(path : String) -> String raise FsError {
 ///|
 /// Reads a file as raw bytes.
 pub fn read_bytes_file(path : String) -> Bytes raise FsError {
-  @xfs.read_file_to_bytes(path) catch {
+  @std_fs.read_file_to_bytes(path) catch {
     err => raise as_fs_error(err)
   }
 }
@@ -106,7 +106,7 @@ pub fn read_file_at(
   if length <= 0 {
     return b""
   }
-  let file = @xfs.open(path, mode=ReadOnly, create_mode=OpenExisting) catch {
+  let file = @std_fs.open(path, mode=ReadOnly, create_mode=OpenExisting) catch {
     err => raise as_fs_error(err)
   }
   defer file.close()
@@ -120,7 +120,7 @@ pub fn read_file_at(
 ///|
 /// Returns the byte size of `path`.
 pub fn file_size(path : String) -> Int64 raise FsError {
-  @xfs.file_size(path) catch {
+  @std_fs.file_size(path) catch {
     err => raise as_fs_error(err)
   }
 }
@@ -128,7 +128,7 @@ pub fn file_size(path : String) -> Int64 raise FsError {
 ///|
 /// Writes `data` to `path`, replacing any existing file.
 pub fn write_bytes_file(path : String, data : Bytes) -> Unit raise FsError {
-  @xfs.write_bytes_to_file(path, data) catch {
+  @std_fs.write_bytes_to_file(path, data) catch {
     err => raise as_fs_error(err)
   }
 }
@@ -139,7 +139,7 @@ pub fn read_dir(path : String) -> FixedArray[String] raise FsError {
   if !path_exists(path) {
     raise FsError("No such file or directory: \{path}")
   }
-  let names = @xfs.read_dir(path) catch { err => raise as_fs_error(err) }
+  let names = @std_fs.read_dir(path) catch { err => raise as_fs_error(err) }
   let out = FixedArray::make(names.length(), "")
   for i, name in names {
     out[i] = name
@@ -152,8 +152,8 @@ fn mkdir_all(path : String) -> Unit raise FsError {
   if path.is_empty() || path == "/" {
     return
   }
-  if @xfs.path_exists(path) {
-    let is_dir = @xfs.is_dir(path) catch { _ => false }
+  if @std_fs.path_exists(path) {
+    let is_dir = @std_fs.is_dir(path) catch { _ => false }
     if is_dir {
       return
     }
@@ -163,7 +163,7 @@ fn mkdir_all(path : String) -> Unit raise FsError {
   if !parent.is_empty() && parent != path {
     mkdir_all(parent)
   }
-  @xfs.create_dir(path) catch {
+  @std_fs.create_dir(path) catch {
     err => raise as_fs_error(err)
   }
 }
@@ -177,24 +177,24 @@ pub fn create_dir(path : String) -> Unit raise FsError {
 ///|
 /// Removes file `path`.
 pub fn remove_file(path : String) -> Unit raise FsError {
-  @xfs.remove_file(path) catch {
+  @std_fs.remove_file(path) catch {
     err => raise as_fs_error(err)
   }
 }
 
 ///|
 fn remove_tree(path : String) -> Unit raise FsError {
-  let is_dir = @xfs.is_dir(path) catch { _ => false }
+  let is_dir = @std_fs.is_dir(path) catch { _ => false }
   if is_dir {
-    let entries = @xfs.read_dir(path) catch { err => raise as_fs_error(err) }
+    let entries = @std_fs.read_dir(path) catch { err => raise as_fs_error(err) }
     for entry in entries {
       remove_tree(join_path(path, entry))
     }
-    @xfs.remove_dir(path) catch {
+    @std_fs.remove_dir(path) catch {
       err => raise as_fs_error(err)
     }
   } else {
-    @xfs.remove_file(path) catch {
+    @std_fs.remove_file(path) catch {
       err => raise as_fs_error(err)
     }
   }
@@ -203,7 +203,7 @@ fn remove_tree(path : String) -> Unit raise FsError {
 ///|
 /// Recursively removes directory `path`.
 pub fn remove_dir(path : String) -> Unit raise FsError {
-  if !@xfs.path_exists(path) {
+  if !@std_fs.path_exists(path) {
     return
   }
   remove_tree(path)
@@ -220,8 +220,8 @@ pub fn create_temp_dir(prefix : String) -> String raise FsError {
   for _ in 0..<100 {
     let name = "\{prefix}\{@env.now()}-\{rand.uint64()}"
     let path = join_path(base, name)
-    if !@xfs.path_exists(path) {
-      @xfs.create_dir(path) catch {
+    if !@std_fs.path_exists(path) {
+      @std_fs.create_dir(path) catch {
         err => raise as_fs_error(err)
       }
       return path
@@ -233,7 +233,7 @@ pub fn create_temp_dir(prefix : String) -> String raise FsError {
 ///|
 /// File handle opened for sequential writes.
 pub struct FsFile {
-  priv file : @xfs.File
+  priv file : @std_fs.File
   priv ctrl : @io.BinaryWriterController
 }
 
@@ -244,7 +244,7 @@ pub fn create_file(
   allow_existing~ : Bool = false,
   permission~ : Int32 = 0o600,
 ) -> FsFile raise FsError {
-  let file = @xfs.create(path, allow_existing~, permission~) catch {
+  let file = @std_fs.create(path, allow_existing~, permission~) catch {
     err => raise as_fs_error(err)
   }
   { file, ctrl: @io.BinaryWriterController(), }
@@ -308,7 +308,7 @@ pub fn open_append_file(
   path : String,
   permission~ : Int32 = 0o600,
 ) -> FsFile raise FsError {
-  let file = @xfs.open(
+  let file = @std_fs.open(
     path,
     mode=WriteOnly,
     create_mode=OpenOrCreate,

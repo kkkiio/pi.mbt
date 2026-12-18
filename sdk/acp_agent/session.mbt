@@ -28,7 +28,7 @@ priv struct PendingPrompt {
 
 ///|
 priv struct AcpSession {
-  session : @agent_session.AgentSession
+  session : @coding_agent.CodingSession
   close_journal : () -> Unit
   pending : Array[PendingPrompt]
   mut next_message_seq : Int32
@@ -44,13 +44,16 @@ priv struct AcpSession {
   mut text_message_id : String?
   message_nonce : String
   idempotency : Map[String, String]
+  jobs : @bgjobs.BgJobs?
+  mut last_context : @acp_v2.SessionContext?
 }
 
 ///|
 fn AcpSession::AcpSession(
-  session : @agent_session.AgentSession,
+  session : @coding_agent.CodingSession,
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
+  jobs~ : @bgjobs.BgJobs? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
@@ -69,9 +72,48 @@ fn AcpSession::AcpSession(
     text_message_id: None,
     message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
     idempotency: Map([]),
+    jobs,
+    last_context: None,
+  }
+  match jobs {
+    Some(jobs) =>
+      jobs.set_idle_delivery(message => acp_session.deliver_job_notice(message))
+    None => ()
   }
   acp_session.session.subscribe(event => acp_session.on_event(event))
   acp_session
+}
+
+///|
+/// Deliver a notification that arrived while no run could accept steering:
+/// queue it as a synthetic prompt and wake the run queue.
+async fn AcpSession::deliver_job_notice(
+  self : AcpSession,
+  message : @agent_loop.UserMessage,
+) -> Unit {
+  guard self.last_context is Some(context) else { return }
+  self.pending.push({
+    context,
+    content: message.content.copy(),
+    cancelled: false,
+  })
+  context.session_update(
+    @acp_v2.SessionUpdate::UserMessage(
+      message_id=self.new_message_id("msg_job"),
+      content=[
+        text_block(
+          match message.content {
+            [@agent_loop.InputMessageContent::Text(text), ..] => text
+            _ => ""
+          },
+        ),
+      ],
+    ),
+  )
+  if !self.active {
+    self.active = true
+    context.spawn(async fn() { self.run_queue() })
+  }
 }
 
 ///|
@@ -82,6 +124,10 @@ fn AcpSession::new_message_id(self : AcpSession, prefix : String) -> String {
 
 ///|
 async fn AcpSession::close(self : AcpSession) -> Unit {
+  match self.jobs {
+    Some(jobs) => jobs.shutdown()
+    None => ()
+  }
   self.cancel_prompts()
   if self.active || !self.pending.is_empty() {
     let drained = @aqueue.Queue(kind=@aqueue.Unbounded)
@@ -620,6 +666,14 @@ async fn AcpSession::submit_prompt(
     context,
     content: content_blocks_from_prompt(params.prompt),
     cancelled: false,
+  }
+  match self.jobs {
+    Some(jobs) => {
+      ignore(jobs.bind(context.task_group()))
+      self.last_context = Some(context)
+      jobs.poke_user_input()
+    }
+    None => ()
   }
   self.pending.push(pending)
   context.session_update(

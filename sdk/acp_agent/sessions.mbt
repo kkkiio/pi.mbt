@@ -88,7 +88,7 @@ fn user_title_from_line(line : StringView) -> String? {
 
 ///|
 fn session_mtime_ms(path : String) -> UInt64? {
-  let timestamp = @xfs.mtime(path) catch { _ => return None }
+  let timestamp = @std_fs.mtime(path) catch { _ => return None }
   let millis = timestamp.sec() * 1000 +
     (timestamp.nsec() / 1_000_000).to_int64()
   if millis < 0 {
@@ -145,7 +145,7 @@ fn listed_session(
   session_id : String,
   cwd_filter : String?,
 ) -> ListedSession? {
-  let file = @xfs.open(path, mode=ReadOnly, create_mode=OpenExisting) catch {
+  let file = @std_fs.open(path, mode=ReadOnly, create_mode=OpenExisting) catch {
     _ => return None
   }
   defer file.close()
@@ -218,7 +218,7 @@ fn collect_sessions(
   seen_ids : Set[String],
   out : Array[ListedSession],
 ) -> Unit {
-  let names = @coding_agent.read_dir(dir) catch { _ => return }
+  let names = @xfs.read_dir(dir) catch { _ => return }
   for name in names {
     guard name.has_suffix(".jsonl") else { continue }
     let session_id = name[:name.length() - 6].to_owned()
