@@ -68,9 +68,6 @@ pub fn new_job_tool_definitions(
     name=JOB_LIST_TOOL_NAME,
     label="Background Job List",
     description="List background jobs started with bash run_in_background: running jobs first (with elapsed seconds), then recently finished ones. Returns job ids for job_output, job_stop, and job_wait.",
-    prompt_guidelines=[
-      "Check background job status with job_list; read a job's output with job_output (non-blocking); stop one with job_stop; block on specific jobs with job_wait only when no useful independent work remains.",
-    ],
     parameters={
       "type": "object",
       "properties": {},
@@ -215,7 +212,7 @@ pub fn new_job_tool_definitions(
   let wait = @tools.ToolDefinition::new(
     name=JOB_WAIT_TOOL_NAME,
     label="Background Job Wait",
-    description="Block until any of the given background jobs finishes, or new user input arrives, or the timeout (default 300 seconds) expires. Use it only when no useful independent work remains; job completion is also notified automatically.",
+    description="Block until any of the given background jobs finishes, or new user input arrives, or the timeout (default 300 seconds) expires. Use it only when no useful independent work remains.",
     parameters={
       "type": "object",
       "properties": {

@@ -36,7 +36,7 @@ const result = await runPim({
   handler(req, body) {
     assert.equal(req.url, "/v1/responses");
     const bash = body.tools.find(tool => tool.name === "bash");
-    assert.ok(bash.description.includes("default 42 seconds"));
+    assert.ok(bash.parameters.properties.timeout.description.includes("default 42"));
     const toolNames = body.tools.map(tool => tool.name);
     for (const name of ["job_list", "job_output", "job_stop", "job_wait"]) {
       assert.ok(toolNames.includes(name));
@@ -84,7 +84,7 @@ const override = await runPim({
   handler(req, body) {
     overrideCalls += 1;
     const bash = body.tools.find(tool => tool.name === "bash");
-    assert.ok(bash.description.includes("default 7 seconds"));
+    assert.ok(bash.parameters.properties.timeout.description.includes("default 7"));
     return { body: sseResponse(textEvents(textMessage("override", "override-ok"))) };
   },
 });

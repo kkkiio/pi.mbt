@@ -55,7 +55,7 @@ fn maybe_remind_jobs(
   text.write_string("<job-reminder>\n")
   text.write_string("Background jobs are still running:\{lines.to_string()}\n")
   text.write_string(
-    "If further work depends on their results, call job_wait with their ids. If they are no longer needed, call job_stop. Running jobs keep going while you finish, and are cleaned up when the session closes; processes that must outlive the session belong in nohup/setsid instead.\n",
+    "If further work depends on their results, call job_wait with their job_ids. If they are no longer needed, call job_stop. Running jobs keep going while you finish, and are cleaned up when the session closes; processes that must outlive the session belong in nohup/setsid instead.\n",
   )
   text.write_string("</job-reminder>")
   let message : @agent_loop.UserMessage = {

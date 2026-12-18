@@ -39,9 +39,9 @@ fn new_jobs_bash_tool_definition(
   @tools.ToolDefinition::new(
     name=BASH_TOOL_NAME,
     label="bash",
-    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout (default \{timeout_s} seconds) is moved to the background instead of being killed. Set run_in_background to true to start a command in the background immediately: you get a job id and a log path, and you are notified automatically when it completes.",
+    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout moves to the background instead of being killed and notifies you when it completes.",
     prompt_guidelines=[
-      "Use bash for file operations like ls, rg, find", "Start commands expected to run for a long time (dev servers, watchers, long builds) with run_in_background=true; you will be notified automatically when they complete — do not wait, poll, or sleep on them. Use nohup/setsid only for processes that must outlive the session.",
+      "Use bash for file operations like ls, rg, find", "Use run_in_background=true for commands expected to run for a long time (dev servers, watchers, long builds); do not poll or sleep on background jobs — continue with other work. Use nohup/setsid only for processes that must outlive the session.",
     ],
     parameters={
       "type": "object",
@@ -52,12 +52,12 @@ fn new_jobs_bash_tool_definition(
         },
         "timeout": {
           "type": "integer",
-          "description": "Optional foreground timeout in seconds (default \{timeout_s}); past it the command moves to the background",
+          "description": "Timeout in seconds before the command moves to the background (default \{timeout_s})",
           "minimum": 1,
         },
         "run_in_background": {
           "type": "boolean",
-          "description": "Set true to start the command in the background immediately; returns a job id and log path",
+          "description": "Start the command in the background immediately",
         },
       },
       "required": ["command"],
