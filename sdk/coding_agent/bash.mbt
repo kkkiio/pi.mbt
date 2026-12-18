@@ -155,6 +155,7 @@ async fn start_background_command(
   cwd : String,
   command : String,
 ) -> @agent_loop.ToolResult {
+  jobs.check_capacity()
   let group = jobs.supervisor_group() catch { err => fail(err.to_string()) }
   let (job_id, log_path) = jobs.allocate() catch {
     err => fail(err.to_string())

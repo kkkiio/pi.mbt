@@ -332,8 +332,25 @@ async test "foreground bash still runs when job capacity is full" {
     )
     assert_false(foreground.is_error)
     assert_true(content_text(foreground.content).contains("foreground-ok"))
+    let marker_dir = @xfs.create_temp_dir("pim-job-capacity-")
+    defer @xfs.remove_dir(marker_dir)
+    let marker = "\{marker_dir}/side-effect"
+    let rejected = try {
+      ignore(
+        (bash_tool.execute)(
+          "call-full-3",
+          { "command": "touch \{marker}", "run_in_background": true },
+          (_, _) => (),
+        ),
+      )
+      false
+    } catch {
+      _ => true
+    }
+    assert_true(rejected)
+    assert_false(@xfs.path_exists(marker))
     ignore(
-      (stop_tool.execute)("call-full-3", { "job_id": Json::string(id) }, (_, _) => {
+      (stop_tool.execute)("call-full-4", { "job_id": Json::string(id) }, (_, _) => {
         ()
       }),
     )
