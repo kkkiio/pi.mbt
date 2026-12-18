@@ -44,7 +44,7 @@ priv struct AcpSession {
   mut text_message_id : String?
   message_nonce : String
   idempotency : Map[String, String]
-  bg : @coding_agent.BgTasks?
+  jobs : @bgjobs.BgJobs?
   mut last_context : @acp_v2.SessionContext?
 }
 
@@ -53,7 +53,7 @@ fn AcpSession::AcpSession(
   session : @agent_session.AgentSession,
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
-  bg~ : @coding_agent.BgTasks? = None,
+  jobs~ : @bgjobs.BgJobs? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
@@ -72,12 +72,12 @@ fn AcpSession::AcpSession(
     text_message_id: None,
     message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
     idempotency: Map([]),
-    bg,
+    jobs,
     last_context: None,
   }
-  match bg {
-    Some(bg) =>
-      bg.set_idle_delivery(message => acp_session.deliver_bg_notice(message))
+  match jobs {
+    Some(jobs) =>
+      jobs.set_idle_delivery(message => acp_session.deliver_job_notice(message))
     None => ()
   }
   acp_session.session.subscribe(event => acp_session.on_event(event))
@@ -87,7 +87,7 @@ fn AcpSession::AcpSession(
 ///|
 /// Deliver a notification that arrived while no run could accept steering:
 /// queue it as a synthetic prompt and wake the run queue.
-async fn AcpSession::deliver_bg_notice(
+async fn AcpSession::deliver_job_notice(
   self : AcpSession,
   message : @agent_loop.UserMessage,
 ) -> Unit {
@@ -99,7 +99,7 @@ async fn AcpSession::deliver_bg_notice(
   })
   context.session_update(
     @acp_v2.SessionUpdate::UserMessage(
-      message_id=self.new_message_id("msg_bg"),
+      message_id=self.new_message_id("msg_job"),
       content=[
         text_block(
           match message.content {
@@ -124,8 +124,8 @@ fn AcpSession::new_message_id(self : AcpSession, prefix : String) -> String {
 
 ///|
 async fn AcpSession::close(self : AcpSession) -> Unit {
-  match self.bg {
-    Some(bg) => bg.shutdown()
+  match self.jobs {
+    Some(jobs) => jobs.shutdown()
     None => ()
   }
   self.cancel_prompts()
@@ -667,11 +667,11 @@ async fn AcpSession::submit_prompt(
     content: content_blocks_from_prompt(params.prompt),
     cancelled: false,
   }
-  match self.bg {
-    Some(bg) => {
-      ignore(bg.bind(context.task_group()))
+  match self.jobs {
+    Some(jobs) => {
+      ignore(jobs.bind(context.task_group()))
       self.last_context = Some(context)
-      bg.poke_user_input()
+      jobs.poke_user_input()
     }
     None => ()
   }

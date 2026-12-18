@@ -5,18 +5,19 @@ pub using @bash_tool {type BashExecParams, type BashExecError}
 pub const BASH_TOOL_NAME = "bash"
 
 ///|
-/// Build the bash tool. With `bg`, the tool gains `run_in_background`,
-/// long-running foreground commands auto-background at the timeout instead of
-/// being killed, and completions notify the agent automatically; the registry
-/// also backs the `bg_list`/`bg_output`/`bg_stop`/`bg_wait` tools. Without
-/// `bg`, behavior matches the plain bash tool exactly.
+/// Build the bash tool.
+///
+/// - `cwd`: working directory for commands.
+/// - `exec`: executor used when no background registry is attached.
+/// - `jobs`: when present, enables `run_in_background`, auto-backgrounding on
+///   timeout, and the job tools; `None` keeps plain bash.
 pub fn new_bash_tool_definition(
   cwd~ : String = @env.current_dir().unwrap(),
   exec~ : async (@bash_tool.BashExecParams) -> Int32 = @bash_tool.local_bash_exec,
-  bg~ : BgTasks? = None,
+  jobs~ : @bgjobs.BgJobs? = None,
 ) -> @tools.ToolDefinition {
   let tool = @bash_tool.new_bash_tool_definition(cwd~, exec~)
-  match bg {
+  match jobs {
     None =>
       {
         ..tool,
@@ -25,22 +26,22 @@ pub fn new_bash_tool_definition(
           execute_bash_tool(cwd, input, on_update~, exec~)
         },
       }
-    Some(bg) => new_bg_bash_tool_definition(cwd, bg)
+    Some(jobs) => new_jobs_bash_tool_definition(cwd, jobs)
   }
 }
 
 ///|
-fn new_bg_bash_tool_definition(
+fn new_jobs_bash_tool_definition(
   cwd : String,
-  bg : BgTasks,
+  jobs : @bgjobs.BgJobs,
 ) -> @tools.ToolDefinition {
-  let timeout_s = bg.default_timeout_s()
+  let timeout_s = jobs.background_after_s()
   @tools.ToolDefinition::new(
     name=BASH_TOOL_NAME,
     label="bash",
-    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout (default \{timeout_s} seconds) is moved to the background instead of being killed. Set run_in_background to true to start a command in the background immediately: you get a task id and a log path, and you are notified automatically when it completes.",
+    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout (default \{timeout_s} seconds) is moved to the background instead of being killed. Set run_in_background to true to start a command in the background immediately: you get a job id and a log path, and you are notified automatically when it completes.",
     prompt_guidelines=[
-      "Use bash for file operations like ls, rg, find", "Start commands expected to run for a long time (dev servers, watchers, long builds) with run_in_background=true; you will be notified automatically when they complete — do not wait, poll, or sleep on them. Long-lived daemons should detach themselves (nohup ... &).",
+      "Use bash for file operations like ls, rg, find", "Start commands expected to run for a long time (dev servers, watchers, long builds) with run_in_background=true; you will be notified automatically when they complete — do not wait, poll, or sleep on them. Use nohup/setsid only for processes that must outlive the session.",
     ],
     parameters={
       "type": "object",
@@ -56,7 +57,7 @@ fn new_bg_bash_tool_definition(
         },
         "run_in_background": {
           "type": "boolean",
-          "description": "Set true to start the command in the background immediately; returns a task id and log path",
+          "description": "Set true to start the command in the background immediately; returns a job id and log path",
         },
       },
       "required": ["command"],
@@ -64,27 +65,54 @@ fn new_bg_bash_tool_definition(
     },
     output_schema=Some(@bash_tool.bash_output_schema),
     execute=(_, input, on_update) => {
-      execute_bash_tool_bg(bg, cwd, input, on_update~)
+      execute_bash_tool_jobs(jobs, cwd, input, on_update~)
     },
   )
 }
 
 ///|
-/// One backgrounded command's hand-off text: the task id, its log path, and
-/// the instruction that keeps the model from polling.
-fn bg_handoff_text(head : String, job_id : String, log_path : String) -> String {
+fn job_handoff_text(
+  head : String,
+  job_id : String,
+  log_path : String,
+) -> String {
   let text = StringBuilder()
   text.write_string("\{head} ID: \{job_id}.\n")
   text.write_string("Output is being written to: \{log_path}\n")
   text.write_string(
-    "next_step: You will be automatically notified when it completes — do NOT wait, poll, or call bg_output to wait on it; continue with your current work.",
+    "next_step: You will be automatically notified when it completes — do NOT wait or poll; continue with your current work.",
   )
   text.to_string()
 }
 
 ///|
-async fn execute_bash_tool_bg(
-  bg : BgTasks,
+fn job_handle(exec : BashExecution) -> @bgjobs.JobHandle {
+  @bgjobs.JobHandle::new(
+    wait_terminal=async fn() { exec.wait_terminal() },
+    request_stop=fn() { exec.request_stop() },
+    status=fn() {
+      match exec.status {
+        Exited(code) => @bgjobs.JobStatus::Exited(code)
+        Killed => @bgjobs.JobStatus::Stopped
+        Running | Backgrounded => @bgjobs.JobStatus::Running
+      }
+    },
+    stop_reason=fn() {
+      if exec.killed_by_output_limit {
+        Some("output limit")
+      } else {
+        match exec.capture_error {
+          Some(_) => Some("output capture failed")
+          None => None
+        }
+      }
+    },
+  )
+}
+
+///|
+async fn execute_bash_tool_jobs(
+  jobs : @bgjobs.BgJobs,
   cwd : String,
   input : Json,
   on_update? : @agent_loop.ToolExecUpdateCallback,
@@ -97,44 +125,47 @@ async fn execute_bash_tool_bg(
   if params.timeout is Some(timeout) && timeout <= 0 {
     fail("timeout should be greater than zero")
   }
-  bg.check_capacity()
+  jobs.check_capacity()
   if params.run_in_background is Some(true) {
-    return start_background_command(bg, cwd, command)
+    return start_background_command(jobs, cwd, command)
   }
-  await_foreground_command(bg, cwd, command, params.timeout, on_update?)
+  await_foreground_command(jobs, cwd, command, params.timeout, on_update?)
 }
 
 ///|
 async fn start_background_command(
-  bg : BgTasks,
+  jobs : @bgjobs.BgJobs,
   cwd : String,
   command : String,
 ) -> @agent_loop.ToolResult {
-  let group = bg.supervisor_group() catch { err => fail(err.to_string()) }
-  let (job_id, log_path) = bg.allocate() catch { err => fail(err.to_string()) }
-  let accumulator = OutputAccumulator(
+  let group = jobs.supervisor_group() catch { err => fail(err.to_string()) }
+  let (job_id, log_path) = jobs.allocate() catch {
+    err => fail(err.to_string())
+  }
+  let accumulator = @xfs.OutputAccumulator(
     max_lines=DEFAULT_MAX_LINES,
     max_bytes=DEFAULT_MAX_BYTES,
     temp_file_prefix="pim-bash",
     spill_path=Some(log_path),
   )
   accumulator.materialize() catch {
-    err => fail("failed to create task log \{log_path}: \{err}")
+    err => fail("failed to create job log \{log_path}: \{err}")
   }
   let exec = BashExecution::start(
     group,
     command,
     cwd,
     accumulator,
-    hard_output_cap=bg.hard_output_cap(),
+    hard_output_cap=jobs.hard_output_cap(),
   )
-  let job = bg.register(job_id, log_path, exec, command, detached=true) catch {
+  ignore(exec.background())
+  let job = jobs.register(job_id, log_path, command, job_handle(exec)) catch {
     err => {
       exec.request_stop()
       fail(err.to_string())
     }
   }
-  let text = bg_handoff_text(
+  let text = job_handoff_text(
     "Command running in background with",
     job.id,
     job.log_path,
@@ -142,12 +173,12 @@ async fn start_background_command(
   {
     content: [@agent_loop.InputMessageContent::Text(text)],
     details: {
-      "task_id": Json::string(job.id),
+      "job_id": Json::string(job.id),
       "log_path": Json::string(job.log_path),
     },
     is_error: false,
     structured_content: Some({
-      "task_id": Json::string(job.id),
+      "job_id": Json::string(job.id),
       "log_path": Json::string(job.log_path),
     }),
     usage: None,
@@ -156,15 +187,15 @@ async fn start_background_command(
 
 ///|
 async fn await_foreground_command(
-  bg : BgTasks,
+  jobs : @bgjobs.BgJobs,
   cwd : String,
   command : String,
   timeout : Int32?,
   on_update? : @agent_loop.ToolExecUpdateCallback,
 ) -> @agent_loop.ToolResult {
-  let group = bg.supervisor_group() catch { err => fail(err.to_string()) }
-  let timeout_s = timeout.unwrap_or(bg.default_timeout_s())
-  let accumulator = OutputAccumulator(
+  let group = jobs.supervisor_group() catch { err => fail(err.to_string()) }
+  let timeout_s = timeout.unwrap_or(jobs.background_after_s())
+  let accumulator = @xfs.OutputAccumulator(
     max_lines=DEFAULT_MAX_LINES,
     max_bytes=DEFAULT_MAX_BYTES,
     temp_file_prefix="pim-bash",
@@ -211,7 +242,7 @@ async fn await_foreground_command(
     cwd,
     accumulator,
     on_data?,
-    hard_output_cap=bg.hard_output_cap(),
+    hard_output_cap=jobs.hard_output_cap(),
   )
   let completed = @async.handle_cancellation(() => {
     errdefer exec.request_stop()
@@ -228,7 +259,7 @@ async fn await_foreground_command(
   })
   match completed {
     Some(true) => render_foreground_result(accumulator, exec, started_at)
-    Some(false) => detach_foreground_command(bg, exec, command, timeout_s)
+    Some(false) => detach_foreground_command(jobs, exec, command, timeout_s)
     None => {
       exec.request_stop()
       let snapshot = accumulator.snapshot()
@@ -240,13 +271,13 @@ async fn await_foreground_command(
 
 ///|
 fn detach_foreground_command(
-  bg : BgTasks,
+  jobs : @bgjobs.BgJobs,
   exec : BashExecution,
   command : String,
   timeout_s : Int32,
 ) -> @agent_loop.ToolResult raise {
   ignore(exec.background())
-  let (job_id, log_path) = bg.allocate() catch {
+  let (job_id, log_path) = jobs.allocate() catch {
     err => {
       exec.request_stop()
       fail(err.to_string())
@@ -255,16 +286,16 @@ fn detach_foreground_command(
   exec.accumulator.switch_spill_path(log_path) catch {
     err => {
       exec.request_stop()
-      fail("failed to create task log \{log_path}: \{err}")
+      fail("failed to create job log \{log_path}: \{err}")
     }
   }
-  let job = bg.register(job_id, log_path, exec, command, detached=true) catch {
+  let job = jobs.register(job_id, log_path, command, job_handle(exec)) catch {
     err => {
       exec.request_stop()
       fail(err.to_string())
     }
   }
-  let text = bg_handoff_text(
+  let text = job_handoff_text(
     "Command auto-backgrounded after \{timeout_s}s with",
     job.id,
     job.log_path,
@@ -272,12 +303,12 @@ fn detach_foreground_command(
   {
     content: [@agent_loop.InputMessageContent::Text(text)],
     details: {
-      "task_id": Json::string(job.id),
+      "job_id": Json::string(job.id),
       "log_path": Json::string(job.log_path),
     },
     is_error: false,
     structured_content: Some({
-      "task_id": Json::string(job.id),
+      "job_id": Json::string(job.id),
       "log_path": Json::string(job.log_path),
     }),
     usage: None,
@@ -286,7 +317,7 @@ fn detach_foreground_command(
 
 ///|
 fn render_foreground_result(
-  accumulator : OutputAccumulator,
+  accumulator : @xfs.OutputAccumulator,
   exec : BashExecution,
   started_at : Int64,
 ) -> @agent_loop.ToolResult raise {
@@ -389,7 +420,7 @@ async fn execute_bash_tool(
   }
   let started_at = @async.now()
   let override_envs : Map[String, String] = Map([])
-  let output = OutputAccumulator(
+  let output = @xfs.OutputAccumulator(
     max_lines=DEFAULT_MAX_LINES,
     max_bytes=DEFAULT_MAX_BYTES,
     temp_file_prefix="pim-bash",
@@ -454,7 +485,7 @@ async fn execute_bash_tool(
   }
 
   let formatOutput = fn(
-    snapshot : OutputSnapshot,
+    snapshot : @xfs.OutputSnapshot,
     emptyText : String,
   ) -> (String, Json) {
     format_bash_snapshot(output, snapshot, emptyText)
@@ -532,7 +563,7 @@ async fn execute_bash_tool(
 
 ///|
 struct BashToolDetails {
-  truncation : TruncationResult?
+  truncation : @xfs.TruncationResult?
   full_output_path : String?
 }
 
@@ -563,13 +594,10 @@ const DEFAULT_MAX_BYTES : Int32 = 50 * 1024
 const BASH_UPDATE_THROTTLE_MS = 100
 
 ///|
-/// Render a completed command's snapshot for the tool result: the bounded
-/// output text (with truncation pointers when applicable) and the details
-/// JSON. `accumulator` supplies the last-line size for partial-line
-/// truncation rendering.
+/// Render a command snapshot as bounded text and details JSON.
 fn format_bash_snapshot(
-  accumulator : OutputAccumulator,
-  snapshot : OutputSnapshot,
+  accumulator : @xfs.OutputAccumulator,
+  snapshot : @xfs.OutputSnapshot,
   emptyText : String,
 ) -> (String, Json) {
   let truncation = snapshot.truncation

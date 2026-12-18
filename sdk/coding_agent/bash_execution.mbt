@@ -1,6 +1,4 @@
 ///|
-/// Live or terminal state of one bash execution. `Backgrounded` means the
-/// child still runs but no tool call awaits it.
 priv enum BashExecStatus {
   Running
   Backgrounded
@@ -9,7 +7,6 @@ priv enum BashExecStatus {
 }
 
 ///|
-/// Whether `status` can no longer change.
 fn BashExecStatus::is_terminal(self : BashExecStatus) -> Bool {
   match self {
     Exited(_) | Killed => true
@@ -20,7 +17,7 @@ fn BashExecStatus::is_terminal(self : BashExecStatus) -> Bool {
 ///|
 priv struct BashExecution {
   proc : @process.Process
-  accumulator : OutputAccumulator
+  accumulator : @xfs.OutputAccumulator
   on_data : ((BytesView) -> Unit)?
   hard_output_cap : Int32
   mut status : BashExecStatus
@@ -31,14 +28,12 @@ priv struct BashExecution {
 }
 
 ///|
-/// After the direct child exits, a descendant holding the pipe can keep the
-/// reader alive; bound that drain with this grace window.
 const READER_DRAIN_GRACE_MS : Int32 = 200
 
 ///|
 fn BashExecution::BashExecution(
   proc : @process.Process,
-  accumulator : OutputAccumulator,
+  accumulator : @xfs.OutputAccumulator,
   on_data? : (BytesView) -> Unit,
   hard_output_cap~ : Int32,
 ) -> BashExecution {
@@ -56,16 +51,11 @@ fn BashExecution::BashExecution(
 }
 
 ///|
-/// Spawn `bash -c command` on `group` with output flowing into `accumulator`,
-/// and start a monitor task on the same group. The monitor decouples draining
-/// the output pipe from awaiting the child, so an exited child with a pipe
-/// holding descendant cannot hang it. `request_stop` uses the default
-/// graceful cancel: SIGTERM, then SIGKILL after five seconds.
 async fn BashExecution::start(
   group : @async.TaskGroup,
   command : String,
   cwd : String,
-  accumulator : OutputAccumulator,
+  accumulator : @xfs.OutputAccumulator,
   on_data? : (BytesView) -> Unit,
   hard_output_cap~ : Int32,
 ) -> BashExecution {
@@ -177,17 +167,12 @@ fn BashExecution::handle_chunk(self : BashExecution, chunk : Bytes) -> Unit {
 }
 
 ///|
-/// Synchronously ask the child to stop (SIGTERM, then SIGKILL after five
-/// seconds). Safe to call from a cancelled coroutine; the monitor reaps the
-/// result asynchronously.
 fn BashExecution::request_stop(self : BashExecution) -> Unit {
   self.stop_requested = true
   self.proc.cancel()
 }
 
 ///|
-/// Detach the execution: the child keeps running but no tool call awaits it.
-/// Returns `false` when already detached or terminal.
 fn BashExecution::background(self : BashExecution) -> Bool {
   guard self.status is Running else { return false }
   self.status = Backgrounded
@@ -195,7 +180,6 @@ fn BashExecution::background(self : BashExecution) -> Bool {
 }
 
 ///|
-/// Await a terminal status. Returns immediately when already terminal.
 async fn BashExecution::wait_terminal(self : BashExecution) -> Unit {
   for ;; {
     if self.status.is_terminal() {
@@ -206,8 +190,6 @@ async fn BashExecution::wait_terminal(self : BashExecution) -> Unit {
 }
 
 ///|
-/// Why the child was stopped by this harness, when it was: the output-limit
-/// watchdog or an output capture failure.
 fn BashExecution::stop_reason_text(self : BashExecution) -> String? {
   if self.killed_by_output_limit {
     return Some("output limit exceeded")

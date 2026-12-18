@@ -73,11 +73,7 @@ pub impl ToJson for OutputSnapshot with fn to_json(self : OutputSnapshot) -> Jso
 pub extend OutputSnapshot with ToJson::{to_json}
 
 ///|
-/// Incrementally tracks streaming output with bounded memory.
-///
-/// Input is decoded as a continuous UTF-8 stream. Display snapshots retain
-/// only a rolling tail, while output that exceeds either limit is preserved in
-/// a temporary file as its original bytes.
+/// Rolling output accumulator with bounded display and an optional spill file.
 pub struct OutputAccumulator {
   max_lines : Int32
   max_bytes : Int32
@@ -404,7 +400,7 @@ pub(all) struct FullOutput {
 }
 
 ///|
-/// Reads the accumulated output up to `max_bytes` (preserving the first and last `max_bytes / 2` bytes around an omission marker when truncated).
+/// Reads accumulated output up to `max_bytes`, keeping head and tail around an omission marker.
 pub fn OutputAccumulator::read_full_output(
   self : OutputAccumulator,
   max_bytes : Int32,
@@ -527,9 +523,7 @@ fn OutputAccumulator::ensure_temp_file(
 }
 
 ///|
-/// Create the full-output file now when it does not exist yet. With
-/// `spill_path` set the file lives at that path from the first byte;
-/// without it this is a no-op and creation stays lazy at the overflow point.
+/// Ensure the spill file exists when `spill_path` is set.
 pub fn OutputAccumulator::materialize(
   self : OutputAccumulator,
 ) -> Unit raise FsError {
@@ -537,10 +531,7 @@ pub fn OutputAccumulator::materialize(
 }
 
 ///|
-/// Move the full-output spill to `path`, creating the file when output has
-/// not spilled yet; later output keeps appending there. Already writing to
-/// `path` is a no-op. Raises `FsError` on file failures; the accumulator
-/// keeps its previous state when that happens.
+/// Redirect the spill file to `path`; raises `FsError` on file failures.
 pub fn OutputAccumulator::switch_spill_path(
   self : OutputAccumulator,
   path : String,
@@ -576,13 +567,13 @@ pub fn OutputAccumulator::switch_spill_path(
 }
 
 ///|
-/// Total raw bytes fed to the accumulator so far.
+/// Total raw bytes fed so far.
 pub fn OutputAccumulator::raw_byte_count(self : OutputAccumulator) -> Int32 {
   self.total_raw_bytes
 }
 
 ///|
-/// Path of the full-output spill file, when one has been created.
+/// Spill file path, when created.
 pub fn OutputAccumulator::full_output_path(self : OutputAccumulator) -> String? {
   self.temp_file_path
 }

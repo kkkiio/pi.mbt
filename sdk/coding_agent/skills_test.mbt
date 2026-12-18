@@ -3,14 +3,14 @@
 /// skill and defaults to `false`; the flag is exposed so command routing can
 /// still reach a hidden skill.
 test "discover_skills reads disable-model-invocation" {
-  let dir = @coding_agent.create_temp_dir("pim-skills-flag-")
-  defer @coding_agent.remove_dir(dir)
-  @coding_agent.create_dir("\{dir}/by-command")
-  @coding_agent.write_bytes_file(
+  let dir = @xfs.create_temp_dir("pim-skills-flag-")
+  defer @xfs.remove_dir(dir)
+  @xfs.create_dir("\{dir}/by-command")
+  @xfs.write_bytes_file(
     "\{dir}/by-command/SKILL.md",
     b"---\nname: by-command\ndescription: Only when the user asks for it.\ndisable-model-invocation: true\n---\n\nRun this only on request.\n",
   )
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     "\{dir}/routed.md",
     b"---\nname: routed\ndescription: Routed automatically.\n---\n\nUse whenever relevant.\n",
   )
@@ -28,14 +28,14 @@ test "discover_skills reads disable-model-invocation" {
 /// A hidden skill is left out of `<available_skills>` even though discovery
 /// still returns it.
 test "skills_system_prompt omits a skill hidden from model invocation" {
-  let dir = @coding_agent.create_temp_dir("pim-skills-prompt-")
-  defer @coding_agent.remove_dir(dir)
-  @coding_agent.create_dir("\{dir}/by-command")
-  @coding_agent.write_bytes_file(
+  let dir = @xfs.create_temp_dir("pim-skills-prompt-")
+  defer @xfs.remove_dir(dir)
+  @xfs.create_dir("\{dir}/by-command")
+  @xfs.write_bytes_file(
     "\{dir}/by-command/SKILL.md",
     b"---\nname: by-command\ndescription: Only when the user asks for it.\ndisable-model-invocation: true\n---\n\nRun this only on request.\n",
   )
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     "\{dir}/routed.md",
     b"---\nname: routed\ndescription: Routed automatically.\n---\n\nUse whenever relevant.\n",
   )
@@ -51,10 +51,10 @@ test "skills_system_prompt omits a skill hidden from model invocation" {
 /// When every skill is hidden the prompt has no skills block at all, so the
 /// model sees no empty `<available_skills>` element.
 test "skills_system_prompt is empty when every skill is hidden" {
-  let dir = @coding_agent.create_temp_dir("pim-skills-all-hidden-")
-  defer @coding_agent.remove_dir(dir)
-  @coding_agent.create_dir("\{dir}/by-command")
-  @coding_agent.write_bytes_file(
+  let dir = @xfs.create_temp_dir("pim-skills-all-hidden-")
+  defer @xfs.remove_dir(dir)
+  @xfs.create_dir("\{dir}/by-command")
+  @xfs.write_bytes_file(
     "\{dir}/by-command/SKILL.md",
     b"---\nname: by-command\ndescription: Only when the user asks for it.\ndisable-model-invocation: true\n---\n\nRun this only on request.\n",
   )
@@ -98,9 +98,9 @@ fn write_skill(
   extra_frontmatter~ : String = "",
 ) -> String raise {
   let skill_dir = "\{dir}/.agents/skills/\{name}"
-  @coding_agent.create_dir(skill_dir)
+  @xfs.create_dir(skill_dir)
   let path = "\{skill_dir}/SKILL.md"
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     path,
     @utf8.encode(
       "---\nname: \{name}\ndescription: \{name} description.\n\{extra_frontmatter}---\n\n\{body}\n",
@@ -113,8 +113,8 @@ fn write_skill(
 /// `/skill:<name>` becomes the `<skill>` block pi sends: frontmatter dropped,
 /// body verbatim, arguments appended; anything else passes through untouched.
 test "expand_skill_command wraps the skill body" {
-  let cwd = @coding_agent.create_temp_dir("pim-skill-expand-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-skill-expand-")
+  defer @xfs.remove_dir(cwd)
   let path = write_skill(cwd, "write-doc", "Read references/formats.md first.")
   let expanded = @coding_agent.expand_skill_command(
     "/skill:write-doc extract report.pdf",
@@ -142,8 +142,8 @@ test "expand_skill_command wraps the skill body" {
 /// Non-commands and unknown skill names are not rewritten: the model sees the
 /// text the user typed, matching pi's pass-through.
 test "expand_skill_command passes other text through" {
-  let cwd = @coding_agent.create_temp_dir("pim-skill-passthrough-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-skill-passthrough-")
+  defer @xfs.remove_dir(cwd)
   ignore(write_skill(cwd, "write-doc", "Body."))
   inspect(
     @coding_agent.expand_skill_command("hello there", cwd~),
@@ -163,8 +163,8 @@ test "expand_skill_command passes other text through" {
 /// A skill hidden from model invocation is still reachable through its explicit
 /// command — that is the whole point of `disable-model-invocation`.
 test "expand_skill_command reaches a skill hidden from the model" {
-  let cwd = @coding_agent.create_temp_dir("pim-skill-hidden-expand-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-skill-hidden-expand-")
+  defer @xfs.remove_dir(cwd)
   ignore(
     write_skill(
       cwd,
@@ -186,8 +186,8 @@ test "expand_skill_command reaches a skill hidden from the model" {
 /// that round trip is what lets the TUI render a journaled invocation as the
 /// command the user typed.
 test "parse_skill_block reads back an expanded command" {
-  let cwd = @coding_agent.create_temp_dir("pim-skill-parse-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-skill-parse-")
+  defer @xfs.remove_dir(cwd)
   let path = write_skill(cwd, "write-doc", "Read references/formats.md first.")
   let expanded = @coding_agent.expand_skill_command(
     "/skill:write-doc extract report.pdf",
@@ -224,8 +224,8 @@ test "parse_skill_block ignores other text" {
 /// `parse_skill_block` and `block_text` are inverses, so a reader can rebuild a
 /// block it had to bound without inventing the format again.
 test "parse_skill_block round-trips through block_text" {
-  let cwd = @coding_agent.create_temp_dir("pim-skill-roundtrip-")
-  defer @coding_agent.remove_dir(cwd)
+  let cwd = @xfs.create_temp_dir("pim-skill-roundtrip-")
+  defer @xfs.remove_dir(cwd)
   ignore(write_skill(cwd, "write-doc", "Body text."))
   for command in ["/skill:write-doc", "/skill:write-doc extract it"] {
     let expanded = @coding_agent.expand_skill_command(command, cwd~)

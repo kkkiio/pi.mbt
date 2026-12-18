@@ -1,0 +1,13 @@
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/bgjobs",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)

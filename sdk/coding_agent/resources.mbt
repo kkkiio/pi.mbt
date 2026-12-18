@@ -44,7 +44,7 @@ fn agents_file_names() -> Array[String] {
 pub fn default_global_agents_path() -> String {
   let config_home = match @env.get_env_var("XDG_CONFIG_HOME") {
     Some(dir) if !dir.is_empty() && dir.has_prefix("/") => dir
-    _ => "\{home_dir()}/.config"
+    _ => "\{@xfs.home_dir()}/.config"
   }
   "\{config_home}/agents/AGENTS.md"
 }
@@ -54,10 +54,10 @@ pub fn default_global_agents_path() -> String {
 ///
 /// Returns `None` when the path is missing, not a regular file, or unreadable.
 pub fn load_agents_file(path : String) -> ProjectContextFile? {
-  if !path_exists(path) || !is_regular_file(path) {
+  if !@xfs.path_exists(path) || !@xfs.is_regular_file(path) {
     return None
   }
-  let content = read_text_file(path) catch { _ => return None }
+  let content = @xfs.read_text_file(path) catch { _ => return None }
   Some({ path, content, })
 }
 
@@ -96,13 +96,13 @@ fn parent_dir(path : String) -> String {
 fn try_load_context_file(dir : String) -> ProjectContextFile? {
   for name in agents_file_names() {
     let path = "\{dir}/\{name}"
-    if !path_exists(path) {
+    if !@xfs.path_exists(path) {
       continue
     }
-    if !is_regular_file(path) {
+    if !@xfs.is_regular_file(path) {
       continue
     }
-    let content = read_text_file(path) catch { _ => continue }
+    let content = @xfs.read_text_file(path) catch { _ => continue }
     return Some({ path, content, })
   }
   None
@@ -113,7 +113,7 @@ fn try_load_context_file(dir : String) -> ProjectContextFile? {
 /// Returns an empty array if `dir` is missing or unreadable.
 pub fn discover_skills(dir : String) -> Array[Skill] {
   let skills : Array[Skill] = []
-  let entries = read_dir(dir) catch { _ => return skills }
+  let entries = @xfs.read_dir(dir) catch { _ => return skills }
   for entry in entries {
     if entry.has_prefix(".") {
       continue
@@ -123,7 +123,7 @@ pub fn discover_skills(dir : String) -> Array[Skill] {
       add_skill_file(skills, entry_path)
     } else {
       let nested = "\{entry_path}/SKILL.md"
-      let has_nested = path_exists(nested)
+      let has_nested = @xfs.path_exists(nested)
       if has_nested {
         add_skill_file(skills, nested)
       }
@@ -135,7 +135,7 @@ pub fn discover_skills(dir : String) -> Array[Skill] {
 
 ///|
 fn add_skill_file(skills : Array[Skill], path : String) -> Unit {
-  let text = read_text_file(path) catch { _ => return }
+  let text = @xfs.read_text_file(path) catch { _ => return }
   let fallback = match skill_fallback_name(path) {
     "SKILL" => {
       let parent = match path.rev_split_once("/") {
@@ -247,7 +247,7 @@ pub fn expand_skill_command(text : String, cwd~ : String) -> String {
     }
   }
   guard found is Some(skill) else { return text }
-  let content = read_text_file(skill.path) catch { _ => return text }
+  let content = @xfs.read_text_file(skill.path) catch { _ => return text }
   let body = strip_frontmatter(content).trim()
   let block = "<skill name=\"\{skill.name}\" location=\"\{skill.path}\">\nReferences are relative to \{parent_dir(skill.path)}.\n\n\{body}\n</skill>"
   if args == "" {

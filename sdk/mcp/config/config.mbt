@@ -409,11 +409,11 @@ fn read_mcp_config_file(
   servers : Map[String, ParsedServer],
   errors : Array[String],
 ) -> Unit {
-  if !@xfs.path_exists(path) {
+  if !@std_fs.path_exists(path) {
     return
   }
-  let text = @xfs.read_file_to_string(path) catch {
-    @xfs.IOError(message) => {
+  let text = @std_fs.read_file_to_string(path) catch {
+    @std_fs.IOError(message) => {
       errors.push("\{path}: \{message}")
       return
     }

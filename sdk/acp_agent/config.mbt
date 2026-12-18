@@ -23,6 +23,7 @@ pub struct AcpConfig {
   priv version : String
   priv prompt_image : Bool
   priv global_agents_path : String?
+  priv bash_background_after_s : Int32
 }
 
 ///|
@@ -41,6 +42,7 @@ pub fn AcpConfig::AcpConfig(
   version~ : String = "0.1.0",
   prompt_image~ : Bool = true,
   global_agents_path~ : String? = None,
+  bash_background_after_s~ : Int32 = 15,
 ) -> AcpConfig {
   {
     llm_factory,
@@ -53,6 +55,7 @@ pub fn AcpConfig::AcpConfig(
     version,
     prompt_image,
     global_agents_path,
+    bash_background_after_s,
   }
 }
 
@@ -60,4 +63,10 @@ pub fn AcpConfig::AcpConfig(
 /// Returns the LLM factory for this configuration.
 pub fn AcpConfig::llm_factory(self : AcpConfig) -> LlmFactory {
   self.llm_factory
+}
+
+///|
+/// Foreground timeout before bash moves a command to the background.
+pub fn AcpConfig::bash_background_after_s(self : AcpConfig) -> Int32 {
+  self.bash_background_after_s
 }

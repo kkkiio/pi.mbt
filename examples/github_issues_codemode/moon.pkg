@@ -2,6 +2,7 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/xfs",
   "KKKIIO/pi/sdk/providers",
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/trajectory_snapshot",

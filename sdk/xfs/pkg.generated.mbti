@@ -1,0 +1,149 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/xfs"
+
+import {
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn create_dir(String) -> Unit raise FsError
+
+pub fn create_file(String, allow_existing? : Bool, permission? : Int32) -> FsFile raise FsError
+
+pub fn create_temp_dir(String) -> String raise FsError
+
+pub fn file_size(String) -> Int64 raise FsError
+
+pub fn home_dir() -> String
+
+pub fn is_regular_file(String) -> Bool
+
+pub fn open_append_file(String, permission? : Int32) -> FsFile raise FsError
+
+pub fn open_lazy_file(String, append? : Bool, permission? : Int32) -> LazyFile
+
+pub fn path_exists(String) -> Bool
+
+pub fn read_bytes_file(String) -> Bytes raise FsError
+
+pub fn read_dir(String) -> FixedArray[String] raise FsError
+
+pub fn read_file_at(String, position~ : Int64, length~ : Int32) -> Bytes raise FsError
+
+pub fn read_text_file(String) -> String raise FsError
+
+pub fn remove_dir(String) -> Unit raise FsError
+
+pub fn remove_file(String) -> Unit raise FsError
+
+pub fn write_bytes_file(String, Bytes) -> Unit raise FsError
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror FsError {
+  FsError(String)
+}
+pub fn FsError::output(Self, &Logger) -> Unit
+pub fn FsError::to_repr(Self) -> @debug.Repr
+pub fn FsError::to_string(Self) -> String
+pub impl Show for FsError
+
+// Types and methods
+pub struct FsFile {
+  // private fields
+}
+pub fn FsFile::close(Self) -> Unit
+pub async fn FsFile::flush_partial_data(Self) -> Unit
+pub async fn FsFile::write(Self, BytesView) -> Unit raise @io.WriterError
+pub fn FsFile::write_bytes(Self, Bytes) -> Unit raise FsError
+pub async fn FsFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for FsFile
+
+pub(all) struct FullOutput {
+  content : String
+  truncated : Bool
+}
+
+pub struct LazyFile {
+  path : String
+  append : Bool
+  permission : Int32
+  mut file : FsFile?
+  // private fields
+}
+pub fn LazyFile::close(Self) -> Unit
+pub async fn LazyFile::flush_partial_data(Self) -> Unit
+pub async fn LazyFile::write(Self, BytesView) -> Unit raise @io.WriterError
+pub async fn LazyFile::write_reader(Self, &@io.BinaryReader) -> Unit
+pub impl @io.BinaryWriter for LazyFile
+
+pub struct OutputAccumulator {
+  max_lines : Int32
+  max_bytes : Int32
+  max_rolling_bytes : Int32
+  temp_file_prefix : String
+  spill_path : String?
+  raw_chunks : Array[Bytes]
+  mut tail : Bytes
+  mut tail_starts_at_line_boundary : Bool
+  mut pending_utf8 : Bytes
+  mut decoder_started : Bool
+  mut total_raw_bytes : Int32
+  mut total_decoded_bytes : Int32
+  mut completed_lines : Int32
+  mut total_lines : Int32
+  mut current_line_bytes : Int32
+  mut has_open_line : Bool
+  mut finished : Bool
+  mut temp_file_path : String?
+  mut temp_file : FsFile?
+}
+pub fn OutputAccumulator::OutputAccumulator(max_lines~ : Int32, max_bytes~ : Int32, max_rolling_bytes? : Int32, temp_file_prefix? : String, spill_path? : String?) -> Self
+pub fn OutputAccumulator::append(Self, BytesView) -> Unit raise
+pub fn OutputAccumulator::close_temp_file(Self) -> Unit
+pub fn OutputAccumulator::finish(Self) -> Unit raise
+pub fn OutputAccumulator::full_output_path(Self) -> String?
+pub fn OutputAccumulator::get_last_line_bytes(Self) -> Int32
+pub fn OutputAccumulator::materialize(Self) -> Unit raise FsError
+pub fn OutputAccumulator::raw_byte_count(Self) -> Int32
+pub fn OutputAccumulator::read_full_output(Self, Int32) -> FullOutput raise FsError
+pub fn OutputAccumulator::snapshot(Self, persist_if_truncated? : Bool) -> OutputSnapshot raise
+pub fn OutputAccumulator::switch_spill_path(Self, String) -> Unit raise FsError
+
+#derive(Eq, @debug.Debug)
+pub(all) struct OutputSnapshot {
+  content : String
+  truncation : TruncationResult
+  full_output_path : String?
+}
+pub fn OutputSnapshot::equal(Self, Self) -> Bool
+pub fn OutputSnapshot::not_equal(Self, Self) -> Bool
+pub fn OutputSnapshot::to_json(Self) -> @json.Json
+pub fn OutputSnapshot::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for OutputSnapshot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct TruncationResult {
+  content : String
+  truncated : Bool
+  truncated_by : String?
+  total_lines : Int32
+  total_bytes : Int32
+  output_lines : Int32
+  output_bytes : Int32
+  last_line_partial : Bool
+  first_line_exceeds_limit : Bool
+  max_lines : Int32
+  max_bytes : Int32
+}
+pub fn TruncationResult::equal(Self, Self) -> Bool
+pub fn TruncationResult::not_equal(Self, Self) -> Bool
+pub fn TruncationResult::to_json(Self) -> @json.Json
+pub fn TruncationResult::to_repr(Self) -> @debug.Repr
+pub impl @json.ToJson for TruncationResult
+
+// Type aliases
+
+// Traits
