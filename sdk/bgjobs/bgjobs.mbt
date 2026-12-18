@@ -143,7 +143,7 @@ pub struct BgJobs {
 /// - Returns an unbound registry; call `bind` before use.
 pub fn BgJobs::new(
   log_dir~ : String? = None,
-  background_after_s~ : Int32 = 15,
+  background_after_s~ : Int32 = 300,
   max_running~ : Int32 = 16,
   keep_recent~ : Int32 = 20,
   hard_output_cap_mb~ : Int32 = 64,

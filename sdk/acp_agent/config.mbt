@@ -42,7 +42,7 @@ pub fn AcpConfig::AcpConfig(
   version~ : String = "0.1.0",
   prompt_image~ : Bool = true,
   global_agents_path~ : String? = None,
-  bash_background_after_s~ : Int32 = 15,
+  bash_background_after_s~ : Int32 = 300,
 ) -> AcpConfig {
   {
     llm_factory,

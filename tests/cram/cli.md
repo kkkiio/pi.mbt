@@ -52,7 +52,7 @@ working directory. Configuration is read from flags or the environment:
   --thinking, PIM_THINKING   thinking effort: low, high, or max
   PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
   PIM_TOOLS                  comma-separated tools (default bash,web_search,web_fetch)
-  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 15)
+  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
   XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
   DEEPSEEK_API_KEY           API key used when auth.json has none
   OPENCODE_API_KEY           API key for opencode / opencode-go
@@ -278,7 +278,7 @@ acp-job-contract-ok
 
 一次性 `pim -p` 模式同样启用后台 job：模型想以纯文本结束时收到 `<job-reminder>`，
 必须 `job_wait` 等完或 `job_stop` 停掉才能退出。`config.json` 的
-`bash.background_after_s` 控制前台自动转后台的秒数（默认 15，环境变量
+`bash.background_after_s` 控制前台自动转后台的秒数（默认 300，环境变量
 `PIM_BASH_BACKGROUND_AFTER_S` 覆盖）。
 
 ```mooncram

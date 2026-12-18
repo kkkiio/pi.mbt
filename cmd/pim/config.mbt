@@ -240,5 +240,5 @@ fn bash_background_after_s() -> Int32 raise PimConfigError {
     Some(value) => return value
     None => ()
   }
-  15
+  300
 }
