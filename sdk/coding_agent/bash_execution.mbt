@@ -77,6 +77,7 @@ async fn BashExecution::start(
 ///|
 async fn BashExecution::monitor(self : BashExecution) -> Unit {
   defer self.proc.stdout.close()
+  defer self.accumulator.close_temp_file()
   errdefer (if !self.status.is_terminal() {
     self.status = Killed
     self.settled.broadcast()
