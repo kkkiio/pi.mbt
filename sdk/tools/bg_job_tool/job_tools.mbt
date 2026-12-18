@@ -257,7 +257,7 @@ pub fn new_job_tool_definitions(
       for job_id in job_ids {
         ignore(find_job_or_fail(bg, job_id))
       }
-      let reason = @async.any([
+      let woken = @async.any([
         () => {
           bg.wait_any_terminal(job_ids)
           "job_completed"
@@ -271,6 +271,14 @@ pub fn new_job_tool_definitions(
           "timeout"
         },
       ])
+      let mut any_terminal = false
+      for job_id in job_ids {
+        match bg.snapshot(job_id) {
+          Some(job) => if job.status.is_terminal() { any_terminal = true }
+          None => ()
+        }
+      }
+      let reason = if any_terminal { "job_completed" } else { woken }
       for job_id in job_ids {
         match bg.snapshot(job_id) {
           Some(job) => if job.status.is_terminal() { bg.mark_surfaced(job_id) }

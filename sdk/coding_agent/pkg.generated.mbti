@@ -52,7 +52,7 @@ pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExe
 
 pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
-pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, jobs? : @bgjobs.BgJobs?, repeat_job_reminder? : Bool) -> @agent_session.AgentSession
+pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, jobs? : @bgjobs.BgJobs?, repeat_job_reminder? : Bool) -> CodingSession
 
 pub fn parse_frontmatter(String, String) -> SkillFrontmatter
 
@@ -93,6 +93,22 @@ pub impl @json.ToJson for BashToolDetails
 #derive(@json.FromJson)
 type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
+
+pub struct CodingSession {
+  // private fields
+}
+pub fn CodingSession::abort(Self) -> Unit
+pub fn CodingSession::active_tool_names(Self) -> ArrayView[String]
+pub fn CodingSession::follow_up(Self, @agent_loop.UserMessage) -> Bool
+pub fn CodingSession::hosted_tools(Self) -> ArrayView[@agent_loop.HostedTool]
+pub fn CodingSession::messages(Self) -> ArrayView[@agent_loop.AgentMessage]
+pub async fn CodingSession::prompt(Self, Array[@agent_loop.UserMessage]) -> Unit
+pub fn CodingSession::set_active_tools(Self, ArrayView[String]) -> Unit raise
+pub fn CodingSession::set_finish_turn_hook(Self, async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?) -> Unit
+pub fn CodingSession::steer(Self, SteerInput, wake? : Bool) -> Bool
+pub fn CodingSession::subscribe(Self, async (@agent_session.AgentSessionEvent) -> Unit) -> Unit
+pub fn CodingSession::system_prompt(Self) -> String
+pub fn CodingSession::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise
 
 pub struct NdJsonStream {
   // private fields
@@ -164,6 +180,11 @@ pub struct SkillInvocation {
 pub fn SkillInvocation::block_text(Self) -> String
 pub fn SkillInvocation::to_repr(Self) -> @debug.Repr
 pub fn SkillInvocation::with_body(Self, String) -> Self
+
+pub(all) enum SteerInput {
+  Prompt(@agent_loop.UserMessage)
+  Notice(@agent_loop.UserMessage)
+}
 
 // Type aliases
 pub using @bash_tool {type BashExecError}

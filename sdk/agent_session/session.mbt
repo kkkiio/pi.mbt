@@ -8,7 +8,6 @@ pub struct AgentSession {
   fanout : FanOutListener
   /// Agent-level auto-retry policy, read at every retryable failure.
   retry_settings : RetrySettings
-  on_steer : () -> Unit
   priv mut active_run : ActiveRun?
 }
 
@@ -32,7 +31,6 @@ pub fn AgentSession::AgentSession(
   auto_refresh_system_prompt~ : Bool = false,
   tool_execution~ : @agent_loop.ToolExecutionMode = @agent_loop.ToolExecutionMode::Parallel,
   on_active_tools_changed~ : (ArrayView[String]) -> Unit = _ => (),
-  on_steer~ : () -> Unit = () => (),
 ) -> AgentSession {
   let agent = Agent::Agent(
     llm,
@@ -51,7 +49,6 @@ pub fn AgentSession::AgentSession(
     agent,
     fanout: FanOutListener::FanOutListener(),
     retry_settings,
-    on_steer,
     active_run: None,
   }
 }
@@ -265,7 +262,8 @@ pub async fn AgentSession::prompt(
 }
 
 ///|
-fn AgentSession::enqueue_steer(
+/// Queues a user message for the next available model turn. Returns whether it was accepted.
+pub fn AgentSession::steer(
   self : AgentSession,
   message : @agent_loop.UserMessage,
 ) -> Bool {
@@ -274,28 +272,6 @@ fn AgentSession::enqueue_steer(
   }
   self.agent.steering.push_back(message)
   true
-}
-
-///|
-/// Queues a user message for the next available model turn. Returns whether it was accepted.
-pub fn AgentSession::steer(
-  self : AgentSession,
-  message : @agent_loop.UserMessage,
-) -> Bool {
-  let accepted = self.enqueue_steer(message)
-  if accepted {
-    (self.on_steer)()
-  }
-  accepted
-}
-
-///|
-/// Queues a harness notice for steering without firing the user-input hook.
-pub fn AgentSession::steer_notice(
-  self : AgentSession,
-  message : @agent_loop.UserMessage,
-) -> Bool {
-  self.enqueue_steer(message)
 }
 
 ///|

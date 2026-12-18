@@ -1,10 +1,10 @@
 ///|
 fn attach_jobs_to_session(
   jobs : @bgjobs.BgJobs,
-  session : @agent_session.AgentSession,
+  session : CodingSession,
   repeat_reminder : Bool,
 ) -> Unit {
-  jobs.set_steer(message => session.steer_notice(message))
+  jobs.set_steer(message => session.steer(Notice(message)))
   let reminded : Map[String, Bool] = Map([])
   session.subscribe(event => {
     match event {
@@ -22,7 +22,7 @@ fn attach_jobs_to_session(
 ///|
 fn maybe_remind_jobs(
   jobs : @bgjobs.BgJobs,
-  session : @agent_session.AgentSession,
+  session : CodingSession,
   reminded : Map[String, Bool],
   repeat_reminder : Bool,
 ) -> Unit {

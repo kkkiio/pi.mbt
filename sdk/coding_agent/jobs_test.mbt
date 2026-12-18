@@ -380,10 +380,12 @@ async test "steering an SDK session wakes a waiting job_wait" {
     group.spawn_bg(no_wait=true, async fn() {
       @async.sleep(300)
       ignore(
-        session.steer({
-          content: [@agent_loop.InputMessageContent::Text("interrupt")],
-          timestamp: 1786903823973,
-        }),
+        session.steer(
+          @coding_agent.SteerInput::Prompt({
+            content: [@agent_loop.InputMessageContent::Text("interrupt")],
+            timestamp: 1786903823973,
+          }),
+        ),
       )
     })
     session.prompt([
@@ -416,4 +418,102 @@ async test "steering an SDK session wakes a waiting job_wait" {
       ) => ()),
     )
   }
+}
+
+///|
+async fn steer_wait_reason(
+  input_kind : String,
+  wake : Bool,
+  wait_timeout_s : Int32,
+) -> String {
+  let jobs = @bgjobs.BgJobs::new()
+  let bash_tool = @coding_agent.new_bash_tool_definition(
+    cwd="/tmp",
+    jobs=Some(jobs),
+  )
+  let stop_tool = job_tool(jobs, @bg_job_tool.JOB_STOP_TOOL_NAME)
+  let journal = @agent_session.InMemorySessionJournal()
+  let mut reason = ""
+  @async.with_task_group() <| group => {
+    assert_true(jobs.bind(group))
+    let started = (bash_tool.execute)(
+      "call-steer-start",
+      { "command": "sleep 30", "run_in_background": true },
+      (_, _) => (),
+    )
+    let id = job_id_from_text(content_text(started.content))
+    let llm = @faux.FauxLLM::FauxLLM()
+    llm.set_responses([
+      @faux.faux_message(
+        [
+          @faux.faux_tool_call("job_wait", {
+            "job_ids": [Json::string(id)],
+            "timeout": wait_timeout_s,
+          }),
+        ],
+        stop_reason=@agent_loop.StopReason::ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+      @faux.faux_message([@faux.faux_text("noted")]),
+    ])
+    let session = @coding_agent.new_coding_session(
+      llm,
+      cwd="/tmp",
+      journal~,
+      jobs=Some(jobs),
+    )
+    let input : @coding_agent.SteerInput = if input_kind == "notice" {
+      @coding_agent.SteerInput::Notice({
+        content: [@agent_loop.InputMessageContent::Text("notice")],
+        timestamp: 1786903823973,
+      })
+    } else {
+      @coding_agent.SteerInput::Prompt({
+        content: [@agent_loop.InputMessageContent::Text("interrupt")],
+        timestamp: 1786903823973,
+      })
+    }
+    group.spawn_bg(no_wait=true, async fn() {
+      @async.sleep(200)
+      ignore(session.steer(input, wake~))
+    })
+    session.prompt([
+      {
+        content: [@agent_loop.InputMessageContent::Text("wait")],
+        timestamp: 1786903823973,
+      },
+    ])
+    let results = journal
+      .get_entries()
+      .filter_map(entry => {
+        match entry.content {
+          @agent_session.SessionEntryContent::Message(
+            @agent_loop.AgentMessage::ToolResult(result),
+          ) =>
+            if result.tool_name == "job_wait" {
+              Some(content_text(result.content))
+            } else {
+              None
+            }
+          _ => None
+        }
+      })
+    assert_eq(results.length(), 1)
+    reason = results[0]
+    ignore(
+      (stop_tool.execute)("call-steer-stop", { "job_id": Json::string(id) }, (
+        _,
+        _,
+      ) => ()),
+    )
+  }
+  reason
+}
+
+///|
+async test "notice steer does not wake job_wait unless wake is requested" {
+  let timed_out = steer_wait_reason("notice", false, 1)
+  assert_true(timed_out.contains("reason=timeout"))
+  let woken = steer_wait_reason("notice", true, 10)
+  assert_true(woken.contains("reason=user_input"))
 }

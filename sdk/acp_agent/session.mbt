@@ -28,7 +28,7 @@ priv struct PendingPrompt {
 
 ///|
 priv struct AcpSession {
-  session : @agent_session.AgentSession
+  session : @coding_agent.CodingSession
   close_journal : () -> Unit
   pending : Array[PendingPrompt]
   mut next_message_seq : Int32
@@ -50,7 +50,7 @@ priv struct AcpSession {
 
 ///|
 fn AcpSession::AcpSession(
-  session : @agent_session.AgentSession,
+  session : @coding_agent.CodingSession,
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
   jobs~ : @bgjobs.BgJobs? = None,
