@@ -16,6 +16,7 @@ import {
   "moonbitlang/core/env",
   "moonbitlang/core/json",
   "moonbitlang/core/random",
+  "moonbitlang/core/string",
   "moonbitlang/x/fs" @xfs,
 }
 

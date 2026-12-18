@@ -83,6 +83,7 @@ pub struct OutputAccumulator {
   max_bytes : Int32
   max_rolling_bytes : Int32
   temp_file_prefix : String
+  spill_path : String?
   raw_chunks : Array[Bytes]
   mut tail : Bytes
   mut tail_starts_at_line_boundary : Bool
@@ -113,12 +114,14 @@ pub fn OutputAccumulator::OutputAccumulator(
   max_bytes~ : Int32,
   max_rolling_bytes~ : Int32 = @cmp.maximum(max_bytes * 2, 1),
   temp_file_prefix~ : String = "pim-output",
+  spill_path~ : String? = None,
 ) -> OutputAccumulator {
   {
     max_lines,
     max_bytes,
     max_rolling_bytes,
     temp_file_prefix,
+    spill_path,
     raw_chunks: [],
     tail: b"",
     tail_starts_at_line_boundary: true,
@@ -511,11 +514,75 @@ fn OutputAccumulator::ensure_temp_file(
   self : OutputAccumulator,
 ) -> Unit raise FsError {
   guard self.temp_file_path is None else { return }
-  let (path, file) = create_temp_output_file(self.temp_file_prefix)
+  let (path, file) = match self.spill_path {
+    Some(path) => (path, create_file(path, allow_existing=true))
+    None => create_temp_output_file(self.temp_file_prefix)
+  }
   for chunk in self.raw_chunks {
     file.write_bytes(chunk)
   }
   self.raw_chunks.clear()
   self.temp_file_path = Some(path)
   self.temp_file = Some(file)
+}
+
+///|
+/// Create the full-output file now when it does not exist yet. With
+/// `spill_path` set the file lives at that path from the first byte;
+/// without it this is a no-op and creation stays lazy at the overflow point.
+pub fn OutputAccumulator::materialize(
+  self : OutputAccumulator,
+) -> Unit raise FsError {
+  self.ensure_temp_file()
+}
+
+///|
+/// Move the full-output spill to `path`, creating the file when output has
+/// not spilled yet; later output keeps appending there. Already writing to
+/// `path` is a no-op. Raises `FsError` on file failures; the accumulator
+/// keeps its previous state when that happens.
+pub fn OutputAccumulator::switch_spill_path(
+  self : OutputAccumulator,
+  path : String,
+) -> Unit raise FsError {
+  if self.temp_file_path is Some(current) {
+    if current == path {
+      return
+    }
+    let bytes = read_bytes_file(current)
+    let file = create_file(path, allow_existing=true)
+    file.write_bytes(bytes)
+    match self.temp_file {
+      Some(old) => {
+        self.temp_file = None
+        old.close()
+      }
+      None => ()
+    }
+    self.temp_file = Some(file)
+    self.temp_file_path = Some(path)
+    remove_file(current) catch {
+      _ => ()
+    }
+    return
+  }
+  let file = create_file(path, allow_existing=true)
+  for chunk in self.raw_chunks {
+    file.write_bytes(chunk)
+  }
+  self.raw_chunks.clear()
+  self.temp_file = Some(file)
+  self.temp_file_path = Some(path)
+}
+
+///|
+/// Total raw bytes fed to the accumulator so far.
+pub fn OutputAccumulator::raw_byte_count(self : OutputAccumulator) -> Int32 {
+  self.total_raw_bytes
+}
+
+///|
+/// Path of the full-output spill file, when one has been created.
+pub fn OutputAccumulator::full_output_path(self : OutputAccumulator) -> String? {
+  self.temp_file_path
 }

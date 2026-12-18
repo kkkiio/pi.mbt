@@ -7,6 +7,7 @@ import {
   "KKKIIO/pi/sdk/codemode",
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/tools/bash_tool",
+  "moonbitlang/core/async",
   "moonbitlang/core/async/io",
   "moonbitlang/core/debug",
   "moonbitlang/core/json",
@@ -15,6 +16,14 @@ import {
 
 // Values
 pub const BASH_TOOL_NAME : String = "bash"
+
+pub const BG_LIST_TOOL_NAME : String = "bg_list"
+
+pub const BG_OUTPUT_TOOL_NAME : String = "bg_output"
+
+pub const BG_STOP_TOOL_NAME : String = "bg_stop"
+
+pub const BG_WAIT_TOOL_NAME : String = "bg_wait"
 
 pub const CODEMODE_TOOL_NAME : String = "codemode"
 
@@ -58,11 +67,15 @@ pub fn load_agents_file(String) -> ProjectContextFile?
 
 pub fn load_agents_files(String) -> Array[ProjectContextFile]
 
-pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExecParams) -> Int32) -> @tools.ToolDefinition
+pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExecParams) -> Int32, bg? : BgTasks?) -> @tools.ToolDefinition
+
+pub fn new_bg_tasks(log_dir? : String?) -> BgTasks
+
+pub fn new_bg_tool_definitions(BgTasks) -> Array[@tools.ToolDefinition]
 
 pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
-pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?) -> @agent_session.AgentSession
+pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, bg? : BgTasks?) -> @agent_session.AgentSession
 
 pub fn open_append_file(String, permission? : Int32) -> FsFile raise FsError
 
@@ -132,6 +145,15 @@ pub impl @json.ToJson for BashToolDetails
 type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
+pub struct BgTasks {
+  // private fields
+}
+pub fn BgTasks::bind(Self, @async.TaskGroup) -> Bool
+pub fn BgTasks::bound(Self) -> Bool
+pub fn BgTasks::poke_user_input(Self) -> Unit
+pub fn BgTasks::set_idle_delivery(Self, async (@agent_loop.UserMessage) -> Unit) -> Unit
+pub fn BgTasks::shutdown(Self) -> Unit
+
 pub struct FsFile {
   // private fields
 }
@@ -181,6 +203,7 @@ pub struct OutputAccumulator {
   max_bytes : Int32
   max_rolling_bytes : Int32
   temp_file_prefix : String
+  spill_path : String?
   raw_chunks : Array[Bytes]
   mut tail : Bytes
   mut tail_starts_at_line_boundary : Bool
@@ -196,13 +219,17 @@ pub struct OutputAccumulator {
   mut temp_file_path : String?
   mut temp_file : FsFile?
 }
-pub fn OutputAccumulator::OutputAccumulator(max_lines~ : Int32, max_bytes~ : Int32, max_rolling_bytes? : Int32, temp_file_prefix? : String) -> Self
+pub fn OutputAccumulator::OutputAccumulator(max_lines~ : Int32, max_bytes~ : Int32, max_rolling_bytes? : Int32, temp_file_prefix? : String, spill_path? : String?) -> Self
 pub fn OutputAccumulator::append(Self, BytesView) -> Unit raise
 pub fn OutputAccumulator::close_temp_file(Self) -> Unit
 pub fn OutputAccumulator::finish(Self) -> Unit raise
+pub fn OutputAccumulator::full_output_path(Self) -> String?
 pub fn OutputAccumulator::get_last_line_bytes(Self) -> Int32
+pub fn OutputAccumulator::materialize(Self) -> Unit raise FsError
+pub fn OutputAccumulator::raw_byte_count(Self) -> Int32
 pub fn OutputAccumulator::read_full_output(Self, Int32) -> FullOutput raise FsError
 pub fn OutputAccumulator::snapshot(Self, persist_if_truncated? : Bool) -> OutputSnapshot raise
+pub fn OutputAccumulator::switch_spill_path(Self, String) -> Unit raise FsError
 
 #derive(Eq, @debug.Debug)
 pub(all) struct OutputSnapshot {

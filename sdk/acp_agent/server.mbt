@@ -90,6 +90,7 @@ async fn ServerState::new_session(
     None => (@agent_session.InMemorySessionJournal(), () => ())
   }
   let llm = (self.config.llm_factory)(id)
+  let bg = @coding_agent.new_bg_tasks(log_dir=bg_log_dir(session_dir))
   let session = @coding_agent.new_coding_session(
     llm,
     cwd~,
@@ -98,11 +99,13 @@ async fn ServerState::new_session(
     active_tools=self.session_tool_names(),
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
+    bg=Some(bg),
   )
   let acp_session = AcpSession::AcpSession(
     session,
     close_journal,
     plan_dir=plans_dir_path(session_dir, id),
+    bg=Some(bg),
   )
   self.sessions.set(id, acp_session)
   { session_id: id, available_commands: None, }
@@ -321,6 +324,14 @@ async fn ServerState::resume_session(
   }
   self.sessions.set(session_id, acp_session)
   { available_commands: None, }
+}
+
+///|
+fn bg_log_dir(session_dir : String?) -> String? {
+  match session_dir {
+    Some(dir) => Some("\{dir}/bg")
+    None => None
+  }
 }
 
 ///|

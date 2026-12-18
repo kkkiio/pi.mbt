@@ -23,12 +23,13 @@
 │   ├── acp_v2/               # 原生 ACP v2 protocol 类型/编解码、server 状态机、NDJSON transport
 │   ├── agent_loop/           # agent 事件循环与消息类型
 │   ├── agent_session/        # 会话、journal、listener、tool registry
-│   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、输出累加
+│   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、输出累加、bash 后台任务(registry/通知/bg_* 工具)
 │   ├── codemode/             # JS sandbox 协议与执行
 │   ├── providers/            # LLM provider
 │   │   └── faux/             # 脚本化假 provider(测试基建)
 │   ├── session_storage/      # JSONL journal 与 session files
 │   ├── tools/                # 工具定义
+│   │   ├── bash_tool/        # bash 工具与本地执行层
 │   │   └── codemode_tool/    # codemode 工具:描述、执行、输出整形
 │   └── trajectory_snapshot/  # 轨迹快照渲染(YAML)
 └── tests/

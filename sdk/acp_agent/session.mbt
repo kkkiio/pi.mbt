@@ -44,6 +44,8 @@ priv struct AcpSession {
   mut text_message_id : String?
   message_nonce : String
   idempotency : Map[String, String]
+  bg : @coding_agent.BgTasks?
+  mut last_context : @acp_v2.SessionContext?
 }
 
 ///|
@@ -51,6 +53,7 @@ fn AcpSession::AcpSession(
   session : @agent_session.AgentSession,
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
+  bg~ : @coding_agent.BgTasks? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
@@ -69,9 +72,48 @@ fn AcpSession::AcpSession(
     text_message_id: None,
     message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
     idempotency: Map([]),
+    bg,
+    last_context: None,
+  }
+  match bg {
+    Some(bg) =>
+      bg.set_idle_delivery(message => acp_session.deliver_bg_notice(message))
+    None => ()
   }
   acp_session.session.subscribe(event => acp_session.on_event(event))
   acp_session
+}
+
+///|
+/// Deliver a notification that arrived while no run could accept steering:
+/// queue it as a synthetic prompt and wake the run queue.
+async fn AcpSession::deliver_bg_notice(
+  self : AcpSession,
+  message : @agent_loop.UserMessage,
+) -> Unit {
+  guard self.last_context is Some(context) else { return }
+  self.pending.push({
+    context,
+    content: message.content.copy(),
+    cancelled: false,
+  })
+  context.session_update(
+    @acp_v2.SessionUpdate::UserMessage(
+      message_id=self.new_message_id("msg_bg"),
+      content=[
+        text_block(
+          match message.content {
+            [@agent_loop.InputMessageContent::Text(text), ..] => text
+            _ => ""
+          },
+        ),
+      ],
+    ),
+  )
+  if !self.active {
+    self.active = true
+    context.spawn(async fn() { self.run_queue() })
+  }
 }
 
 ///|
@@ -82,6 +124,10 @@ fn AcpSession::new_message_id(self : AcpSession, prefix : String) -> String {
 
 ///|
 async fn AcpSession::close(self : AcpSession) -> Unit {
+  match self.bg {
+    Some(bg) => bg.shutdown()
+    None => ()
+  }
   self.cancel_prompts()
   if self.active || !self.pending.is_empty() {
     let drained = @aqueue.Queue(kind=@aqueue.Unbounded)
@@ -620,6 +666,14 @@ async fn AcpSession::submit_prompt(
     context,
     content: content_blocks_from_prompt(params.prompt),
     cancelled: false,
+  }
+  match self.bg {
+    Some(bg) => {
+      ignore(bg.bind(context.task_group()))
+      self.last_context = Some(context)
+      bg.poke_user_input()
+    }
+    None => ()
   }
   self.pending.push(pending)
   context.session_update(

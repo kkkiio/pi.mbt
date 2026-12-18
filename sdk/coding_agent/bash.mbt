@@ -5,17 +5,356 @@ pub using @bash_tool {type BashExecParams, type BashExecError}
 pub const BASH_TOOL_NAME = "bash"
 
 ///|
+/// Build the bash tool. With `bg`, the tool gains `run_in_background`,
+/// long-running foreground commands auto-background at the timeout instead of
+/// being killed, and completions notify the agent automatically; the registry
+/// also backs the `bg_list`/`bg_output`/`bg_stop`/`bg_wait` tools. Without
+/// `bg`, behavior matches the plain bash tool exactly.
 pub fn new_bash_tool_definition(
   cwd~ : String = @env.current_dir().unwrap(),
   exec~ : async (@bash_tool.BashExecParams) -> Int32 = @bash_tool.local_bash_exec,
+  bg~ : BgTasks? = None,
 ) -> @tools.ToolDefinition {
   let tool = @bash_tool.new_bash_tool_definition(cwd~, exec~)
-  {
-    ..tool,
-    description: "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
-    execute: (_, input, on_update) => {
-      execute_bash_tool(cwd, input, on_update~, exec~)
+  match bg {
+    None =>
+      {
+        ..tool,
+        description: "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+        execute: (_, input, on_update) => {
+          execute_bash_tool(cwd, input, on_update~, exec~)
+        },
+      }
+    Some(bg) => new_bg_bash_tool_definition(cwd, bg)
+  }
+}
+
+///|
+fn new_bg_bash_tool_definition(
+  cwd : String,
+  bg : BgTasks,
+) -> @tools.ToolDefinition {
+  let timeout_s = bg.default_timeout_s()
+  @tools.ToolDefinition::new(
+    name=BASH_TOOL_NAME,
+    label="bash",
+    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout (default \{timeout_s} seconds) is moved to the background instead of being killed. Set run_in_background to true to start a command in the background immediately: you get a task id and a log path, and you are notified automatically when it completes.",
+    prompt_guidelines=[
+      "Use bash for file operations like ls, rg, find", "Start commands expected to run for a long time (dev servers, watchers, long builds) with run_in_background=true; you will be notified automatically when they complete — do not wait, poll, or sleep on them. Long-lived daemons should detach themselves (nohup ... &).",
+    ],
+    parameters={
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The bash command to execute",
+        },
+        "timeout": {
+          "type": "integer",
+          "description": "Optional foreground timeout in seconds (default \{timeout_s}); past it the command moves to the background",
+          "minimum": 1,
+        },
+        "run_in_background": {
+          "type": "boolean",
+          "description": "Set true to start the command in the background immediately; returns a task id and log path",
+        },
+      },
+      "required": ["command"],
+      "additionalProperties": false,
     },
+    output_schema=Some(@bash_tool.bash_output_schema),
+    execute=(_, input, on_update) => {
+      execute_bash_tool_bg(bg, cwd, input, on_update~)
+    },
+  )
+}
+
+///|
+/// One backgrounded command's hand-off text: the task id, its log path, and
+/// the instruction that keeps the model from polling.
+fn bg_handoff_text(head : String, job_id : String, log_path : String) -> String {
+  let text = StringBuilder()
+  text.write_string("\{head} ID: \{job_id}.\n")
+  text.write_string("Output is being written to: \{log_path}\n")
+  text.write_string(
+    "next_step: You will be automatically notified when it completes — do NOT wait, poll, or call bg_output to wait on it; continue with your current work.",
+  )
+  text.to_string()
+}
+
+///|
+async fn execute_bash_tool_bg(
+  bg : BgTasks,
+  cwd : String,
+  input : Json,
+  on_update? : @agent_loop.ToolExecUpdateCallback,
+) -> @agent_loop.ToolResult {
+  let params : BashToolInput = @json.from_json(input)
+  let command = params.command
+  if command.length() <= 0 {
+    fail("command should not be empty")
+  }
+  if params.timeout is Some(timeout) && timeout <= 0 {
+    fail("timeout should be greater than zero")
+  }
+  bg.check_capacity()
+  if params.run_in_background is Some(true) {
+    return start_background_command(bg, cwd, command)
+  }
+  await_foreground_command(bg, cwd, command, params.timeout, on_update?)
+}
+
+///|
+async fn start_background_command(
+  bg : BgTasks,
+  cwd : String,
+  command : String,
+) -> @agent_loop.ToolResult {
+  let group = bg.supervisor_group() catch { err => fail(err.to_string()) }
+  let (job_id, log_path) = bg.allocate() catch { err => fail(err.to_string()) }
+  let accumulator = OutputAccumulator(
+    max_lines=DEFAULT_MAX_LINES,
+    max_bytes=DEFAULT_MAX_BYTES,
+    temp_file_prefix="pim-bash",
+    spill_path=Some(log_path),
+  )
+  accumulator.materialize() catch {
+    err => fail("failed to create task log \{log_path}: \{err}")
+  }
+  let exec = BashExecution::start(
+    group,
+    command,
+    cwd,
+    accumulator,
+    hard_output_cap=bg.hard_output_cap(),
+  )
+  let job = bg.register(job_id, log_path, exec, command, detached=true) catch {
+    err => {
+      exec.request_stop()
+      fail(err.to_string())
+    }
+  }
+  let text = bg_handoff_text(
+    "Command running in background with",
+    job.id,
+    job.log_path,
+  )
+  {
+    content: [@agent_loop.InputMessageContent::Text(text)],
+    details: {
+      "task_id": Json::string(job.id),
+      "log_path": Json::string(job.log_path),
+    },
+    is_error: false,
+    structured_content: Some({
+      "task_id": Json::string(job.id),
+      "log_path": Json::string(job.log_path),
+    }),
+    usage: None,
+  }
+}
+
+///|
+async fn await_foreground_command(
+  bg : BgTasks,
+  cwd : String,
+  command : String,
+  timeout : Int32?,
+  on_update? : @agent_loop.ToolExecUpdateCallback,
+) -> @agent_loop.ToolResult {
+  let group = bg.supervisor_group() catch { err => fail(err.to_string()) }
+  let timeout_s = timeout.unwrap_or(bg.default_timeout_s())
+  let accumulator = OutputAccumulator(
+    max_lines=DEFAULT_MAX_LINES,
+    max_bytes=DEFAULT_MAX_BYTES,
+    temp_file_prefix="pim-bash",
+  )
+  let started_at = @async.now()
+  let mut update_dirty = false
+  let mut last_update_at : UInt64 = 0
+  let emit_output_update = () => {
+    guard on_update is Some(onUpdate) && update_dirty is true else { return }
+    update_dirty = false
+    last_update_at = @env.now()
+    let snapshot = accumulator.snapshot(persist_if_truncated=true) catch {
+      _ => return
+    }
+    onUpdate([@agent_loop.InputMessageContent::Text(snapshot.content)], {
+      "truncation": if snapshot.truncation.truncated {
+        snapshot.truncation
+      } else {
+        null
+      },
+      "fullOutputPath": match snapshot.full_output_path {
+        Some(value) => Json(value)
+        None => null
+      },
+    })
+  }
+  let on_data : ((BytesView) -> Unit)? = match on_update {
+    Some(_) =>
+      Some(_data => {
+        update_dirty = true
+        let now = @env.now()
+        if now >= last_update_at + BASH_UPDATE_THROTTLE_MS.to_uint64() {
+          emit_output_update()
+        }
+      })
+    None => None
+  }
+  if on_update is Some(onUpdate) {
+    onUpdate([], {})
+  }
+  let exec = BashExecution::start(
+    group,
+    command,
+    cwd,
+    accumulator,
+    on_data?,
+    hard_output_cap=bg.hard_output_cap(),
+  )
+  let completed = @async.handle_cancellation(() => {
+    errdefer exec.request_stop()
+    @async.any([
+      () => {
+        exec.wait_terminal()
+        true
+      },
+      () => {
+        @async.sleep(timeout_s * 1000)
+        false
+      },
+    ])
+  })
+  match completed {
+    Some(true) => render_foreground_result(accumulator, exec, started_at)
+    Some(false) => detach_foreground_command(bg, exec, command, timeout_s)
+    None => {
+      exec.request_stop()
+      let snapshot = accumulator.snapshot()
+      let (text, _) = format_bash_snapshot(accumulator, snapshot, "")
+      fail(append_status(text, "Command aborted"))
+    }
+  }
+}
+
+///|
+fn detach_foreground_command(
+  bg : BgTasks,
+  exec : BashExecution,
+  command : String,
+  timeout_s : Int32,
+) -> @agent_loop.ToolResult raise {
+  ignore(exec.background())
+  let (job_id, log_path) = bg.allocate() catch {
+    err => {
+      exec.request_stop()
+      fail(err.to_string())
+    }
+  }
+  exec.accumulator.switch_spill_path(log_path) catch {
+    err => {
+      exec.request_stop()
+      fail("failed to create task log \{log_path}: \{err}")
+    }
+  }
+  let job = bg.register(job_id, log_path, exec, command, detached=true) catch {
+    err => {
+      exec.request_stop()
+      fail(err.to_string())
+    }
+  }
+  let text = bg_handoff_text(
+    "Command auto-backgrounded after \{timeout_s}s with",
+    job.id,
+    job.log_path,
+  )
+  {
+    content: [@agent_loop.InputMessageContent::Text(text)],
+    details: {
+      "task_id": Json::string(job.id),
+      "log_path": Json::string(job.log_path),
+    },
+    is_error: false,
+    structured_content: Some({
+      "task_id": Json::string(job.id),
+      "log_path": Json::string(job.log_path),
+    }),
+    usage: None,
+  }
+}
+
+///|
+fn render_foreground_result(
+  accumulator : OutputAccumulator,
+  exec : BashExecution,
+  started_at : Int64,
+) -> @agent_loop.ToolResult raise {
+  let snapshot = accumulator.snapshot(persist_if_truncated=true)
+  accumulator.close_temp_file()
+  let (output_text, details) = format_bash_snapshot(
+    accumulator, snapshot, "(no output)",
+  )
+  let wall_seconds = ((@async.now() - started_at + 50) / 100).to_double() / 10
+  let full_output = accumulator.read_full_output(STRUCTURED_OUTPUT_MAX_BYTES)
+  match exec.status {
+    Exited(exit_code) => {
+      let structured : Map[String, Json] = {
+        "output": Json::string(full_output.content),
+        "truncated": Json(full_output.truncated),
+        "exit_code": Json(exit_code),
+        "wall_time_seconds": Json(wall_seconds),
+      }
+      if full_output.truncated && snapshot.full_output_path is Some(path) {
+        structured["full_output_path"] = Json::string(path)
+      }
+      let structured_content = Some(Json::object(structured))
+      if exit_code != 0 {
+        return {
+          content: [
+            @agent_loop.InputMessageContent::Text(
+              append_status(
+                output_text,
+                "Command exited with code \{exit_code}",
+              ),
+            ),
+          ],
+          details,
+          is_error: true,
+          structured_content,
+          usage: None,
+        }
+      }
+      {
+        content: [@agent_loop.InputMessageContent::Text(output_text)],
+        details,
+        is_error: false,
+        structured_content,
+        usage: None,
+      }
+    }
+    _ => {
+      let reason = match exec.stop_reason_text() {
+        Some(reason) => " (\{reason})"
+        None => ""
+      }
+      {
+        content: [
+          @agent_loop.InputMessageContent::Text(
+            append_status(output_text, "Command was killed\{reason}"),
+          ),
+        ],
+        details,
+        is_error: true,
+        structured_content: Some({
+          "output": Json::string(full_output.content),
+          "truncated": Json(full_output.truncated),
+          "exit_code": Json(-1),
+          "wall_time_seconds": Json(wall_seconds),
+        }),
+        usage: None,
+      }
+    }
   }
 }
 
@@ -27,6 +366,7 @@ const STRUCTURED_OUTPUT_MAX_BYTES : Int32 = 1024 * 1024
 struct BashToolInput {
   command : String
   timeout : Int32?
+  run_in_background : Bool?
 }
 
 ///|
@@ -113,51 +453,15 @@ async fn execute_bash_tool(
     return snapshot
   }
 
-  fn formatOutput(
+  let formatOutput = fn(
     snapshot : OutputSnapshot,
     emptyText : String,
   ) -> (String, Json) {
-    let truncation = snapshot.truncation
-    let text = StringBuilder()
-    text.write_string() <| (match snapshot.content {
-      "" => emptyText
-      c => c
-    })
-    let details = if truncation.truncated {
-      let startLine = truncation.total_lines - truncation.output_lines + 1
-      let endLine = truncation.total_lines
-      let fullOutputPath = snapshot.full_output_path.unwrap_or("")
-      if truncation.last_line_partial {
-        let lastLineSize = output.get_last_line_bytes()
-        text <+
-          "\n\n[Showing last \{truncation.output_bytes} bytes of line \{endLine} (line is \{lastLineSize} bytes). Full output: \{fullOutputPath}]"
-      } else if truncation.truncated_by is Some("lines") {
-        text <+
-          "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines}. Full output: \{fullOutputPath}]"
-      } else {
-        text <+
-          "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines} (\{DEFAULT_MAX_BYTES} byte limit). Full output: \{fullOutputPath}]"
-      }
-      BashToolDetails::{
-        truncation: Some(truncation),
-        full_output_path: snapshot.full_output_path,
-      }
-    } else {
-      BashToolDetails::{ truncation: None, full_output_path: None, }
-    }
-    return (text.to_string(), @json.to_json(details))
+    format_bash_snapshot(output, snapshot, emptyText)
   }
 
-  fn appendStatus(text : String, status : String) -> String {
-    match text {
-      "" => status
-      text =>
-        (
-          $|\{text}
-          $|
-          $|\{status}
-        )
-    }
+  let appendStatus = fn(text : String, status : String) -> String {
+    append_status(text, status)
   }
 
   let exitCode = try {
@@ -257,3 +561,58 @@ const DEFAULT_MAX_BYTES : Int32 = 50 * 1024
 
 ///|
 const BASH_UPDATE_THROTTLE_MS = 100
+
+///|
+/// Render a completed command's snapshot for the tool result: the bounded
+/// output text (with truncation pointers when applicable) and the details
+/// JSON. `accumulator` supplies the last-line size for partial-line
+/// truncation rendering.
+fn format_bash_snapshot(
+  accumulator : OutputAccumulator,
+  snapshot : OutputSnapshot,
+  emptyText : String,
+) -> (String, Json) {
+  let truncation = snapshot.truncation
+  let text = StringBuilder()
+  text.write_string() <| (match snapshot.content {
+    "" => emptyText
+    c => c
+  })
+  let details = if truncation.truncated {
+    let startLine = truncation.total_lines - truncation.output_lines + 1
+    let endLine = truncation.total_lines
+    let fullOutputPath = snapshot.full_output_path.unwrap_or("")
+    if truncation.last_line_partial {
+      let lastLineSize = accumulator.get_last_line_bytes()
+      text <+
+        "\n\n[Showing last \{truncation.output_bytes} bytes of line \{endLine} (line is \{lastLineSize} bytes). Full output: \{fullOutputPath}]"
+    } else if truncation.truncated_by is Some("lines") {
+      text <+
+        "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines}. Full output: \{fullOutputPath}]"
+    } else {
+      text <+
+        "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines} (\{DEFAULT_MAX_BYTES} byte limit). Full output: \{fullOutputPath}]"
+    }
+    BashToolDetails::{
+      truncation: Some(truncation),
+      full_output_path: snapshot.full_output_path,
+    }
+  } else {
+    BashToolDetails::{ truncation: None, full_output_path: None, }
+  }
+  return (text.to_string(), @json.to_json(details))
+}
+
+///|
+/// Append a one-line status to non-empty output, or return the status alone.
+fn append_status(text : String, status : String) -> String {
+  match text {
+    "" => status
+    text =>
+      (
+        $|\{text}
+        $|
+        $|\{status}
+      )
+  }
+}

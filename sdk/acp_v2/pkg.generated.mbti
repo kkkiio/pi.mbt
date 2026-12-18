@@ -199,6 +199,7 @@ pub fn SessionContext::complete_cancelled(Self) -> Unit
 pub fn SessionContext::session_id(Self) -> String
 pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit
 pub fn SessionContext::spawn(Self, async () -> Unit) -> Unit
+pub fn SessionContext::task_group(Self) -> @async.TaskGroup
 
 pub(all) struct SessionInfo {
   session_id : String
