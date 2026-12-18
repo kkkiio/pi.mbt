@@ -65,6 +65,7 @@ pub async fn AgentSession::prompt(Self, Array[@agent_loop.UserMessage]) -> Unit
 pub fn AgentSession::set_active_tools(Self, ArrayView[String]) -> Unit raise
 pub fn AgentSession::set_finish_turn_hook(Self, async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?) -> Unit
 pub fn AgentSession::steer(Self, @agent_loop.UserMessage) -> Bool
+pub fn AgentSession::steer_notice(Self, @agent_loop.UserMessage) -> Bool
 pub fn AgentSession::subscribe(Self, async (AgentSessionEvent) -> Unit) -> Unit
 pub fn AgentSession::system_prompt(Self) -> String
 pub fn AgentSession::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise

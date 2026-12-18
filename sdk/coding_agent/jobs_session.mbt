@@ -4,7 +4,7 @@ fn attach_jobs_to_session(
   session : @agent_session.AgentSession,
   repeat_reminder : Bool,
 ) -> Unit {
-  jobs.set_steer(message => session.steer(message))
+  jobs.set_steer(message => session.steer_notice(message))
   let reminded : Map[String, Bool] = Map([])
   session.subscribe(event => {
     match event {

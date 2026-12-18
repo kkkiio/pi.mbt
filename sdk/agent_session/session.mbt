@@ -265,8 +265,7 @@ pub async fn AgentSession::prompt(
 }
 
 ///|
-/// Queues a user message for the next available model turn. Returns whether it was accepted.
-pub fn AgentSession::steer(
+fn AgentSession::enqueue_steer(
   self : AgentSession,
   message : @agent_loop.UserMessage,
 ) -> Bool {
@@ -274,8 +273,29 @@ pub fn AgentSession::steer(
     return false
   }
   self.agent.steering.push_back(message)
-  (self.on_steer)()
   true
+}
+
+///|
+/// Queues a user message for the next available model turn. Returns whether it was accepted.
+pub fn AgentSession::steer(
+  self : AgentSession,
+  message : @agent_loop.UserMessage,
+) -> Bool {
+  let accepted = self.enqueue_steer(message)
+  if accepted {
+    (self.on_steer)()
+  }
+  accepted
+}
+
+///|
+/// Queues a harness notice for steering without firing the user-input hook.
+pub fn AgentSession::steer_notice(
+  self : AgentSession,
+  message : @agent_loop.UserMessage,
+) -> Bool {
+  self.enqueue_steer(message)
 }
 
 ///|
