@@ -36,7 +36,7 @@ impl @agent_loop.LLM for ContextCapturingLLM with fn generate(
 /// "sessions persist by default, but a turn that never completed leaves nothing
 /// behind".
 async test "a session turn persists exactly one journal file" {
-  let dir = @coding_agent.create_temp_dir("pim-session-persist-")
+  let dir = @xfs.create_temp_dir("pim-session-persist-")
   let path = "\{dir}/s1.jsonl"
   let llm = @faux.FauxLLM::FauxLLM()
   llm.set_responses([@faux.faux_message([@faux.faux_text("hi")])])
@@ -44,10 +44,10 @@ async test "a session turn persists exactly one journal file" {
   let journal = file as &@agent_session.SessionJournal
   let session = @coding_agent.new_coding_session(llm, cwd=dir, journal~)
   // Nothing has been said yet: the file must not exist.
-  assert_false(@coding_agent.path_exists(path))
+  assert_false(@xfs.path_exists(path))
   session.prompt([user_message("hello")])
   file.close()
-  assert_true(@coding_agent.path_exists(path))
+  assert_true(@xfs.path_exists(path))
   assert_eq(@session_files.list(dir), ["s1"])
   let roles = @session_files.read(path).map(entry => {
     match entry.content {
@@ -57,15 +57,15 @@ async test "a session turn persists exactly one journal file" {
     }
   })
   assert_eq(roles, ["user", "assistant"])
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// Resuming an existing journal hydrates its messages into the next prompt and
 /// keeps a single header — the contract `-c` / `/resume` rely on.
 async test "a resumed session hydrates its journal into the next prompt" {
-  let dir = @coding_agent.create_temp_dir("pim-session-resume-")
+  let dir = @xfs.create_temp_dir("pim-session-resume-")
   let path = "\{dir}/s1.jsonl"
   let first = @faux.FauxLLM::FauxLLM()
   first.set_responses([@faux.faux_message([@faux.faux_text("first reply")])])
@@ -95,7 +95,7 @@ async test "a resumed session hydrates its journal into the next prompt" {
     }
   })
   assert_eq(roles, ["user", "assistant", "user"])
-  let headers = @coding_agent.read_text_file(path)
+  let headers = @xfs.read_text_file(path)
     .split("\n")
     .to_array()
     .filter(line => {
@@ -104,15 +104,15 @@ async test "a resumed session hydrates its journal into the next prompt" {
     })
     .length()
   assert_eq(headers, 1)
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// Independently authored pi v3 entries exercise string user content,
 /// metadata in the parent chain, compaction, and append after a branch.
 async test "resuming a pi v3 journal reconstructs compacted branch context" {
-  let dir = @coding_agent.create_temp_dir("pim-pi-v3-resume-")
+  let dir = @xfs.create_temp_dir("pim-pi-v3-resume-")
   let path = "\{dir}/s1.jsonl"
   let fixture =
     #|{"type":"session","version":3,"id":"pi-session","timestamp":"2024-02-29T23:59:59.999Z","cwd":"/tmp"}
@@ -123,7 +123,7 @@ async test "resuming a pi v3 journal reconstructs compacted branch context" {
     #|{"type":"message","id":"abandoned","parentId":"compact","timestamp":"2024-03-01T00:00:00.003Z","message":{"role":"user","content":"abandoned branch","timestamp":3}}
     #|{"type":"message","id":"active","parentId":"compact","timestamp":"2024-03-01T00:00:00.004Z","message":{"role":"user","content":"active branch","timestamp":4}}
     #|
-  @coding_agent.write_bytes_file(path, @utf8.encode(fixture))
+  @xfs.write_bytes_file(path, @utf8.encode(fixture))
   let entries = @jsonl.active_entries(@session_files.read(path)[:])
   assert_eq(entries[0].timestamp, 1709251199999)
   assert_eq(entries[1].timestamp, 1709251200000)
@@ -207,15 +207,15 @@ async test "resuming a pi v3 journal reconstructs compacted branch context" {
   assert_eq(all.length(), 8)
   assert_eq(all[6].parent_id, Some("active"))
   assert_eq(all[7].parent_id, Some(all[6].id))
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 /// Tool metadata must survive execution, JSONL serialization, decoding, and
 /// hydration into the next generation call.
 async test "tool details and usage survive journal resume" {
-  let dir = @coding_agent.create_temp_dir("pim-tool-journal-")
+  let dir = @xfs.create_temp_dir("pim-tool-journal-")
   let path = "\{dir}/s1.jsonl"
   let usage : @agent_loop.Usage = {
     input: 11,
@@ -256,7 +256,7 @@ async test "tool details and usage survive journal resume" {
       stop_reason=@agent_loop.StopReason::ToolUse,
     ),
   ])
-  let file = @coding_agent.open_lazy_file(path)
+  let file = @xfs.open_lazy_file(path)
   let journal = @jsonl.JsonlSessionJournal::JsonlSessionJournal(
     file,
     now=() => 1709251200000,
@@ -321,8 +321,8 @@ async test "tool details and usage survive journal resume" {
   }
   assert_eq(restored.details, Some(details))
   assert_eq(restored.usage.map(usage => usage.to_json()), Some(usage.to_json()))
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
@@ -331,14 +331,14 @@ async test "tool details and usage survive journal resume" {
 /// instead of failing the whole file on an assistant-content type this version
 /// no longer has.
 async test "resuming a journal with a legacy hosted tool call" {
-  let dir = @coding_agent.create_temp_dir("pim-legacy-hosted-")
+  let dir = @xfs.create_temp_dir("pim-legacy-hosted-")
   let path = "\{dir}/s1.jsonl"
   let fixture =
     #|{"type":"session","version":3,"id":"legacy","timestamp":"2024-02-29T23:59:59.999Z","cwd":"/tmp"}
     #|{"type":"message","id":"u1","parentId":null,"timestamp":"2024-02-29T23:59:59.999Z","message":{"role":"user","content":"search for it","timestamp":1}}
     #|{"type":"message","id":"a1","parentId":"u1","timestamp":"2024-03-01T00:00:00.001Z","message":{"role":"assistant","content":[{"type":"text","text":"found it"},{"type":"hostedToolCall","tool":"web_search","signature":{"id":"ws_1"}}],"api":"openai-responses","provider":"openai","model":"gpt","stopReason":"stop","timestamp":2}}
     #|
-  @coding_agent.write_bytes_file(path, @utf8.encode(fixture))
+  @xfs.write_bytes_file(path, @utf8.encode(fixture))
   let entries = @jsonl.active_entries(@session_files.read(path)[:])
   assert_eq(entries.length(), 2)
   guard entries[1].content is Message(Assistant(message)) else {
@@ -353,7 +353,7 @@ async test "resuming a journal with a legacy hosted tool call" {
 
 ///|
 async test "hosted search survives journal round trip without executing a local tool" {
-  let dir = @coding_agent.create_temp_dir("pim-hosted-search-")
+  let dir = @xfs.create_temp_dir("pim-hosted-search-")
   let path = "\{dir}/search.jsonl"
   let file = @session_files.create(path, cwd=dir)
   let journal = file as &@agent_session.SessionJournal
@@ -394,13 +394,13 @@ async test "hosted search survives journal round trip without executing a local 
     fail("expected only the user and assistant messages")
   }
   assert_eq(restored.to_json(), call.to_json())
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }
 
 ///|
 async test "hosted web fetch survives journal round trip with its page signature" {
-  let dir = @coding_agent.create_temp_dir("pim-hosted-fetch-")
+  let dir = @xfs.create_temp_dir("pim-hosted-fetch-")
   let path = "\{dir}/fetch.jsonl"
   let file = @session_files.create(path, cwd=dir)
   let journal = file as &@agent_session.SessionJournal
@@ -441,6 +441,6 @@ async test "hosted web fetch survives journal round trip with its page signature
     fail("expected only the user and assistant messages")
   }
   assert_eq(restored.to_json(), call.to_json())
-  @coding_agent.remove_file(path)
-  @coding_agent.remove_dir(dir)
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
 }

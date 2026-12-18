@@ -50,8 +50,8 @@ fn resolve_deepseek_api_key() -> String raise {
   if @env.get_env_var("DEEPSEEK_API_KEY") is Some(key) && !key.is_empty() {
     return key
   }
-  if @coding_agent.path_exists(".env") {
-    let text = @coding_agent.read_text_file(".env")
+  if @xfs.path_exists(".env") {
+    let text = @xfs.read_text_file(".env")
     for line_view in text.split("\n") {
       let line = line_view.trim()
       if line.strip_prefix("DEEPSEEK_API_KEY=") is Some(val) {
@@ -62,9 +62,9 @@ fn resolve_deepseek_api_key() -> String raise {
       }
     }
   }
-  let auth_path = "\{@coding_agent.home_dir()}/.pim/auth.json"
-  if @coding_agent.path_exists(auth_path) {
-    let json = @json.parse(@coding_agent.read_text_file(auth_path))
+  let auth_path = "\{@xfs.home_dir()}/.pim/auth.json"
+  if @xfs.path_exists(auth_path) {
+    let json = @json.parse(@xfs.read_text_file(auth_path))
     if json is { "deepseek": { "type": "api_key", "key": String(key), .. }, .. } &&
       !key.is_empty() {
       return key

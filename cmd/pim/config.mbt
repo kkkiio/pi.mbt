@@ -16,7 +16,7 @@ suberror AuthConfigError {
 fn config_dir() -> String {
   match @env.get_env_var("PIM_CONFIG_DIR") {
     Some(dir) if !dir.is_empty() => dir
-    _ => "\{@coding_agent.home_dir()}/.pim"
+    _ => "\{@xfs.home_dir()}/.pim"
   }
 }
 
@@ -28,7 +28,7 @@ fn auth_json_path() -> String {
 ///|
 /// 展示用路径:落在 home 下的简化成 `~/...`。
 fn display_path(path : String) -> String {
-  match path.strip_prefix("\{@coding_agent.home_dir()}/") {
+  match path.strip_prefix("\{@xfs.home_dir()}/") {
     Some(rest) => "~/\{rest}"
     None => path
   }
@@ -66,10 +66,10 @@ fn missing_api_key_message(provider_id : String) -> String {
 ///|
 fn read_auth_api_key(provider_id : String) -> String? raise AuthConfigError {
   let path = auth_json_path()
-  if !@coding_agent.path_exists(path) {
+  if !@xfs.path_exists(path) {
     return None
   }
-  let text = @coding_agent.read_text_file(path) catch {
+  let text = @xfs.read_text_file(path) catch {
     err => raise AuthConfigError("cannot read \{display_path(path)}: \{err}")
   }
   let json = @json.parse(text) catch {
@@ -159,11 +159,86 @@ fn list_session_dirs(session_dir_override : String?) -> Array[String] {
     None => {
       let base = "\{config_dir()}/sessions"
       let dirs : Array[String] = []
-      let names = @coding_agent.read_dir(base) catch { _ => return dirs }
+      let names = @xfs.read_dir(base) catch { _ => return dirs }
       for name in names {
         dirs.push("\{base}/\{name}")
       }
       dirs
     }
   }
+}
+
+///|
+suberror PimConfigError {
+  PimConfigError(String)
+}
+
+///|
+fn config_json_path() -> String {
+  "\{config_dir()}/config.json"
+}
+
+///|
+fn positive_int_env(name : String) -> Int32? raise PimConfigError {
+  match @env.get_env_var(name) {
+    Some(raw) if !raw.trim().is_empty() => {
+      let value = @string.parse_int(raw.trim()) catch { _ => 0 }
+      guard value > 0 else {
+        raise PimConfigError(
+          "\{name} must be a positive integer (got '\{raw}')",
+        )
+      }
+      Some(value)
+    }
+    _ => None
+  }
+}
+
+///|
+fn read_config_bash_background_after_s() -> Int32? raise PimConfigError {
+  let path = config_json_path()
+  if !@xfs.path_exists(path) {
+    return None
+  }
+  let text = @xfs.read_text_file(path) catch {
+    err => raise PimConfigError("cannot read \{display_path(path)}: \{err}")
+  }
+  let json = @json.parse(text) catch {
+    err =>
+      raise PimConfigError("\{display_path(path)} is not valid JSON: \{err}")
+  }
+  guard json is Object(root) else {
+    raise PimConfigError("\{display_path(path)} must be a JSON object")
+  }
+  match root.get("bash") {
+    None => None
+    Some(bash) =>
+      match bash {
+        Object(section) =>
+          match section.get("background_after_s") {
+            None => None
+            Some(Number(value, ..)) if value > 0.0 &&
+              value == value.to_int().to_double() => Some(value.to_int())
+            Some(_) =>
+              raise PimConfigError(
+                "\{display_path(path)}: bash.background_after_s must be a positive integer",
+              )
+          }
+        _ =>
+          raise PimConfigError("\{display_path(path)}: bash must be an object")
+      }
+  }
+}
+
+///|
+fn bash_background_after_s() -> Int32 raise PimConfigError {
+  match positive_int_env("PIM_BASH_BACKGROUND_AFTER_S") {
+    Some(value) => return value
+    None => ()
+  }
+  match read_config_bash_background_after_s() {
+    Some(value) => return value
+    None => ()
+  }
+  300
 }

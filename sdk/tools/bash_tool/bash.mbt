@@ -34,7 +34,7 @@ pub fn new_bash_tool_definition(
 }
 
 ///|
-let bash_output_schema : Json = {
+pub let bash_output_schema : Json = {
   "type": "object",
   "properties": {
     "output": {

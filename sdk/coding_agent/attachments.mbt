@@ -32,16 +32,16 @@ pub extend AttachedImage with @debug.Debug::{to_repr}
 pub fn process_file_arguments(
   cwd~ : String,
   file_args : ArrayView[String],
-) -> ProcessedFiles raise FsError {
+) -> ProcessedFiles raise @xfs.FsError {
   let text = StringBuilder()
   let images : Array[AttachedImage] = []
   for arg in file_args {
     let abs = resolve_attachment_path(cwd, arg)
-    if !path_exists(abs) {
-      raise FsError("File not found: \{abs}")
+    if !@xfs.path_exists(abs) {
+      raise @xfs.FsError("File not found: \{abs}")
     }
-    let bytes = read_bytes_file(abs) catch {
-      err => raise FsError("Could not read file \{abs}: \{err}")
+    let bytes = @xfs.read_bytes_file(abs) catch {
+      err => raise @xfs.FsError("Could not read file \{abs}: \{err}")
     }
     if bytes.length() == 0 {
       continue
@@ -106,7 +106,7 @@ let png_signature : Bytes = b"\x89\x50\x4e\x47\x0d\x0a\x1a\x0a"
 ///|
 fn resolve_attachment_path(cwd : String, arg : String) -> String {
   let joined = if arg == "~" || arg.has_prefix("~/") {
-    home_dir() + arg[1:].to_owned()
+    @xfs.home_dir() + arg[1:].to_owned()
   } else if arg.has_prefix("/") {
     arg
   } else {

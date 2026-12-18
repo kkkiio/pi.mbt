@@ -122,7 +122,7 @@ let mock_stdio_script : String =
 ///|
 fn write_mock_script(dir : String) -> String raise {
   let path = "\{dir}/mock-mcp.cjs"
-  @coding_agent.write_bytes_file(path, @utf8.encode(mock_stdio_script))
+  @xfs.write_bytes_file(path, @utf8.encode(mock_stdio_script))
   path
 }
 
@@ -195,8 +195,8 @@ async fn wait_pid_gone(pid : String, timeout_ms : Int32) -> Bool {
 
 ///|
 async test "mcp stdio connects lists tools calls results and closes child" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-stdio-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-stdio-")
+  defer @xfs.remove_dir(dir)
   let script = write_mock_script(dir)
   let pid_file = "\{dir}/pid"
   let env : Map[String, String] = { "MOCK_MCP_PIDFILE": pid_file }
@@ -268,7 +268,7 @@ async test "mcp stdio connects lists tools calls results and closes child" {
     assert_true(image_tool_name.length() <= 64)
     manager.close()
   })
-  let pid = @coding_agent.read_text_file(pid_file).trim().to_owned()
+  let pid = @xfs.read_text_file(pid_file).trim().to_owned()
   assert_true(
     wait_pid_gone(pid, 2000),
     msg="stdio child must be terminated on close",
@@ -277,8 +277,8 @@ async test "mcp stdio connects lists tools calls results and closes child" {
 
 ///|
 async test "mcp connection timeout skips failed server without blocking others" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-timeout-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-timeout-")
+  defer @xfs.remove_dir(dir)
   let script = write_mock_script(dir)
   let hang_pid_file = "\{dir}/hang.pid"
   let hang = @local.LocalMcpServerConfig::{
@@ -322,10 +322,10 @@ async test "mcp connection timeout skips failed server without blocking others" 
     msg="connection timeout took too long: \{elapsed}ms",
   )
   assert_true(
-    @coding_agent.path_exists(hang_pid_file),
+    @xfs.path_exists(hang_pid_file),
     msg="hang server did not start before timing out",
   )
-  let pid = @coding_agent.read_text_file(hang_pid_file).trim().to_owned()
+  let pid = @xfs.read_text_file(hang_pid_file).trim().to_owned()
   assert_true(
     wait_pid_gone(pid, 2000),
     msg="timed out stdio child must be terminated",
@@ -334,8 +334,8 @@ async test "mcp connection timeout skips failed server without blocking others" 
 
 ///|
 async test "mcp codemode resolves error CallToolResult instead of rejecting" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-codemode-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-codemode-")
+  defer @xfs.remove_dir(dir)
   let script = write_mock_script(dir)
   let config = stdio_config("mock", script, {}, 5.0)
   @async.with_task_group(group => {
@@ -359,10 +359,10 @@ async test "mcp codemode resolves error CallToolResult instead of rejecting" {
 
 ///|
 async test "mcp stdio follows tools/list pagination" {
-  let dir = @coding_agent.create_temp_dir("pim-mcp-pagination-")
-  defer @coding_agent.remove_dir(dir)
+  let dir = @xfs.create_temp_dir("pim-mcp-pagination-")
+  defer @xfs.remove_dir(dir)
   let script = "\{dir}/paginate.cjs"
-  @coding_agent.write_bytes_file(
+  @xfs.write_bytes_file(
     script,
     @utf8.encode(
       (

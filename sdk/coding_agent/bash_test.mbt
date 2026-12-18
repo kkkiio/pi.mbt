@@ -148,11 +148,11 @@ async test "bash tool spills truncated output to a temp file" {
     }
     None => fail("expected a truncation footer")
   }
-  let spilled = @coding_agent.read_bytes_file(path)
+  let spilled = @xfs.read_bytes_file(path)
   assert_eq(spilled.length(), 200 * 601)
-  @coding_agent.remove_file(path)
+  @xfs.remove_file(path)
   match path.rev_before("/") {
-    Some(directory) => @coding_agent.remove_dir(directory.to_owned())
+    Some(directory) => @xfs.remove_dir(directory.to_owned())
     None => ()
   }
 }
