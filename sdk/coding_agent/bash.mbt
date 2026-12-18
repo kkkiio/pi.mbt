@@ -31,6 +31,24 @@ pub fn new_bash_tool_definition(
 }
 
 ///|
+let bash_jobs_output_schema : Json = {
+  "anyOf": [
+    @bash_tool.bash_output_schema,
+    {
+      "type": "object",
+      "properties": {
+        "job_id": { "type": "string", "description": "Background job id" },
+        "log_path": {
+          "type": "string",
+          "description": "Path to the job output log",
+        },
+      },
+      "required": ["job_id", "log_path"],
+    },
+  ],
+}
+
+///|
 fn new_jobs_bash_tool_definition(
   cwd : String,
   jobs : @bgjobs.BgJobs,
@@ -63,7 +81,7 @@ fn new_jobs_bash_tool_definition(
       "required": ["command"],
       "additionalProperties": false,
     },
-    output_schema=Some(@bash_tool.bash_output_schema),
+    output_schema=Some(bash_jobs_output_schema),
     execute=(_, input, on_update) => {
       execute_bash_tool_jobs(jobs, cwd, input, on_update~)
     },

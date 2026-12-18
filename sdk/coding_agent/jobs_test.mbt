@@ -289,3 +289,22 @@ async test "job_output reads a live job tail" {
     )
   }
 }
+
+///|
+test "jobs bash output schema covers completed results and handoffs" {
+  let jobs = @bgjobs.BgJobs::new()
+  let tool = @coding_agent.new_bash_tool_definition(cwd="/tmp", jobs=Some(jobs))
+  guard tool.output_schema is Some(schema) else {
+    fail("expected an output schema")
+  }
+  let text = schema.stringify()
+  assert_true(text.contains("anyOf"))
+  assert_true(text.contains("exit_code"))
+  assert_true(text.contains("job_id"))
+  assert_true(text.contains("log_path"))
+  let plain = @coding_agent.new_bash_tool_definition(cwd="/tmp")
+  guard plain.output_schema is Some(plain_schema) else {
+    fail("expected an output schema")
+  }
+  assert_false(plain_schema.stringify().contains("job_id"))
+}
