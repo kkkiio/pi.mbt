@@ -308,3 +308,112 @@ test "jobs bash output schema covers completed results and handoffs" {
   }
   assert_false(plain_schema.stringify().contains("job_id"))
 }
+
+///|
+async test "foreground bash still runs when job capacity is full" {
+  let jobs = @bgjobs.BgJobs::new(max_running=1)
+  let bash_tool = @coding_agent.new_bash_tool_definition(
+    cwd="/tmp",
+    jobs=Some(jobs),
+  )
+  let stop_tool = job_tool(jobs, @bg_job_tool.JOB_STOP_TOOL_NAME)
+  @async.with_task_group() <| group => {
+    assert_true(jobs.bind(group))
+    let started = (bash_tool.execute)(
+      "call-full-1",
+      { "command": "sleep 30", "run_in_background": true },
+      (_, _) => (),
+    )
+    let id = job_id_from_text(content_text(started.content))
+    let foreground = (bash_tool.execute)(
+      "call-full-2",
+      { "command": "echo foreground-ok" },
+      (_, _) => (),
+    )
+    assert_false(foreground.is_error)
+    assert_true(content_text(foreground.content).contains("foreground-ok"))
+    ignore(
+      (stop_tool.execute)("call-full-3", { "job_id": Json::string(id) }, (_, _) => {
+        ()
+      }),
+    )
+  }
+}
+
+///|
+async test "steering an SDK session wakes a waiting job_wait" {
+  let jobs = @bgjobs.BgJobs::new()
+  let bash_tool = @coding_agent.new_bash_tool_definition(
+    cwd="/tmp",
+    jobs=Some(jobs),
+  )
+  let stop_tool = job_tool(jobs, @bg_job_tool.JOB_STOP_TOOL_NAME)
+  let journal = @agent_session.InMemorySessionJournal()
+  @async.with_task_group() <| group => {
+    assert_true(jobs.bind(group))
+    let started = (bash_tool.execute)(
+      "call-steer-start",
+      { "command": "sleep 30", "run_in_background": true },
+      (_, _) => (),
+    )
+    let id = job_id_from_text(content_text(started.content))
+    let llm = @faux.FauxLLM::FauxLLM()
+    llm.set_responses([
+      @faux.faux_message(
+        [
+          @faux.faux_tool_call("job_wait", {
+            "job_ids": [Json::string(id)],
+            "timeout": 10,
+          }),
+        ],
+        stop_reason=@agent_loop.StopReason::ToolUse,
+      ),
+      @faux.faux_message([@faux.faux_text("done")]),
+      @faux.faux_message([@faux.faux_text("noted")]),
+    ])
+    let session = @coding_agent.new_coding_session(
+      llm,
+      cwd="/tmp",
+      journal~,
+      jobs=Some(jobs),
+    )
+    group.spawn_bg(no_wait=true, async fn() {
+      @async.sleep(300)
+      ignore(
+        session.steer({
+          content: [@agent_loop.InputMessageContent::Text("interrupt")],
+          timestamp: 1786903823973,
+        }),
+      )
+    })
+    session.prompt([
+      {
+        content: [@agent_loop.InputMessageContent::Text("wait")],
+        timestamp: 1786903823973,
+      },
+    ])
+    let results = journal
+      .get_entries()
+      .filter_map(entry => {
+        match entry.content {
+          @agent_session.SessionEntryContent::Message(
+            @agent_loop.AgentMessage::ToolResult(result),
+          ) =>
+            if result.tool_name == "job_wait" {
+              Some(content_text(result.content))
+            } else {
+              None
+            }
+          _ => None
+        }
+      })
+    assert_eq(results.length(), 1)
+    assert_true(results[0].contains("reason=user_input"))
+    ignore(
+      (stop_tool.execute)("call-steer-stop", { "job_id": Json::string(id) }, (
+        _,
+        _,
+      ) => ()),
+    )
+  }
+}

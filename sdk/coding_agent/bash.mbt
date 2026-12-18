@@ -143,7 +143,6 @@ async fn execute_bash_tool_jobs(
   if params.timeout is Some(timeout) && timeout <= 0 {
     fail("timeout should be greater than zero")
   }
-  jobs.check_capacity()
   if params.run_in_background is Some(true) {
     return start_background_command(jobs, cwd, command)
   }

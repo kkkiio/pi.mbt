@@ -75,6 +75,12 @@ pub fn new_coding_session(
         tool_registry.register_tool(tool)
       }
     },
+    on_steer=fn() {
+      match jobs {
+        Some(jobs) => jobs.poke_user_input()
+        None => ()
+      }
+    },
   )
   match jobs {
     Some(jobs) => attach_jobs_to_session(jobs, session, repeat_job_reminder)

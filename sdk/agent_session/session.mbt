@@ -8,6 +8,7 @@ pub struct AgentSession {
   fanout : FanOutListener
   /// Agent-level auto-retry policy, read at every retryable failure.
   retry_settings : RetrySettings
+  on_steer : () -> Unit
   priv mut active_run : ActiveRun?
 }
 
@@ -31,6 +32,7 @@ pub fn AgentSession::AgentSession(
   auto_refresh_system_prompt~ : Bool = false,
   tool_execution~ : @agent_loop.ToolExecutionMode = @agent_loop.ToolExecutionMode::Parallel,
   on_active_tools_changed~ : (ArrayView[String]) -> Unit = _ => (),
+  on_steer~ : () -> Unit = () => (),
 ) -> AgentSession {
   let agent = Agent::Agent(
     llm,
@@ -49,6 +51,7 @@ pub fn AgentSession::AgentSession(
     agent,
     fanout: FanOutListener::FanOutListener(),
     retry_settings,
+    on_steer,
     active_run: None,
   }
 }
@@ -271,6 +274,7 @@ pub fn AgentSession::steer(
     return false
   }
   self.agent.steering.push_back(message)
+  (self.on_steer)()
   true
 }
 

@@ -52,9 +52,10 @@ pub struct AgentSession {
   agent : Agent
   fanout : FanOutListener
   retry_settings : RetrySettings
+  on_steer : () -> Unit
   // private fields
 }
-pub fn AgentSession::AgentSession(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], journal? : &SessionJournal, tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], retry_settings? : RetrySettings, finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, tool_execution? : @agent_loop.ToolExecutionMode, on_active_tools_changed? : (ArrayView[String]) -> Unit) -> Self
+pub fn AgentSession::AgentSession(&@agent_loop.LLM, system_prompt_contributes? : Array[(ArrayView[String]) -> String], journal? : &SessionJournal, tool_registry? : @tools.ToolRegistry, active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], retry_settings? : RetrySettings, finish_turn_hook? : async (ArrayView[@agent_loop.AgentMessage], ArrayView[@agent_loop.ToolResultMessage]) -> @agent_loop.AgentTurnDecision?, auto_refresh_system_prompt? : Bool, tool_execution? : @agent_loop.ToolExecutionMode, on_active_tools_changed? : (ArrayView[String]) -> Unit, on_steer? : () -> Unit) -> Self
 pub fn AgentSession::abort(Self) -> Unit
 pub fn AgentSession::active_tool_names(Self) -> ArrayView[String]
 pub fn AgentSession::follow_up(Self, @agent_loop.UserMessage) -> Bool
