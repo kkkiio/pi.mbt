@@ -358,3 +358,12 @@ ACP 模式使用同一个配置连接 MCP，并把工具接入会话；进程退
 $ node tests/cram/testdata/mcp-acp-cli.mjs
 mcp-acp-contract-ok
 ```
+
+## 搜索超长命令输出
+
+命令输出只展示首尾时，可以按提示搜索完整日志，找到中间的错误及行号。
+
+```mooncram
+$ node tests/cram/testdata/command-preview-cli.mjs
+2:FAIL middle
+```

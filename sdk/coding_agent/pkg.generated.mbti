@@ -86,10 +86,6 @@ pub fn AttachedImage::equal(Self, Self) -> Bool
 pub fn AttachedImage::not_equal(Self, Self) -> Bool
 pub fn AttachedImage::to_repr(Self) -> @debug.Repr
 
-type BashToolDetails
-pub fn BashToolDetails::to_json(Self) -> @json.Json
-pub impl @json.ToJson for BashToolDetails
-
 #derive(@json.FromJson)
 type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError

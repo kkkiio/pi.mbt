@@ -20,6 +20,8 @@ pub fn home_dir() -> String
 
 pub fn is_regular_file(String) -> Bool
 
+pub fn log_search_hint(String) -> String
+
 pub fn open_append_file(String, permission? : Int32) -> FsFile raise FsError
 
 pub fn open_lazy_file(String, append? : Bool, permission? : Int32) -> LazyFile
@@ -27,6 +29,8 @@ pub fn open_lazy_file(String, append? : Bool, permission? : Int32) -> LazyFile
 pub fn path_exists(String) -> Bool
 
 pub fn read_bytes_file(String) -> Bytes raise FsError
+
+pub fn read_command_preview(String, running~ : Bool) -> CommandPreview raise FsError
 
 pub fn read_dir(String) -> FixedArray[String] raise FsError
 
@@ -51,6 +55,12 @@ pub fn FsError::to_string(Self) -> String
 pub impl Show for FsError
 
 // Types and methods
+pub struct CommandPreview {
+  content : String
+  full_output_path : String?
+  omitted_bytes : Int64
+}
+
 pub struct FsFile {
   // private fields
 }
@@ -99,10 +109,12 @@ pub struct OutputAccumulator {
   mut finished : Bool
   mut temp_file_path : String?
   mut temp_file : FsFile?
+  // private fields
 }
 pub fn OutputAccumulator::OutputAccumulator(max_lines~ : Int32, max_bytes~ : Int32, max_rolling_bytes? : Int32, temp_file_prefix? : String, spill_path? : String?) -> Self
 pub fn OutputAccumulator::append(Self, BytesView) -> Unit raise
 pub fn OutputAccumulator::close_temp_file(Self) -> Unit
+pub fn OutputAccumulator::command_preview(Self) -> CommandPreview raise FsError
 pub fn OutputAccumulator::finish(Self) -> Unit raise
 pub fn OutputAccumulator::full_output_path(Self) -> String?
 pub fn OutputAccumulator::get_last_line_bytes(Self) -> Int32

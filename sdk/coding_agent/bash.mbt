@@ -21,7 +21,7 @@ pub fn new_bash_tool_definition(
     None =>
       {
         ..tool,
-        description: "Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.",
+        description: "Execute a bash command in the current working directory. Returns stdout and stderr. Over 12,000 characters, shows up to 4,000 from the start and 8,000 from the end with a searchable full log. Optionally provide a timeout in seconds.",
         execute: (_, input, on_update) => {
           execute_bash_tool(cwd, input, on_update~, exec~)
         },
@@ -57,7 +57,7 @@ fn new_jobs_bash_tool_definition(
   @tools.ToolDefinition::new(
     name=BASH_TOOL_NAME,
     label="bash",
-    description="Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last \{DEFAULT_MAX_LINES} lines or \{DEFAULT_MAX_BYTES / 1024}KB (whichever is hit first); if truncated, full output is saved to a file. A command that outlives its timeout moves to the background instead of being killed and notifies you when it completes.",
+    description="Execute a bash command in the current working directory. Returns stdout and stderr. Over 12,000 characters, shows up to 4,000 from the start and 8,000 from the end with a searchable full log. A command that outlives its timeout moves to the background instead of being killed and notifies you when it completes.",
     prompt_guidelines=[
       "Use bash for file operations like ls, rg, find", "Use run_in_background=true for commands expected to run for a long time (dev servers, watchers, long builds); do not poll or sleep on background jobs — continue with other work. Use nohup/setsid only for processes that must outlive the session.",
     ],
@@ -161,8 +161,8 @@ async fn start_background_command(
     err => fail(err.to_string())
   }
   let accumulator = @xfs.OutputAccumulator(
-    max_lines=DEFAULT_MAX_LINES,
-    max_bytes=DEFAULT_MAX_BYTES,
+    max_lines=COMMAND_BUFFER_BYTES,
+    max_bytes=COMMAND_BUFFER_BYTES,
     temp_file_prefix="pim-bash",
     spill_path=Some(log_path),
   )
@@ -214,8 +214,8 @@ async fn await_foreground_command(
   let group = jobs.supervisor_group() catch { err => fail(err.to_string()) }
   let timeout_s = timeout.unwrap_or(jobs.background_after_s())
   let accumulator = @xfs.OutputAccumulator(
-    max_lines=DEFAULT_MAX_LINES,
-    max_bytes=DEFAULT_MAX_BYTES,
+    max_lines=COMMAND_BUFFER_BYTES,
+    max_bytes=COMMAND_BUFFER_BYTES,
     temp_file_prefix="pim-bash",
   )
   let started_at = @async.now()
@@ -225,20 +225,11 @@ async fn await_foreground_command(
     guard on_update is Some(onUpdate) && update_dirty is true else { return }
     update_dirty = false
     last_update_at = @env.now()
-    let snapshot = accumulator.snapshot(persist_if_truncated=true) catch {
-      _ => return
-    }
-    onUpdate([@agent_loop.InputMessageContent::Text(snapshot.content)], {
-      "truncation": if snapshot.truncation.truncated {
-        snapshot.truncation
-      } else {
-        null
-      },
-      "fullOutputPath": match snapshot.full_output_path {
-        Some(value) => Json(value)
-        None => null
-      },
-    })
+    let snapshot = accumulator.command_preview() catch { _ => return }
+    onUpdate(
+      [@agent_loop.InputMessageContent::Text(snapshot.content)],
+      preview_details(snapshot),
+    )
   }
   let on_data : ((BytesView) -> Unit)? = match on_update {
     Some(_) =>
@@ -280,8 +271,8 @@ async fn await_foreground_command(
     Some(false) => detach_foreground_command(jobs, exec, command, timeout_s)
     None => {
       exec.request_stop()
-      let snapshot = accumulator.snapshot()
-      let (text, _) = format_bash_snapshot(accumulator, snapshot, "")
+      let snapshot = accumulator.command_preview()
+      let (text, _) = format_bash_snapshot(snapshot, "")
       fail(append_status(text, "Command aborted"))
     }
   }
@@ -339,11 +330,9 @@ fn render_foreground_result(
   exec : BashExecution,
   started_at : Int64,
 ) -> @agent_loop.ToolResult raise {
-  let snapshot = accumulator.snapshot(persist_if_truncated=true)
-  accumulator.close_temp_file()
-  let (output_text, details) = format_bash_snapshot(
-    accumulator, snapshot, "(no output)",
-  )
+  defer accumulator.close_temp_file()
+  let snapshot = accumulator.command_preview()
+  let (output_text, details) = format_bash_snapshot(snapshot, "(no output)")
   let wall_seconds = ((@async.now() - started_at + 50) / 100).to_double() / 10
   let full_output = accumulator.read_full_output(STRUCTURED_OUTPUT_MAX_BYTES)
   match exec.status {
@@ -439,10 +428,11 @@ async fn execute_bash_tool(
   let started_at = @async.now()
   let override_envs : Map[String, String] = Map([])
   let output = @xfs.OutputAccumulator(
-    max_lines=DEFAULT_MAX_LINES,
-    max_bytes=DEFAULT_MAX_BYTES,
+    max_lines=COMMAND_BUFFER_BYTES,
+    max_bytes=COMMAND_BUFFER_BYTES,
     temp_file_prefix="pim-bash",
   )
+  defer output.close_temp_file()
   let mut acceptingOutput = true
   let mut updateDirty = false
   let mut lastUpdateAt : UInt64 = 0
@@ -452,20 +442,11 @@ async fn execute_bash_tool(
     guard on_update is Some(onUpdate) && updateDirty is true else { return }
     updateDirty = false
     lastUpdateAt = @env.now()
-    let snapshot = output.snapshot(persist_if_truncated=true) catch {
-      _ => return
-    }
-    onUpdate([@agent_loop.InputMessageContent::Text(snapshot.content)], {
-      "truncation": if snapshot.truncation.truncated {
-        snapshot.truncation
-      } else {
-        null
-      },
-      "fullOutputPath": match snapshot.full_output_path {
-        Some(value) => Json(value)
-        None => null
-      },
-    })
+    let snapshot = output.command_preview() catch { _ => return }
+    onUpdate(
+      [@agent_loop.InputMessageContent::Text(snapshot.content)],
+      preview_details(snapshot),
+    )
   }
 
   let scheduleOutputUpdate = () => {
@@ -497,20 +478,7 @@ async fn execute_bash_tool(
     acceptingOutput = false
     output.finish()
     emitOutputUpdate()
-    let snapshot = output.snapshot(persist_if_truncated=true)
-    output.close_temp_file()
-    return snapshot
-  }
-
-  let formatOutput = fn(
-    snapshot : @xfs.OutputSnapshot,
-    emptyText : String,
-  ) -> (String, Json) {
-    format_bash_snapshot(output, snapshot, emptyText)
-  }
-
-  let appendStatus = fn(text : String, status : String) -> String {
-    append_status(text, status)
+    output.command_preview()
   }
 
   let exitCode = try {
@@ -526,12 +494,15 @@ async fn execute_bash_tool(
   } catch {
     err => {
       let snapshot = finish_output()
-      let (text, _) = formatOutput(snapshot, "")
+      let (text, _) = format_bash_snapshot(snapshot, "")
       match err.to_string() {
-        "aborted" => fail(appendStatus(text, "Command aborted"))
+        "aborted" => fail(append_status(text, "Command aborted"))
         [.. "timeout:", .. timeoutSecs] =>
           fail(
-            appendStatus(text, "Command timed out after \{timeoutSecs} seconds"),
+            append_status(
+              text,
+              "Command timed out after \{timeoutSecs} seconds",
+            ),
           )
         _ => raise err
       }
@@ -544,7 +515,7 @@ async fn execute_bash_tool(
   }
 
   let snapshot = finish_output()
-  let (outputText, details) = formatOutput(snapshot, "(no output)")
+  let (outputText, details) = format_bash_snapshot(snapshot, "(no output)")
   let wall_seconds = ((@async.now() - started_at + 50) / 100).to_double() / 10
   let full_output = output.read_full_output(STRUCTURED_OUTPUT_MAX_BYTES)
   let structured : Map[String, Json] = {
@@ -561,7 +532,7 @@ async fn execute_bash_tool(
     return {
       content: [
         @agent_loop.InputMessageContent::Text(
-          appendStatus(outputText, "Command exited with code \{exitCode}"),
+          append_status(outputText, "Command exited with code \{exitCode}"),
         ),
       ],
       details,
@@ -580,73 +551,38 @@ async fn execute_bash_tool(
 }
 
 ///|
-struct BashToolDetails {
-  truncation : @xfs.TruncationResult?
-  full_output_path : String?
-}
-
-///|
-pub impl ToJson for BashToolDetails with fn to_json(self : BashToolDetails) -> Json {
-  {
-    "truncation": match self.truncation {
-      Some(value) => value.to_json()
-      None => null
-    },
-    "fullOutputPath": match self.full_output_path {
-      Some(value) => Json(value)
-      None => null
-    },
-  }
-}
-
-///|
-pub extend BashToolDetails with ToJson::{to_json}
-
-///|
-const DEFAULT_MAX_LINES : Int32 = 2000
-
-///|
-const DEFAULT_MAX_BYTES : Int32 = 50 * 1024
+const COMMAND_BUFFER_BYTES : Int32 = 12000 * 3
 
 ///|
 const BASH_UPDATE_THROTTLE_MS = 100
 
 ///|
-/// Render a command snapshot as bounded text and details JSON.
-fn format_bash_snapshot(
-  accumulator : @xfs.OutputAccumulator,
-  snapshot : @xfs.OutputSnapshot,
-  emptyText : String,
-) -> (String, Json) {
-  let truncation = snapshot.truncation
-  let text = StringBuilder()
-  text.write_string() <| (match snapshot.content {
-    "" => emptyText
-    c => c
-  })
-  let details = if truncation.truncated {
-    let startLine = truncation.total_lines - truncation.output_lines + 1
-    let endLine = truncation.total_lines
-    let fullOutputPath = snapshot.full_output_path.unwrap_or("")
-    if truncation.last_line_partial {
-      let lastLineSize = accumulator.get_last_line_bytes()
-      text <+
-        "\n\n[Showing last \{truncation.output_bytes} bytes of line \{endLine} (line is \{lastLineSize} bytes). Full output: \{fullOutputPath}]"
-    } else if truncation.truncated_by is Some("lines") {
-      text <+
-        "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines}. Full output: \{fullOutputPath}]"
-    } else {
-      text <+
-        "\n\n[Showing lines \{startLine}-\{endLine} of \{truncation.total_lines} (\{DEFAULT_MAX_BYTES} byte limit). Full output: \{fullOutputPath}]"
-    }
-    BashToolDetails::{
-      truncation: Some(truncation),
-      full_output_path: snapshot.full_output_path,
-    }
-  } else {
-    BashToolDetails::{ truncation: None, full_output_path: None, }
+fn preview_details(snapshot : @xfs.CommandPreview) -> Json {
+  match snapshot.full_output_path {
+    Some(path) =>
+      {
+        "truncation": {
+          "truncated": true,
+          "truncatedBy": "characters",
+          "omittedBytes": snapshot.omitted_bytes,
+        },
+        "fullOutputPath": path,
+      }
+    None => { "truncation": null, "fullOutputPath": null }
   }
-  return (text.to_string(), @json.to_json(details))
+}
+
+///|
+fn format_bash_snapshot(
+  snapshot : @xfs.CommandPreview,
+  empty_text : String,
+) -> (String, Json) {
+  let text = if snapshot.content.is_empty() {
+    empty_text
+  } else {
+    snapshot.content
+  }
+  (text, preview_details(snapshot))
 }
 
 ///|

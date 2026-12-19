@@ -111,11 +111,7 @@ async test "bash tool streams throttled updates and a terminal update" {
 }
 
 ///|
-/// Output past the display limit spills to a temp file; the footer's byte limit
-/// is pinned, and the path it prints is checked against `details` rather than
-/// snapshotted.
 async test "bash tool spills truncated output to a temp file" {
-  // 200 lines x 601 bytes = 120200 raw bytes, past the 50KB display limit.
   let result = (bash_tool().execute)(
     "call-5",
     { "command": "seq 1 200 | awk '{printf \"%0600d\\n\", $1}'" },
@@ -129,25 +125,9 @@ async test "bash tool spills truncated output to a temp file" {
   guard result.content is [@agent_loop.InputMessageContent::Text(text)] else {
     fail("expected a single text part, got \{result.details.stringify()}")
   }
-  // The display text is 50KB of numbers plus a footer naming the spill file;
-  // only the footer's stable prefix is snapshot, and the path it prints is
-  // checked against the path in `details` rather than pinned.
-  match text.rev_split_once("Full output: ") {
-    Some((head, tail)) => {
-      match head.rev_split_once("\n\n") {
-        Some((_, footer)) =>
-          inspect(
-            footer,
-            content="[Showing lines 116-200 of 200 (51200 byte limit). ",
-          )
-        None => fail("expected a truncation footer, got \{head}")
-      }
-      // The footer names the same path the details carry; assert the relation
-      // instead of pinning a temp path into a snapshot.
-      assert_eq(tail, "\{path}]")
-    }
-    None => fail("expected a truncation footer")
-  }
+  let full = @xfs.read_text_file(path)
+  let marker = "[... 108781 bytes omitted ...]\n[Full output: \{path}]\n[Search: grep -n -- 'pattern' '\{path}']"
+  assert_eq(text, "\{full[:6*601]}\n\{marker}\n\{full[187*601:]}")
   let spilled = @xfs.read_bytes_file(path)
   assert_eq(spilled.length(), 200 * 601)
   @xfs.remove_file(path)
