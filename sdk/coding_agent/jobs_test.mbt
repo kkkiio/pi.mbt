@@ -116,6 +116,7 @@ async test "background job completion steers a notification into the run" {
   assert_true(notifications[0].contains(id))
   assert_true(notifications[0].contains("exit code 0"))
   assert_true(notifications[0].contains("done-job"))
+  assert_true(notifications[0].contains("grep -n --"))
 }
 
 ///|
@@ -533,4 +534,43 @@ async test "notice steer does not wake job_wait unless wake is requested" {
   assert_true(timed_out.contains("reason=timeout"))
   let woken = steer_wait_reason("notice", true, 10)
   assert_true(woken.contains("reason=user_input"))
+}
+
+///|
+async test "foreground and background commands share a searchable preview and support byte tails" {
+  let jobs = @bgjobs.BgJobs::new()
+  let bash = @coding_agent.new_bash_tool_definition(cwd="/tmp", jobs=Some(jobs))
+  let output = job_tool(jobs, @bg_job_tool.JOB_OUTPUT_TOOL_NAME)
+  let wait = job_tool(jobs, @bg_job_tool.JOB_WAIT_TOOL_NAME)
+  let command = "printf 'BEGIN%060000dEND' 0"
+  @async.with_task_group() <| group => {
+    assert_true(jobs.bind(group))
+    let foreground = (bash.execute)("fg", { "command": command }, (_, _) => ())
+    let started = (bash.execute)(
+      "bg",
+      { "command": command, "run_in_background": true },
+      (_, _) => (),
+    )
+    let id = job_id_from_text(content_text(started.content))
+    ignore(
+      (wait.execute)("wait", { "job_ids": [Json::string(id)] }, (_, _) => ()),
+    )
+    let result = (output.execute)("out", { "job_id": id }, (_, _) => ())
+    for text in [content_text(foreground.content), content_text(result.content)] {
+      assert_true(
+        text.contains(
+          "BEGIN" + "0".repeat(3995) + "\n[... 48008 bytes omitted ...]",
+        ),
+      )
+      assert_true(text.contains("[Search: grep -n -- 'pattern' "))
+      assert_true(text.has_suffix("\n" + "0".repeat(7997) + "END"))
+    }
+    let tail = (output.execute)("tail", { "job_id": id, "tail_bytes": 5 }, (
+      _,
+      _,
+    ) => ())
+    assert_true(
+      content_text(tail.content).contains("--- output tail ---\n00END\n"),
+    )
+  }
 }

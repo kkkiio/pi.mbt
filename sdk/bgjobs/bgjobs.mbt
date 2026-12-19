@@ -582,7 +582,7 @@ async fn BgJobs::deliver_notification(self : BgJobs, job : BgJob) -> Unit {
   text.write_string("Background job \{job.id} \{status_line}.\n")
   text.write_string("Command: \{brief_command(job.command)}\n")
   text.write_string(
-    "\{tail_block}Full log: \{job.log_path} (read it with job_output or the read tool)\n",
+    "\{tail_block}Full log: \{job.log_path}\n\{@xfs.log_search_hint(job.log_path)}\n",
   )
   text.write_string("</job-notification>")
   self.deliver_message(text.to_string())

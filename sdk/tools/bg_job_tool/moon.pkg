@@ -2,6 +2,7 @@ import {
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/bgjobs",
   "KKKIIO/pi/sdk/tools",
+  "KKKIIO/pi/sdk/xfs",
   "moonbitlang/core/async",
   "moonbitlang/core/env",
 }
