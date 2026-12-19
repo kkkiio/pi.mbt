@@ -11,9 +11,6 @@ pub const JOB_STOP_TOOL_NAME : String = "job_stop"
 pub const JOB_WAIT_TOOL_NAME : String = "job_wait"
 
 ///|
-const JOB_OUTPUT_TAIL_BYTES : Int32 = 32 * 1024
-
-///|
 const JOB_STOP_GRACE_MS : Int32 = 5000
 
 ///|
@@ -103,7 +100,7 @@ pub fn new_job_tool_definitions(
   let output = @tools.ToolDefinition::new(
     name=JOB_OUTPUT_TOOL_NAME,
     label="Background Job Output",
-    description="Read a background job's output: job meta, the last 32 KiB of its log, and the log path. Non-blocking; use the read tool with offset/limit to page through the full log file.",
+    description="Read a background job's status and output without waiting. Over 12,000 characters, shows up to 4,000 from the start and 8,000 from the end. Search the full log with grep -n in bash.",
     parameters={
       "type": "object",
       "properties": {
@@ -113,7 +110,7 @@ pub fn new_job_tool_definitions(
         },
         "tail_bytes": {
           "type": "integer",
-          "description": "Optional tail size in bytes (default 32768)",
+          "description": "Return only the last N bytes instead of the default preview",
           "minimum": 1,
         },
       },
@@ -124,28 +121,43 @@ pub fn new_job_tool_definitions(
       guard input is { "job_id": String(job_id), .. } else {
         fail("job_output requires a string `job_id` argument")
       }
-      let tail_bytes : Int32 = match input {
-        { "tail_bytes": Number(tail_bytes, ..), .. } => tail_bytes.to_int()
-        _ => JOB_OUTPUT_TAIL_BYTES
-      }
-      guard tail_bytes > 0 else {
-        fail("tail_bytes should be greater than zero")
+      let tail_bytes = match input {
+        { "tail_bytes": Number(value, ..), .. } => {
+          guard value.to_int() > 0 else {
+            fail("tail_bytes should be greater than zero")
+          }
+          Some(value.to_int())
+        }
+        _ => None
       }
       let job = find_job_or_fail(bg, job_id)
-      if job.status.is_terminal() {
+      let running = !job.status.is_terminal()
+      if !running {
         bg.mark_surfaced(job_id)
-      }
-      let tail = bg.read_tail(job_id, tail_bytes) catch {
-        err => "failed to read job log: \{err}"
       }
       let lines = job_meta_lines(job)
       lines.push("")
-      lines.push("--- output tail ---")
-      lines.push(tail)
-      lines.push("")
-      lines.push(
-        "Full log: \{job.log_path} (use the read tool with offset/limit to page through it)",
-      )
+      match tail_bytes {
+        Some(n) => {
+          lines.push("--- output tail ---")
+          lines.push(
+            bg.read_tail(job_id, n) catch {
+              err => "failed to read job log: \{err}"
+            },
+          )
+          lines.push(@xfs.log_search_hint(job.log_path))
+        }
+        None => {
+          lines.push("--- output ---")
+          let preview = @xfs.read_command_preview(job.log_path, running~) catch {
+            err => fail("failed to read job log: \{err}")
+          }
+          lines.push(preview.content)
+          if preview.full_output_path is None {
+            lines.push(@xfs.log_search_hint(job.log_path))
+          }
+        }
+      }
       job_text_result(lines.join("\n"))
     },
   )

@@ -80,6 +80,7 @@ pub struct OutputAccumulator {
   max_rolling_bytes : Int32
   temp_file_prefix : String
   spill_path : String?
+  priv mut preview_window : PreviewWindow?
   raw_chunks : Array[Bytes]
   mut tail : Bytes
   mut tail_starts_at_line_boundary : Bool
@@ -118,6 +119,7 @@ pub fn OutputAccumulator::OutputAccumulator(
     max_rolling_bytes,
     temp_file_prefix,
     spill_path,
+    preview_window: None,
     raw_chunks: [],
     tail: b"",
     tail_starts_at_line_boundary: true,
@@ -145,35 +147,11 @@ pub fn OutputAccumulator::append(
   }
   let chunk = data.to_owned()
   self.total_raw_bytes += chunk.length()
-  let input = self.pending_utf8 + chunk
-  let mut decode_end = input.length()
-  if !input.is_empty() {
-    let mut index = input.length() - 1
-    let mut continuation_bytes = 0
-    while index >= 0 && continuation_bytes < 3 {
-      let byte = input[index].to_int()
-      if (byte & 0xc0) != 0x80 {
-        break
-      }
-      continuation_bytes += 1
-      index -= 1
-    }
-    if index >= 0 {
-      let leading = input[index].to_int()
-      let expected = if leading >= 0xc2 && leading <= 0xdf {
-        2
-      } else if leading >= 0xe0 && leading <= 0xef {
-        3
-      } else if leading >= 0xf0 && leading <= 0xf4 {
-        4
-      } else {
-        0
-      }
-      if expected > input.length() - index {
-        decode_end = index
-      }
-    }
+  if self.preview_window is Some(window) {
+    window.push(chunk)
   }
+  let input = self.pending_utf8 + chunk
+  let decode_end = complete_utf8_end(input)
   self.pending_utf8 = input[decode_end:].to_owned()
   if decode_end > 0 {
     let decoded = @utf8.decode_lossy(
@@ -447,34 +425,7 @@ pub fn OutputAccumulator::read_full_output(
 
 ///|
 fn head_tail_output(head : Bytes, tail : Bytes, omitted : Int32) -> FullOutput {
-  let mut head_end = head.length()
-  if head_end > 0 {
-    let mut index = head_end - 1
-    let mut continuation_bytes = 0
-    while index >= 0 && continuation_bytes < 3 {
-      let byte = head[index].to_int()
-      if (byte & 0xc0) != 0x80 {
-        break
-      }
-      continuation_bytes += 1
-      index -= 1
-    }
-    if index >= 0 {
-      let leading = head[index].to_int()
-      let expected = if leading >= 0xc2 && leading <= 0xdf {
-        2
-      } else if leading >= 0xe0 && leading <= 0xef {
-        3
-      } else if leading >= 0xf0 && leading <= 0xf4 {
-        4
-      } else {
-        0
-      }
-      if expected > head_end - index {
-        head_end = index
-      }
-    }
-  }
+  let head_end = complete_utf8_end(head)
   let mut tail_start = 0
   while tail_start < tail.length() && (tail[tail_start].to_int() & 0xc0) == 0x80 {
     tail_start += 1
@@ -514,6 +465,7 @@ fn OutputAccumulator::ensure_temp_file(
     Some(path) => (path, create_file(path, allow_existing=true))
     None => create_temp_output_file(self.temp_file_prefix)
   }
+  errdefer file.close()
   for chunk in self.raw_chunks {
     file.write_bytes(chunk)
   }
@@ -540,9 +492,19 @@ pub fn OutputAccumulator::switch_spill_path(
     if current == path {
       return
     }
-    let bytes = read_bytes_file(current)
+    let size = file_size(current)
     let file = create_file(path, allow_existing=true)
-    file.write_bytes(bytes)
+    errdefer file.close()
+    let mut position = 0L
+    while position < size {
+      let length = @cmp.minimum(size - position, 65536L).to_int()
+      let chunk = read_file_at(current, position~, length~)
+      guard !chunk.is_empty() else {
+        raise FsError("short read from \{current}")
+      }
+      file.write_bytes(chunk)
+      position += chunk.length().to_int64()
+    }
     match self.temp_file {
       Some(old) => {
         self.temp_file = None
@@ -558,6 +520,7 @@ pub fn OutputAccumulator::switch_spill_path(
     return
   }
   let file = create_file(path, allow_existing=true)
+  errdefer file.close()
   for chunk in self.raw_chunks {
     file.write_bytes(chunk)
   }
@@ -576,4 +539,37 @@ pub fn OutputAccumulator::raw_byte_count(self : OutputAccumulator) -> Int32 {
 /// Spill file path, when created.
 pub fn OutputAccumulator::full_output_path(self : OutputAccumulator) -> String? {
   self.temp_file_path
+}
+
+///|
+fn complete_utf8_end(input : Bytes) -> Int32 {
+  let mut decode_end = input.length()
+  if !input.is_empty() {
+    let mut index = input.length() - 1
+    let mut continuation_bytes = 0
+    while index >= 0 && continuation_bytes < 3 {
+      let byte = input[index].to_int()
+      if (byte & 0xc0) != 0x80 {
+        break
+      }
+      continuation_bytes += 1
+      index -= 1
+    }
+    if index >= 0 {
+      let leading = input[index].to_int()
+      let expected = if leading >= 0xc2 && leading <= 0xdf {
+        2
+      } else if leading >= 0xe0 && leading <= 0xef {
+        3
+      } else if leading >= 0xf0 && leading <= 0xf4 {
+        4
+      } else {
+        0
+      }
+      if expected > input.length() - index {
+        decode_end = index
+      }
+    }
+  }
+  decode_end
 }
