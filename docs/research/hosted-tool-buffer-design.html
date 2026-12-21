@@ -49,6 +49,19 @@
   .toc a { color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--muted); }
   .footnote { color: var(--muted); font-size: 13.5px; }
   .open-q li { margin-bottom: 10px; }
+  .dg { border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 18px 0; background: var(--code-bg); }
+  .dg-cap { font-size: 14px; font-weight: 700; color: var(--muted); margin-bottom: 14px; }
+  .dg-row { display: flex; align-items: stretch; gap: 10px; margin-bottom: 7px; }
+  .dg-block { flex: 0 0 44%; border-radius: 6px; padding: 7px 12px; font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; border: 1px solid; }
+  .dg-note { flex: 1; font-size: 13.5px; color: var(--muted); padding: 7px 2px; }
+  .dg-text   { background: #fff; border-color: var(--line); }
+  .dg-call   { background: #e7f3ef; border-color: var(--tag-a); color: #045244; }
+  .dg-result { background: #f7efdd; border-color: var(--tag-b); color: #6b4700; }
+  .dg-sys    { background: #eef0f4; border-color: #9aa; color: #445; }
+  .dg-head   { font-weight: 700; color: var(--ink); }
+  .dg-sep { border-top: 1px dashed var(--line); margin: 12px 0; }
+  .dg-arrow { text-align: center; color: var(--muted); font-size: 16px; line-height: 1; margin: 2px 0 7px; }
+
 </style>
 </head>
 <body>
@@ -125,6 +138,35 @@ response.output_item.done            ← 最终 item</code></pre>
       <b>same-provider history replay</b>"。</li>
   <li>对照：client 工具的 <code>tool_result</code> 才放下一个 user turn。两个体系的回放宿主不同。</li>
 </ul>
+
+<div class="dg">
+  <div class="dg-cap">图：Anthropic Messages——一次 hosted web_search 请求的完整生命周期</div>
+
+  <div class="dg-row"><div class="dg-block dg-sys"><span class="dg-head">① 请求</span><br>tools: [{ type: "web_search_20250305", name: "web_search" }]<br>messages: [{ role: "user", content: "…" }]</div>
+    <div class="dg-note">server tool 在请求的 <code>tools</code> 里声明（类型名带版本号）。没有 schema、没有客户端执行器——工具本体在 provider 侧。</div></div>
+
+  <div class="dg-arrow">↓ 同一个 assistant 消息的 content_block 流（单轮内完成，客户端全程旁观）</div>
+
+  <div class="dg-row"><div class="dg-block dg-text"><span class="dg-head">content_block_start → delta… → stop (text)</span><br>"我先查一下…"</div>
+    <div class="dg-note">普通流式文本。</div></div>
+
+  <div class="dg-row"><div class="dg-block dg-call"><span class="dg-head">content_block_start (server_tool_use)</span><br>{ id: "srvtoolu_01A…", name: "web_search",<br>&nbsp;&nbsp;input: { query: "…" } }</div>
+    <div class="dg-note"><b>整块到达，无 delta</b>。从这里开始 provider 在服务端执行搜索——客户端没有 round-trip，轮次不中断。</div></div>
+
+  <div class="dg-row"><div class="dg-block dg-result"><span class="dg-head">content_block_start (web_search_tool_result)</span><br>{ tool_use_id: "srvtoolu_01A…",<br>&nbsp;&nbsp;content: [ {type:"web_search_result", url, title, …} ] }</div>
+    <div class="dg-note"><b>整块到达，紧邻 call 之后，仍在 assistant 内容流里</b>。引用（citation）同时标注在后续 text 块上。</div></div>
+
+  <div class="dg-row"><div class="dg-block dg-text"><span class="dg-head">content_block_start → delta… → stop (text)</span><br>"根据以上结果…"</div>
+    <div class="dg-note">模型基于搜索结果<b>在同一轮内继续生成</b>——没有 stop_reason 中断，没有客户端执行间隙。</div></div>
+
+  <div class="dg-row"><div class="dg-block dg-sys"><span class="dg-head">message_delta</span><br>stop_reason: "end_turn"</div>
+    <div class="dg-note">一个 assistant 消息，content 数组 = [text₁, server_tool_use, web_search_tool_result, text₂]。</div></div>
+
+  <div class="dg-sep"></div>
+
+  <div class="dg-row"><div class="dg-block dg-sys"><span class="dg-head">② 历史回放（下一轮请求）</span><br>messages: […,<br>&nbsp;&nbsp;{ role: "assistant", content: [text₁,<br>&nbsp;&nbsp;&nbsp;&nbsp;server_tool_use, web_search_tool_result, text₂] },<br>&nbsp;&nbsp;{ role: "user", content: "新问题" } ]</div>
+    <div class="dg-note">assistant 消息带着 <code>server_tool_use</code> / <code>web_search_tool_result</code> 块<b>原样回传</b>，块顺序不变——这就是 §4/§5 所说"时序交错保留在 assistant 侧"的 wire 依据。<br><br><b>对照 client 工具</b>：<code>tool_use</code> 在 assistant、<code>tool_result</code> 必须放下一个 <code>user</code> turn 且需要客户端先执行——两个体系的回放宿主不同（方案 A 的 split 输出 [Assistant, ToolResult] 与本图 ② 的 assistant 块序列在 encode 时按顺序对齐取回，见 §6 表）。</div></div>
+</div>
 
 <blockquote class="fact"><b>关键事实</b>：两个 provider 的历史格式里，hosted result 都与 call 相邻或内嵌
 （Anthropic：assistant 内容内紧邻；Responses：item 字段内嵌），<b>时序交错保留在 assistant 侧</b>。
