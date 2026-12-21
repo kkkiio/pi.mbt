@@ -46,7 +46,10 @@ pub fn Chat::request(self : Chat, ctx : @agent_loop.Context) -> Json raise {
               if a.provider == self.provider && a.model == self.model {
                 reasoning.write_string(s)
               }
-            ToolCall(c, ..) =>
+            ToolCall(c, ..) => {
+              if c.provider_executed {
+                fail("Hosted tools unavailable")
+              }
               calls.push({
                 "id": c.id,
                 "type": "function",
@@ -55,7 +58,8 @@ pub fn Chat::request(self : Chat, ctx : @agent_loop.Context) -> Json raise {
                   "arguments": c.arguments.stringify(),
                 },
               })
-            HostedToolCall(_, ..) => fail("Hosted tools unavailable")
+            }
+            HostedToolResult(_) => fail("Hosted tools unavailable")
           }
         }
         let m : Map[String, Json] = {

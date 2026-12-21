@@ -101,7 +101,7 @@ fn tool_result_payload(result : @agent_loop.ToolResultMessage) -> Json {
 ///|
 fn generation_partial(
   event : @agent_loop.GenerationEvent,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   match event {
     Start(partial~)
     | TextStart(partial~, ..)
@@ -112,7 +112,10 @@ fn generation_partial(
     | ThinkingEnd(partial~, ..)
     | ToolCallStart(partial~, ..)
     | ToolCallDelta(partial~, ..)
-    | ToolCallEnd(partial~, ..) => partial
+    | ToolCallEnd(partial~, ..)
+    | HostedToolExecutionStart(partial~, ..)
+    | HostedToolExecutionUpdate(partial~, ..)
+    | HostedToolExecutionEnd(partial~, ..) => partial
   }
 }
 
@@ -171,6 +174,27 @@ fn generation_event_to_pi_json(
         "type": "toolcall_end",
         "contentIndex": content_index,
         "toolCall": tool_call.to_json(),
+      }
+    HostedToolExecutionStart(content_index~, tool_call~, ..) =>
+      {
+        "type": "hosted_tool_execution_start",
+        "contentIndex": content_index,
+        "toolCallId": tool_call.id,
+        "toolName": tool_call.name,
+      }
+    HostedToolExecutionUpdate(content_index~, state~, ..) =>
+      {
+        "type": "hosted_tool_execution_update",
+        "contentIndex": content_index,
+        "state": state,
+      }
+    HostedToolExecutionEnd(content_index~, result~, ..) =>
+      {
+        "type": "hosted_tool_execution_end",
+        "contentIndex": content_index,
+        "toolCallId": result.tool_call_id,
+        "toolName": result.tool_name,
+        "result": result.result,
       }
   }
 }

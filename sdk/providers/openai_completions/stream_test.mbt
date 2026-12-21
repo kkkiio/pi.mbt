@@ -82,7 +82,7 @@ async test "token limit preserves tool identity for a retry with complete argume
   assert_true(reply.stop_reason is Length)
   assert_true(
     reply.content
-    is [ToolCall({ id: "c1", name: "bash", arguments: Object(_), }, ..)],
+    is [ToolCall({ id: "c1", name: "bash", arguments: Object(_), .. }, ..)],
   )
   let completed = s.replace_all(old="length", new="tool_calls")
   let reader = @io.MemoryReader::MemoryReader(async fn(w) {

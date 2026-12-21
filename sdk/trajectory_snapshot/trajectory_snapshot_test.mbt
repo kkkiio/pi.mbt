@@ -9,21 +9,22 @@ test "from_messages formats user, markdown assistant, and codemode tool calls" {
     }),
     @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::Thinking(
+        @agent_loop.GenerationMessageContent::Thinking(
           "Use codemode to paginate issues and aggregate counts in JS.",
           signature={},
         ),
-        @agent_loop.AssistantMessageContent::Text(
+        @agent_loop.GenerationMessageContent::Text(
           "I will run a script to fetch and group the issues.",
           signature={},
         ),
-        @agent_loop.AssistantMessageContent::ToolCall(
+        @agent_loop.GenerationMessageContent::ToolCall(
           {
             id: "call_1",
             name: "codemode",
             arguments: {
               "code": "const issues = await tools.list_issues({ page: 1 });\nconsole.log(issues.length);\nreturn { bug: 3, enhancement: 5 };",
             },
+            provider_executed: false,
           },
           signature={},
         ),
@@ -61,7 +62,7 @@ test "from_messages formats user, markdown assistant, and codemode tool calls" {
     }),
     @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::Text(
+        @agent_loop.GenerationMessageContent::Text(
           "Here is the summary:\n\n- **enhancement**: 5\n- **bug**: 3",
           signature={},
         ),
@@ -156,11 +157,12 @@ test "from_entries respects context_edit and surfaces tool_result is_error and a
       content: @agent_session.SessionEntryContent::Message(
         @agent_loop.AgentMessage::Assistant({
           content: [
-            @agent_loop.AssistantMessageContent::ToolCall(
+            @agent_loop.GenerationMessageContent::ToolCall(
               {
                 id: "call_bash",
                 name: "bash",
                 arguments: { "command": "exit 2" },
+                provider_executed: false,
               },
               signature={},
             ),
@@ -246,27 +248,45 @@ test "from_messages renders hosted web search and web fetch calls" {
     }),
     @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::HostedToolCall(
-          WebFetch({
+        @agent_loop.GenerationMessageContent::ToolCall(
+          {
             id: "srvtoolu_rl_1",
-            status: "completed",
-            url: "https://example.com",
-            title: Some("Example Domain"),
-            published_at: None,
-            error_code: None,
-          }),
-          signature={ "type": "web_search_call" },
+            name: "web_fetch",
+            arguments: { "type": "open_page", "url": "https://example.com" },
+            provider_executed: true,
+          },
+          signature={ "type": "web_search_call", "id": "srvtoolu_rl_1" },
         ),
-        @agent_loop.AssistantMessageContent::HostedToolCall(
-          WebSearch({
+        @agent_loop.GenerationMessageContent::HostedToolResult({
+          tool_call_id: "srvtoolu_rl_1",
+          tool_name: "web_fetch",
+          result: {
+            "id": "srvtoolu_rl_1",
+            "status": "completed",
+            "url": "https://example.com",
+            "title": "Example Domain",
+          },
+        }),
+        @agent_loop.GenerationMessageContent::ToolCall(
+          {
             id: "ws_1",
-            status: "failed",
-            action: Search(queries=["example.com"], sources=None),
-            error_code: Some("unavailable"),
-          }),
-          signature={ "type": "web_search_call" },
+            name: "web_search",
+            arguments: { "type": "search", "queries": ["example.com"] },
+            provider_executed: true,
+          },
+          signature={ "type": "web_search_call", "id": "ws_1" },
         ),
-        @agent_loop.AssistantMessageContent::Text(
+        @agent_loop.GenerationMessageContent::HostedToolResult({
+          tool_call_id: "ws_1",
+          tool_name: "web_search",
+          result: {
+            "id": "ws_1",
+            "status": "failed",
+            "error_code": "unavailable",
+            "action": { "type": "search", "queries": ["example.com"] },
+          },
+        }),
+        @agent_loop.GenerationMessageContent::Text(
           "The example.com domain is reserved for documentation.",
           signature={},
         ),
@@ -287,12 +307,16 @@ test "from_messages renders hosted web search and web fetch calls" {
       #|  - user: Summarize https://example.com in one sentence
       #|
       #|  - assistant:
-      #|      - hosted_tool_call: web_fetch
+      #|      - tool_call: web_fetch
+      #|        args: {"type":"open_page","url":"https://example.com"}
+      #|      - hosted_tool_result: web_fetch
       #|        result: |-
       #|          {"id":"srvtoolu_rl_1","status":"completed","url":"https://example.com","title":"Example Domain"}
-      #|      - hosted_tool_call: web_search
+      #|      - tool_call: web_search
+      #|        args: {"type":"search","queries":["example.com"]}
+      #|      - hosted_tool_result: web_search
       #|        result: |-
-      #|          {"id":"ws_1","status":"failed","action":["Search",{"queries":["example.com"]}],"error_code":"unavailable"}
+      #|          {"id":"ws_1","status":"failed","error_code":"unavailable","action":{"type":"search","queries":["example.com"]}}
       #|      - text: The example.com domain is reserved for documentation.
       #|
     ),
@@ -397,7 +421,7 @@ fn snapshot_yaml_property(
     }),
     @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::Text(assistant_text, signature={}),
+        @agent_loop.GenerationMessageContent::Text(assistant_text, signature={}),
       ],
       api: "openai-responses",
       provider: "deepseek",

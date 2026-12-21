@@ -158,7 +158,7 @@ async test "tool_execution_update carries the partial result on the wire" {
 /// 不匹配,用来验证投影报错而不是编值。真 provider 不会这样(我们的 `responses` /
 /// `faux` 都是先 push 带 id/name 的 `ToolCall` 再发 `ToolCallStart`)。
 struct BadSnapshotLLM {
-  content : Array[@agent_loop.AssistantMessageContent]
+  content : Array[@agent_loop.GenerationMessageContent]
   content_index : Int32
 }
 
@@ -167,8 +167,8 @@ impl @agent_loop.LLM for BadSnapshotLLM with fn generate(
   self : BadSnapshotLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
-  let pending : @agent_loop.AssistantMessage = {
+) -> @agent_loop.GenerationMessage {
+  let pending : @agent_loop.GenerationMessage = {
     content: self.content,
     api: "faux",
     provider: "faux",
@@ -195,7 +195,7 @@ impl @agent_loop.LLM for BadSnapshotLLM with fn generate(
 /// raise 收进 `generate` 的 catch,会把它变成一次假的 Error 回合 —— 所以线协议
 /// 的消费者必须在订阅回调里就 catch 住(`--mode json` 就是这么做的)。
 async test "toolcall_start without a tool call raises instead of inventing fields" {
-  let text : @agent_loop.AssistantMessageContent = @agent_loop.AssistantMessageContent::Text(
+  let text : @agent_loop.GenerationMessageContent = @agent_loop.GenerationMessageContent::Text(
     "hi",
     signature={},
   )

@@ -60,7 +60,8 @@ pub fn transform_messages(
         assistant.stop_reason is Aborted
       guard !incomplete else { continue }
       for content in assistant.content {
-        if content is @agent_loop.AssistantMessageContent::ToolCall(call, ..) {
+        if content is @agent_loop.GenerationMessageContent::ToolCall(call, ..) &&
+          !call.provider_executed {
           pending.push(call)
         }
       }

@@ -15,7 +15,7 @@ pub type EventSink = async (AgentEvent, EventContext) -> Unit
 /// agent → turn → message → tool execution.
 ///
 /// Streaming events carry the provider's `GenerationEvent`: the delta together
-/// with an in-flight `AssistantMessage` snapshot whose `stop_reason` is
+/// with an in-flight `GenerationMessage` snapshot whose `stop_reason` is
 /// `Pending` and `usage` is `None`; metadata is only trustworthy from
 /// `MessageEnd` onwards.
 pub(all) enum AgentEvent {
@@ -31,7 +31,7 @@ pub(all) enum AgentEvent {
   /// between `ToolExecutionStart` and `ToolExecutionEnd`.
   ToolExecutionUpdate(ToolCall, Array[InputMessageContent], ToolResultDetail)
   ToolExecutionEnd(ToolResultMessage)
-  TurnEnd(AssistantMessage, ArrayView[ToolResultMessage])
+  TurnEnd(GenerationMessage, ArrayView[ToolResultMessage])
   AgentEnd(ArrayView[AgentMessage])
 }
 
@@ -40,7 +40,7 @@ pub(all) enum AgentEvent {
 /// buffer, in `AgentEvent` payloads, and in persisted journal entries.
 pub(all) enum AgentMessage {
   User(UserMessage)
-  Assistant(AssistantMessage)
+  Assistant(GenerationMessage)
   ToolResult(ToolResultMessage)
 }
 
@@ -123,9 +123,14 @@ pub impl ToJson for InputMessageContent with fn to_json(
 pub extend InputMessageContent with ToJson::{to_json}
 
 ///|
+/// A generation record: model output in generation order plus
+/// generation-time metadata. With hosted tools the content interleaves
+/// `HostedToolResult` blocks, so this is a generation trace stored as
+/// conversation history.
+#alias(AssistantMessage, deprecated="Use GenerationMessage instead")
 #derive(Debug)
-pub(all) struct AssistantMessage {
-  content : Array[AssistantMessageContent]
+pub(all) struct GenerationMessage {
+  content : Array[GenerationMessageContent]
   api : String
   provider : String
   model : String
@@ -138,7 +143,7 @@ pub(all) struct AssistantMessage {
 }
 
 ///|
-pub extend AssistantMessage with Debug::{to_repr}
+pub extend GenerationMessage with Debug::{to_repr}
 
 ///|
 /// Zeroed usage for an in-flight message: streaming snapshots carry `None`
@@ -169,7 +174,7 @@ pub fn usage_json(usage : Usage?) -> Json {
 }
 
 ///|
-pub impl ToJson for AssistantMessage with fn to_json(self : AssistantMessage) -> Json {
+pub impl ToJson for GenerationMessage with fn to_json(self : GenerationMessage) -> Json {
   let obj : Map[String, Json] = {
     "role": Json("assistant"),
     "content": Json(self.content),
@@ -187,37 +192,46 @@ pub impl ToJson for AssistantMessage with fn to_json(self : AssistantMessage) ->
 }
 
 ///|
-pub extend AssistantMessage with ToJson::{to_json}
+pub extend GenerationMessage with ToJson::{to_json}
 
 ///|
 #derive(Debug)
-pub(all) enum AssistantMessageContent {
+#alias(AssistantMessageContent, deprecated="Use GenerationMessageContent instead")
+pub(all) enum GenerationMessageContent {
   Text(String, signature~ : Json)
   Thinking(String, signature~ : Json)
   ToolCall(ToolCall, signature~ : Json)
-  HostedToolCall(HostedToolCall, signature~ : Json)
+  ///
+  /// A hosted tool's result mixed into assistant content in generation
+  /// order, right after its call. Hosted-only: client tool results travel
+  /// as `ToolResultMessage`.
+  HostedToolResult(HostedToolResult)
 }
 
 ///|
-pub extend AssistantMessageContent with Debug::{to_repr}
+pub extend GenerationMessageContent with Debug::{to_repr}
 
 ///|
 /// The `ToolCall` JSON object shared by assistant content and the wire's
 /// `toolcall_end` event; pi carries the discriminant in `type`.
 fn tool_call_fields(tool_call : ToolCall) -> Map[String, Json] {
-  {
+  let fields : Map[String, Json] = {
     "type": Json("toolCall"),
     "id": Json(tool_call.id),
     "name": Json(tool_call.name),
     "arguments": tool_call.arguments,
   }
+  if tool_call.provider_executed {
+    fields["providerExecuted"] = Json(true)
+  }
+  fields
 }
 
 ///|
 /// Provider signatures are opaque strings or serialized JSON. Empty objects
 /// represent an absent signature in the current provider APIs.
-pub impl ToJson for AssistantMessageContent with fn to_json(
-  self : AssistantMessageContent,
+pub impl ToJson for GenerationMessageContent with fn to_json(
+  self : GenerationMessageContent,
 ) -> Json {
   let (obj, key, signature) : (Map[String, Json], String, Json) = match self {
     Text(text, signature~) =>
@@ -230,11 +244,16 @@ pub impl ToJson for AssistantMessageContent with fn to_json(
       )
     ToolCall(tool_call, signature~) =>
       (tool_call_fields(tool_call), "thoughtSignature", signature)
-    HostedToolCall(call, signature~) =>
+    HostedToolResult(result) =>
       (
-        { "type": Json("hostedToolCall"), "call": @json.to_json(call) },
-        "signature",
-        signature,
+        {
+          "type": Json("hostedToolResult"),
+          "toolCallId": Json(result.tool_call_id),
+          "toolName": Json(result.tool_name),
+          "result": result.result,
+        },
+        "",
+        null,
       )
   }
   match signature {
@@ -247,14 +266,18 @@ pub impl ToJson for AssistantMessageContent with fn to_json(
 }
 
 ///|
-pub extend AssistantMessageContent with ToJson::{to_json}
+pub extend GenerationMessageContent with ToJson::{to_json}
 
 ///|
+/// A tool call in assistant content. `provider_executed` marks a hosted
+/// call the provider already ran; the agent loop must not execute it
+/// locally.
 #derive(Debug)
 pub(all) struct ToolCall {
   id : String
   name : String
   arguments : Json
+  provider_executed : Bool
 }
 
 ///|

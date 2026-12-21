@@ -308,10 +308,12 @@ fn parse_agent_message(
       }
       let contents = []
       for i, item in items {
-        match
-          parse_assistant_content(item, path.add_key("content").add_index(i)) {
-          Some(content) => contents.push(content)
-          None => ()
+        for
+          block in parse_assistant_content(
+            item,
+            path.add_key("content").add_index(i),
+          ) {
+          contents.push(block)
         }
       }
       guard fields.get("api") is Some(String(api)) else {
@@ -411,49 +413,67 @@ fn parse_input_content(
 }
 
 ///|
+
+///|
+/// Convert a pre-mixed-parts `hostedToolCall` entry into a hosted call
+/// plus its result part, rebuilt from the verbatim item signature. Entries
+/// whose signature is not a full `web_search_call` item are dropped so
+/// legacy journals stay resumable.
+fn parse_legacy_hosted_call(
+  fields : Map[String, Json],
+) -> Array[@agent_loop.GenerationMessageContent] {
+  let signature = parse_signature(fields.get("signature"))
+  if signature is { "type": "web_search_call", "id": String(id), .. } {
+    let name = if signature is { "kind": String("read_link"), .. } {
+      "web_fetch"
+    } else {
+      "web_search"
+    }
+    let arguments : Json = if signature is { "action": action, .. } {
+      action
+    } else {
+      Json::empty_object()
+    }
+    [
+      ToolCall({ id, name, arguments, provider_executed: true, }, signature={
+        "type": "web_search_call",
+        "id": id,
+      }),
+      HostedToolResult({ tool_call_id: id, tool_name: name, result: signature, }),
+    ]
+  } else {
+    []
+  }
+}
+
+///|
 fn parse_assistant_content(
   json : Json,
   path : @json.JsonPath,
-) -> @agent_loop.AssistantMessageContent? raise @json.JsonDecodeError {
+) -> Array[@agent_loop.GenerationMessageContent] raise @json.JsonDecodeError {
   guard json is Object(fields) else {
-    decode_error(path, "AssistantMessageContent: expected object")
+    decode_error(path, "GenerationMessageContent: expected object")
   }
   guard fields.get("type") is Some(String(content_type)) else {
-    decode_error(path, "AssistantMessageContent: missing type")
+    decode_error(path, "GenerationMessageContent: missing type")
   }
   match content_type {
-    "hostedToolCall" =>
-      match fields.get("call") {
-        Some(value) => {
-          let call : @agent_loop.HostedToolCall = @json.from_json(
-            value,
-            path=path.add_key("call"),
-          )
-          Some(
-            HostedToolCall(
-              call,
-              signature=parse_signature(fields.get("signature")),
-            ),
-          )
-        }
-        None => None
-      }
     "text" => {
       guard fields.get("text") is Some(String(text)) else {
         decode_error(path, "Text content: missing text")
       }
-      Some(Text(text, signature=parse_signature(fields.get("textSignature"))))
+      [Text(text, signature=parse_signature(fields.get("textSignature")))]
     }
     "thinking" => {
       guard fields.get("thinking") is Some(String(text)) else {
         decode_error(path, "Thinking content: missing thinking")
       }
-      Some(
+      [
         Thinking(
           text,
           signature=parse_signature(fields.get("thinkingSignature")),
         ),
-      )
+      ]
     }
     "toolCall" => {
       guard fields.get("id") is Some(String(id)) else {
@@ -463,17 +483,29 @@ fn parse_assistant_content(
         decode_error(path, "ToolCall content: missing name")
       }
       let arguments = fields.get("arguments").unwrap_or(Json::empty_object())
-      Some(
+      let provider_executed = fields.get("providerExecuted") is Some(Json::True)
+      [
         ToolCall(
-          { id, name, arguments, },
+          { id, name, arguments, provider_executed, },
           signature=parse_signature(fields.get("thoughtSignature")),
         ),
-      )
+      ]
     }
+    "hostedToolResult" => {
+      guard fields.get("toolCallId") is Some(String(tool_call_id)) else {
+        decode_error(path, "HostedToolResult content: missing toolCallId")
+      }
+      guard fields.get("toolName") is Some(String(tool_name)) else {
+        decode_error(path, "HostedToolResult content: missing toolName")
+      }
+      let result = fields.get("result").unwrap_or(Json::empty_object())
+      [HostedToolResult({ tool_call_id, tool_name, result, })]
+    }
+    "hostedToolCall" => parse_legacy_hosted_call(fields)
     _ =>
       decode_error(
         path,
-        "AssistantMessageContent: unknown type \{content_type}",
+        "GenerationMessageContent: unknown type \{content_type}",
       )
   }
 }

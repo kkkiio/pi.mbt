@@ -155,27 +155,28 @@ fn render_messages(
         if normal_stop &&
           assistant.error_message is None &&
           assistant.content
-          is [@agent_loop.AssistantMessageContent::Text(text, ..)] {
+          is [@agent_loop.GenerationMessageContent::Text(text, ..)] {
           write_yaml_field(buf, "- assistant", text, 4)
         } else {
           buf.write_string("- assistant:\n")
           for block in assistant.content {
             match block {
-              @agent_loop.AssistantMessageContent::Thinking(thinking, ..) =>
+              @agent_loop.GenerationMessageContent::Thinking(thinking, ..) =>
                 write_yaml_field(buf, "    - thinking", thinking, 8)
-              @agent_loop.AssistantMessageContent::Text(text, ..) =>
+              @agent_loop.GenerationMessageContent::Text(text, ..) =>
                 write_yaml_field(buf, "    - text", text, 8)
-              @agent_loop.AssistantMessageContent::HostedToolCall(call, ..) => {
-                let (name, result) = match call {
-                  @agent_loop.HostedToolCall::WebSearch(call) =>
-                    ("web_search", call.to_json())
-                  @agent_loop.HostedToolCall::WebFetch(call) =>
-                    ("web_fetch", call.to_json())
-                }
-                buf.write_string("    - hosted_tool_call: \{name}\n")
-                write_yaml_field(buf, "      result", result.stringify(), 8)
+              @agent_loop.GenerationMessageContent::HostedToolResult(result) => {
+                buf.write_string(
+                  "    - hosted_tool_result: \{result.tool_name}\n",
+                )
+                write_yaml_field(
+                  buf,
+                  "      result",
+                  result.result.stringify(),
+                  8,
+                )
               }
-              @agent_loop.AssistantMessageContent::ToolCall(call, ..) => {
+              @agent_loop.GenerationMessageContent::ToolCall(call, ..) => {
                 buf.write_string("    - tool_call: \{call.name}\n")
                 if call.name == "codemode" &&
                   call.arguments is Object(fields) &&
