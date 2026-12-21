@@ -657,11 +657,12 @@ async fn main {
               for content in reply {
                 match content {
                   Text(text, ..) => output.write_string(text)
+                  ToolCall(call, ..) if call.provider_executed => ()
                   ToolCall(_, ..) => {
                     fatal_message = Some("unexpected tool call in reply")
                     break
                   }
-                  Thinking(_, ..) | HostedToolCall(_, ..) => ()
+                  Thinking(_, ..) | HostedToolResult(_) => ()
                 }
               }
               if fatal_message is None {

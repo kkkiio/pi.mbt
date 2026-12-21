@@ -110,7 +110,7 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
   self : DeepSeekResponsesAPILLM,
   context : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   let input = encode_responses_input(
     context,
     supports_images=self.supports_images,

@@ -264,6 +264,24 @@ $ node tests/cram/testdata/acp-cli.mjs
 acp-contract-ok
 ```
 
+## Hosted 工具端到端
+
+离线桩覆盖 hosted web_search 的两条端到端路径：文本模式 `-p` 打印最终答案
+（provider 执行的调用不进本地执行、也不触发 "unexpected tool call" 退出），
+以及 ACP 会话内 in_progress → completed 的 tool_call_update、verbatim
+`web_search_call` rawOutput，与 resume 重放后仍为 completed（不被 open-tool
+清理误标 failed）。
+
+```mooncram
+$ node tests/cram/testdata/hosted-text-cli.mjs
+hosted-text-ok
+```
+
+```mooncram
+$ node tests/cram/testdata/acp-hosted-cli.mjs
+acp-hosted-replay-ok
+```
+
 ## Bash 后台 job
 
 `bash` 的 `run_in_background` 启动后台 job，完成后以 `<job-notification>` 通知并唤醒

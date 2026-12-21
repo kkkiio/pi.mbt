@@ -1,11 +1,11 @@
 ///|
 /// The LLM interface. `generate` runs one model turn to completion,
 /// delivering streaming deltas through `sink` as they arrive and returning the
-/// final `AssistantMessage` as the terminal outcome. Providers run their
+/// final `GenerationMessage` as the terminal outcome. Providers run their
 /// response stream inline in the calling task (no background task), following
 /// the callback/sink model. Cancellation unwinds without a terminal result.
 pub(open) trait LLM {
-  async fn generate(Self, Context, sink~ : async (GenerationEvent) -> Unit) -> AssistantMessage
+  async fn generate(Self, Context, sink~ : async (GenerationEvent) -> Unit) -> GenerationMessage
 }
 
 ///|
@@ -62,49 +62,81 @@ pub(all) enum GrammarFormat {
 ///|
 /// Event protocol for `generate`'s sink: the phases of one generation call.
 /// The terminal outcome is not an event — `generate` returns the final
-/// `AssistantMessage`, whose `stop_reason` and `error_message` describe how
+/// `GenerationMessage`, whose `stop_reason` and `error_message` describe how
 /// the turn ended.
 ///
-/// `Start` carries the in-flight `AssistantMessage` created by the provider
+/// `Start` carries the in-flight `GenerationMessage` created by the provider
 /// when the stream begins: `api`/`provider`/`model`/`timestamp` are already
 /// known, `stop_reason` is `Pending`, and `content` grows as deltas arrive.
 /// Providers must emit `Start` before any other event; consumers drop
 /// mid-stream events that arrive earlier (pi's `if (partialMessage)` guard).
 #derive(Debug)
 pub(all) enum GenerationEvent {
-  Start(partial~ : AssistantMessage)
-  TextStart(content_index~ : Int32, partial~ : AssistantMessage)
+  Start(partial~ : GenerationMessage)
+  TextStart(content_index~ : Int32, partial~ : GenerationMessage)
   TextDelta(
     content_index~ : Int32,
     delta~ : String,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
   )
   TextEnd(
     content_index~ : Int32,
     content~ : String,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
   )
-  ThinkingStart(content_index~ : Int32, partial~ : AssistantMessage)
+  ThinkingStart(content_index~ : Int32, partial~ : GenerationMessage)
   ThinkingDelta(
     content_index~ : Int32,
     delta~ : String,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
   )
   ThinkingEnd(
     content_index~ : Int32,
     content~ : String,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
   )
-  ToolCallStart(content_index~ : Int32, partial~ : AssistantMessage)
+  ToolCallStart(content_index~ : Int32, partial~ : GenerationMessage)
   ToolCallDelta(
     content_index~ : Int32,
     delta~ : String,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
   )
   ToolCallEnd(
     content_index~ : Int32,
     tool_call~ : ToolCall,
-    partial~ : AssistantMessage,
+    partial~ : GenerationMessage,
+  )
+  ///
+  /// The provider began executing a hosted call: the in-progress item
+  /// arrived. Emitted right after the `ToolCallStart` of a
+  /// `provider_executed` call, so every `HostedToolExecutionEnd` is
+  /// bracketed by a matching start even when the provider emits no
+  /// state events.
+  HostedToolExecutionStart(
+    content_index~ : Int32,
+    tool_call~ : ToolCall,
+    partial~ : GenerationMessage,
+  )
+  ///
+  /// Transient progress about a hosted execution, correlated by
+  /// `content_index`. `state` is the provider's state token as-is (e.g.
+  /// `"searching"`; future providers may attach structured payloads). May
+  /// repeat any number of times between `HostedToolExecutionStart` and
+  /// `HostedToolExecutionEnd`; the partial buffer does not change.
+  HostedToolExecutionUpdate(
+    content_index~ : Int32,
+    state~ : Json,
+    partial~ : GenerationMessage,
+  )
+  ///
+  /// A hosted tool finished executing provider-side: `result` was appended
+  /// to the partial buffer right after the call part. Emitted after the
+  /// `ToolCallEnd` of the matching `provider_executed` call; hosted calls
+  /// otherwise reuse the `ToolCall*` events.
+  HostedToolExecutionEnd(
+    content_index~ : Int32,
+    result~ : HostedToolResult,
+    partial~ : GenerationMessage,
   )
 }
 

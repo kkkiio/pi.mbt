@@ -84,7 +84,7 @@ async test "persists various entries in memory and as JSONL" {
   })
   let assistant_message : @agent_loop.AgentMessage = @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::Text("hi", signature={
+        @agent_loop.GenerationMessageContent::Text("hi", signature={
           "type": "message",
           "id": "msg_1",
         }),
@@ -456,7 +456,7 @@ async test "a journal stays in memory until the first assistant message" {
   })
   let assistant_message : @agent_loop.AgentMessage = @agent_loop.AgentMessage::Assistant({
       content: [
-        @agent_loop.AssistantMessageContent::Text("hi", signature={
+        @agent_loop.GenerationMessageContent::Text("hi", signature={
           "type": "message",
           "id": "msg_1",
         }),

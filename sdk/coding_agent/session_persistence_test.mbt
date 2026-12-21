@@ -19,7 +19,7 @@ impl @agent_loop.LLM for ContextCapturingLLM with fn generate(
   self : ContextCapturingLLM,
   ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   self.seen.clear()
   for message in ctx.messages {
     self.seen.push(message)
@@ -352,36 +352,84 @@ async test "resuming a journal with a legacy hosted tool call" {
 }
 
 ///|
+/// A legacy `hostedToolCall` entry carrying a full item signature converts
+/// to the mixed-parts shape on load: a hosted call followed by its result.
+async test "resuming a journal converts a legacy hosted tool call with a full item" {
+  let dir = @xfs.create_temp_dir("pim-legacy-hosted-item-")
+  let path = "\{dir}/s1.jsonl"
+  let fixture =
+    #|{"type":"session","version":3,"id":"legacy","timestamp":"2024-02-29T23:59:59.999Z","cwd":"/tmp"}
+    #|{"type":"message","id":"u1","parentId":null,"timestamp":"2024-02-29T23:59:59.999Z","message":{"role":"user","content":"search for it","timestamp":1}}
+    #|{"type":"message","id":"a1","parentId":"u1","timestamp":"2024-03-01T00:00:00.001Z","message":{"role":"assistant","content":[{"type":"text","text":"checking"},{"type":"hostedToolCall","tool":"web_search","call":{"WebSearch":{"id":"ws_1","status":"completed"}},"signature":{"type":"web_search_call","id":"ws_1","status":"completed","kind":"deep_search","action":{"type":"search","queries":["MoonBit"]}}}],"api":"openai-responses","provider":"openai","model":"gpt","stopReason":"stop","timestamp":2}}
+    #|
+  @xfs.write_bytes_file(path, @utf8.encode(fixture))
+  let entries = @jsonl.active_entries(@session_files.read(path)[:])
+  assert_eq(entries.length(), 2)
+  guard entries[1].content
+    is Message(
+      Assistant(
+        {
+          content: [
+            Text("checking", ..),
+            ToolCall(
+              {
+                id: "ws_1",
+                name: "web_search",
+                arguments: { "type": "search", "queries": ["MoonBit"], .. },
+                provider_executed: true,
+              },
+              ..
+            ),
+            HostedToolResult(
+              {
+                tool_call_id: "ws_1",
+                tool_name: "web_search",
+                result: { "type": "web_search_call", "id": "ws_1", .. },
+              },
+            ),
+          ],
+          ..
+        },
+      ),
+    ) else {
+    fail("expected the legacy entry to convert to call plus result blocks")
+  }
+  @xfs.remove_file(path)
+  @xfs.remove_dir(dir)
+}
+
+///|
 async test "hosted search survives journal round trip without executing a local tool" {
   let dir = @xfs.create_temp_dir("pim-hosted-search-")
   let path = "\{dir}/search.jsonl"
   let file = @session_files.create(path, cwd=dir)
   let journal = file as &@agent_session.SessionJournal
-  let call : @agent_loop.AssistantMessageContent = HostedToolCall(
-    WebSearch({
-      id: "ws_saved",
-      status: "completed",
-      action: Search(
-        queries=["MoonBit"],
-        sources=Some([
-          {
-            url: "https://www.moonbitlang.com/",
-            title: Some("MoonBit"),
-            snippet: None,
-            published_at: None,
-          },
-        ]),
-      ),
-      error_code: None,
-    }),
-    signature={
+  let call : @agent_loop.GenerationMessageContent = @faux.faux_hosted_call(
+    "web_search",
+    { "type": "search", "queries": ["MoonBit"] },
+    "ws_saved",
+  )
+  let result : @agent_loop.GenerationMessageContent = @faux.faux_hosted_result(
+    "ws_saved",
+    "web_search",
+    {
       "type": "web_search_call",
       "id": "ws_saved",
       "status": "completed",
+      "action": { "type": "search", "queries": ["MoonBit"] },
+      "sources": [
+        {
+          "url": "https://www.moonbitlang.com/",
+          "title": "MoonBit",
+          "snippet": "A programming language",
+        },
+      ],
     },
   )
   let llm = @faux.FauxLLM::FauxLLM()
-  llm.set_responses([@faux.faux_message([call, @faux.faux_text("found it")])])
+  llm.set_responses([
+    @faux.faux_message([call, result, @faux.faux_text("found it")]),
+  ])
   let session = @coding_agent.new_coding_session(llm, cwd=dir, journal~, hosted_tools=[
     WebSearch,
   ])
@@ -390,10 +438,15 @@ async test "hosted search survives journal round trip without executing a local 
   let entries = @jsonl.active_entries(@session_files.read(path)[:])
   assert_eq(entries.length(), 2)
   guard entries[1].content
-    is Message(Assistant({ content: [restored, Text("found it", ..)], .. })) else {
+    is Message(
+      Assistant(
+        { content: [restored_call, restored_result, Text("found it", ..)], .. },
+      ),
+    ) else {
     fail("expected only the user and assistant messages")
   }
-  assert_eq(restored.to_json(), call.to_json())
+  assert_eq(restored_call.to_json(), call.to_json())
+  assert_eq(restored_result.to_json(), result.to_json())
   @xfs.remove_file(path)
   @xfs.remove_dir(dir)
 }
@@ -404,16 +457,15 @@ async test "hosted web fetch survives journal round trip with its page signature
   let path = "\{dir}/fetch.jsonl"
   let file = @session_files.create(path, cwd=dir)
   let journal = file as &@agent_session.SessionJournal
-  let call : @agent_loop.AssistantMessageContent = HostedToolCall(
-    WebFetch({
-      id: "srvtoolu_rl_saved",
-      status: "completed",
-      url: "https://example.com",
-      title: Some("Example Domain"),
-      published_at: None,
-      error_code: None,
-    }),
-    signature={
+  let call : @agent_loop.GenerationMessageContent = @faux.faux_hosted_call(
+    "web_fetch",
+    { "type": "open_page", "url": "https://example.com" },
+    "srvtoolu_rl_saved",
+  )
+  let result : @agent_loop.GenerationMessageContent = @faux.faux_hosted_result(
+    "srvtoolu_rl_saved",
+    "web_fetch",
+    {
       "type": "web_search_call",
       "id": "srvtoolu_rl_saved",
       "status": "completed",
@@ -428,7 +480,9 @@ async test "hosted web fetch survives journal round trip with its page signature
     },
   )
   let llm = @faux.FauxLLM::FauxLLM()
-  llm.set_responses([@faux.faux_message([call, @faux.faux_text("read it")])])
+  llm.set_responses([
+    @faux.faux_message([call, result, @faux.faux_text("read it")]),
+  ])
   let session = @coding_agent.new_coding_session(llm, cwd=dir, journal~, hosted_tools=[
     WebFetch,
   ])
@@ -437,10 +491,15 @@ async test "hosted web fetch survives journal round trip with its page signature
   let entries = @jsonl.active_entries(@session_files.read(path)[:])
   assert_eq(entries.length(), 2)
   guard entries[1].content
-    is Message(Assistant({ content: [restored, Text("read it", ..)], .. })) else {
+    is Message(
+      Assistant(
+        { content: [restored_call, restored_result, Text("read it", ..)], .. },
+      ),
+    ) else {
     fail("expected only the user and assistant messages")
   }
-  assert_eq(restored.to_json(), call.to_json())
+  assert_eq(restored_call.to_json(), call.to_json())
+  assert_eq(restored_result.to_json(), result.to_json())
   @xfs.remove_file(path)
   @xfs.remove_dir(dir)
 }

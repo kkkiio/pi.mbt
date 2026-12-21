@@ -209,7 +209,7 @@ async test "sse comment lines are ignored" {
 ///|
 async test "a stalled responses stream can be cancelled promptly" {
   let (reader, writer) = @io.memory_pipe()
-  let active : Ref[@async.Task[@agent_loop.AssistantMessage?]?] = Ref(None)
+  let active : Ref[@async.Task[@agent_loop.GenerationMessage?]?] = Ref(None)
   let messages : Array[@agent_loop.GenerationEvent] = []
   let start = @async.now()
   @async.with_task_group() <| group => {

@@ -3,3 +3,5 @@ import {
   "KKKIIO/pi/sdk/providers/openai_completions",
   "moonbitlang/core/env",
 }
+
+supported_targets = "+native+js"

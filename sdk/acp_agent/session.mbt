@@ -287,18 +287,30 @@ async fn AcpSession::handle_generation_event(
       self.on_tool_call_delta(context, content_index, delta)
     @agent_loop.GenerationEvent::ToolCallEnd(content_index~, tool_call~, ..) =>
       self.on_tool_call_end(context, content_index, tool_call)
+    @agent_loop.GenerationEvent::HostedToolExecutionStart(
+      content_index~,
+      tool_call~,
+      ..
+    ) => self.on_hosted_execution_start(context, content_index, tool_call)
+    @agent_loop.GenerationEvent::HostedToolExecutionUpdate(
+      content_index~,
+      state~,
+      ..
+    ) => self.on_hosted_execution_update(context, content_index, state)
+    @agent_loop.GenerationEvent::HostedToolExecutionEnd(result~, ..) =>
+      self.on_hosted_execution_end(context, result)
     _ => ()
   }
 }
 
 ///|
 fn tool_call_at(
-  partial : @agent_loop.AssistantMessage,
+  partial : @agent_loop.GenerationMessage,
   index : Int32,
 ) -> @agent_loop.ToolCall? {
   if index >= 0 && index < partial.content.length() {
     match partial.content[index] {
-      @agent_loop.AssistantMessageContent::ToolCall(call, ..) => Some(call)
+      @agent_loop.GenerationMessageContent::ToolCall(call, ..) => Some(call)
       _ => None
     }
   } else {
@@ -335,10 +347,10 @@ async fn AcpSession::on_tool_call_start(
   self : AcpSession,
   context : @acp_v2.SessionContext,
   content_index : Int32,
-  partial : @agent_loop.AssistantMessage,
+  partial : @agent_loop.GenerationMessage,
 ) -> Unit {
   match tool_call_at(partial, content_index) {
-    Some(call) => {
+    Some(call) if !call.provider_executed => {
       let tool = self.find_or_create_tool(call.id, call.name)
       self.translation.by_content.set(content_index, call.id)
       if !tool.announced {
@@ -358,7 +370,7 @@ async fn AcpSession::on_tool_call_start(
         )
       }
     }
-    None => ()
+    _ => ()
   }
 }
 
@@ -408,6 +420,9 @@ async fn AcpSession::on_tool_call_end(
   content_index : Int32,
   call : @agent_loop.ToolCall,
 ) -> Unit {
+  if call.provider_executed {
+    return
+  }
   let tool = self.find_or_create_tool(call.id, call.name)
   self.translation.by_content.set(content_index, call.id)
   if !tool.announced {
@@ -446,10 +461,17 @@ async fn AcpSession::on_tool_call_end(
 }
 
 ///|
+
+///|
+/// Finalizes one assistant turn: records the stop reason, announces
+/// client calls the stream skipped, and reconciles hosted pairs the
+/// stream never completed — terminal-output-only items, or calls whose
+/// done event never arrived — so live clients see what the journal will
+/// replay.
 async fn AcpSession::handle_assistant_end(
   self : AcpSession,
   context : @acp_v2.SessionContext,
-  message : @agent_loop.AssistantMessage,
+  message : @agent_loop.GenerationMessage,
 ) -> Unit {
   self.last_stop = Some(message.stop_reason)
   match message.stop_reason {
@@ -460,9 +482,39 @@ async fn AcpSession::handle_assistant_end(
     @agent_loop.StopReason::Aborted => ()
     _ => self.last_error = None
   }
-  for content in message.content {
+  for i, content in message.content {
     match content {
-      @agent_loop.AssistantMessageContent::ToolCall(call, ..) =>
+      @agent_loop.GenerationMessageContent::ToolCall(call, ..) if call.provider_executed => {
+        let tool = self.find_or_create_tool(call.id, call.name)
+        if !tool.completed {
+          if !tool.announced {
+            tool.announced = true
+            self.send_update(
+              context,
+              tool_call_update(
+                call.id,
+                title=@acp_v2.Patch::PatchSet(
+                  tool_title(call.name, Some(call.arguments)),
+                ),
+                kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+                status=@acp_v2.Patch::PatchSet(
+                  @acp_v2.ToolCallStatus::ToolPending,
+                ),
+                content=@acp_v2.Patch::PatchOmit,
+                raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+                raw_output=@acp_v2.Patch::PatchOmit,
+              ),
+            )
+          }
+          if i + 1 < message.content.length() &&
+            message.content[i + 1]
+            is @agent_loop.GenerationMessageContent::HostedToolResult(result) &&
+            result.tool_call_id == call.id {
+            self.on_hosted_execution_end(context, result)
+          }
+        }
+      }
+      @agent_loop.GenerationMessageContent::ToolCall(call, ..) if !call.provider_executed =>
         if !self.translation.tools.contains(call.id) {
           let tool = self.find_or_create_tool(call.id, call.name)
           if !tool.announced {

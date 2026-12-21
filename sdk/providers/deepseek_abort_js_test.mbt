@@ -70,6 +70,8 @@ extern "js" fn install_fetch(mode : String) -> FetchFixture =
   #|           ["response.output_item.added", { output_index: 0, item: {
   #|             ...search, status: "in_progress", action: { type: "search", queries: ["MoonBit"] }
   #|           } }],
+  #|           ["response.web_search_call.in_progress", { output_index: 0 }],
+  #|           ["response.web_search_call.searching", { output_index: 0 }],
   #|           ...(fixture.calls === 1 ? [["response.output_item.done", { output_index: 0, item: search }]] : []),
   #|         ] : []),
   #|         ["response.output_item.added", {
@@ -205,10 +207,10 @@ async test "provider cancellation closes a streaming response" {
   let fixture = install_fetch("stream")
   defer fixture.restore()
   let llm = @providers.DeepSeekProvider(api_key="offline").new_llm("test-model")
-  let partial : Ref[@agent_loop.AssistantMessage?] = Ref(None)
+  let partial : Ref[@agent_loop.GenerationMessage?] = Ref(None)
   @async.with_timeout(1000, () => {
     @async.with_task_group(group => {
-      let active : Ref[@async.Task[@agent_loop.AssistantMessage?]?] = Ref(None)
+      let active : Ref[@async.Task[@agent_loop.GenerationMessage?]?] = Ref(None)
       let task = group.spawn(() => {
         @async.handle_cancellation(() => {
           llm.generate(empty_context(), sink=event => {
@@ -388,24 +390,44 @@ async test "hosted search is declared by model and its output items replay intac
   }
   guard first.content
     is [
-      HostedToolCall(
-        WebSearch(
-          {
-            action: Search(queries~, sources=Some([source])),
-            id: "ws_1",
-            status: "completed",
-            ..
-          },
-        ),
-        signature=search_item,
+      ToolCall(
+        {
+          id: "ws_1",
+          name: "web_search",
+          arguments: { "type": "search", "queries": ["MoonBit"], .. },
+          provider_executed: true,
+        },
+        ..
+      ),
+      HostedToolResult(
+        { tool_call_id: "ws_1", tool_name: "web_search", result: search_item, },
       ),
       Text("ok MoonBit", signature=text_item),
     ] else {
     fail("expected a completed web search followed by assistant text")
   }
-  assert_eq(queries, ["MoonBit"])
-  assert_eq(source.url, "https://www.moonbitlang.com/")
-  assert_eq(source.snippet, Some("A programming language"))
+  guard search_item
+    is {
+      "type": "web_search_call",
+      "id": "ws_1",
+      "status": "completed",
+      "action": {
+        "type": "search",
+        "queries": ["MoonBit"],
+        "sources": [
+          {
+            "url": "https://www.moonbitlang.com/",
+            "title": "MoonBit",
+            "snippet": "A programming language",
+            ..
+          },
+        ],
+        ..
+      },
+      ..
+    } else {
+    fail("expected the verbatim web-search item retained for replay")
+  }
   guard text_item
     is {
       "content": [
@@ -459,40 +481,77 @@ async test "hosted web fetch is declared by flash and its output items replay in
   let first = flash.generate(context, sink=_ => ())
   assert_true(first.stop_reason is Stop)
   guard @json.parse(fixture.request_body())
-    is { "tools": [{ "type": "deepseek_read_url" }], .. } else {
+    is { "tools": [{ "type": "deepseek_read_url", .. }], .. } else {
     fail("expected a Flash hosted web fetch declaration")
   }
   guard first.content
     is [
-      HostedToolCall(
-        WebFetch(
-          {
-            id: "srvtoolu_rl_1",
-            status: "completed",
-            url: "https://example.com",
-            title: Some("Example Domain"),
-            published_at: Some("2026-01-02"),
-            error_code: None,
-          },
-        ),
-        signature=fetched_item,
+      ToolCall(
+        {
+          id: "srvtoolu_rl_1",
+          name: "web_fetch",
+          arguments: { "type": "open_page", "url": "https://example.com", .. },
+          provider_executed: true,
+        },
+        ..
       ),
-      HostedToolCall(
-        WebFetch(
-          {
-            id: "srvtoolu_rl_2",
-            status: "failed",
-            url: "https://blocked.example",
-            title: None,
-            published_at: None,
-            error_code: Some("url_not_allowed"),
-          },
-        ),
-        signature=denied_item,
+      HostedToolResult(
+        {
+          tool_call_id: "srvtoolu_rl_1",
+          tool_name: "web_fetch",
+          result: fetched_item,
+        },
       ),
-      Text("ok", signature=text_item),
+      ToolCall(
+        {
+          id: "srvtoolu_rl_2",
+          name: "web_fetch",
+          arguments: {
+            "type": "open_page",
+            "url": "https://blocked.example",
+            ..
+          },
+          provider_executed: true,
+        },
+        ..
+      ),
+      HostedToolResult(
+        {
+          tool_call_id: "srvtoolu_rl_2",
+          tool_name: "web_fetch",
+          result: denied_item,
+        },
+      ),
+      Text("ok", ..),
     ] else {
     fail("expected a completed and a failed hosted web fetch before the text")
+  }
+  guard fetched_item
+    is {
+      "type": "web_search_call",
+      "id": "srvtoolu_rl_1",
+      "status": "completed",
+      "kind": "read_link",
+      "page": {
+        "url": "https://example.com",
+        "title": "Example Domain",
+        "published_at": "2026-01-02",
+        ..
+      },
+      "signature": "encrypted-page",
+      ..
+    } else {
+    fail("expected the fetched item with its page signature retained")
+  }
+  guard denied_item
+    is {
+      "type": "web_search_call",
+      "id": "srvtoolu_rl_2",
+      "status": "failed",
+      "error": { "code": "url_not_allowed", .. },
+      ..
+    } else {
+    fail("expected the denied item with its error retained")
   }
   let second = flash.generate(
     { ..context, messages: [user, Assistant(first), user], hosted_tools: [], },
@@ -508,7 +567,17 @@ async test "hosted web fetch is declared by flash and its output items replay in
   }
   assert_eq(replayed_fetch, fetched_item)
   assert_eq(replayed_denied, denied_item)
-  assert_eq(replayed_text, text_item)
+  guard replayed_text
+    is {
+      "type": "message",
+      "id": "msg_capture",
+      "role": "assistant",
+      "status": "completed",
+      "content": [{ "type": "output_text", "text": "ok", .. }],
+      ..
+    } else {
+    fail("expected the rebuilt text item on replay")
+  }
   assert_eq(second.content[0].to_json(), first.content[0].to_json())
   let pro_error = try {
     ignore(

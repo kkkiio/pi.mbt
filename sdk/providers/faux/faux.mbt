@@ -1,10 +1,10 @@
 ///|
-/// Scripted stand-in LLM provider that replays enqueued `AssistantMessage`s as streaming events.
+/// Scripted stand-in LLM provider that replays enqueued `GenerationMessage`s as streaming events.
 pub struct FauxLLM {
   api : String
   provider : String
   model : String
-  mut responses : Array[@agent_loop.AssistantMessage]
+  mut responses : Array[@agent_loop.GenerationMessage]
   mut cursor : Int32
   /// Delay between streamed chunks in milliseconds (`0` disables pacing).
   chunk_delay_ms : Int32
@@ -36,7 +36,7 @@ pub fn FauxLLM::FauxLLM(
 /// Replace the scripted queue and rewind to its start.
 pub fn FauxLLM::set_responses(
   self : FauxLLM,
-  responses : ArrayView[@agent_loop.AssistantMessage],
+  responses : ArrayView[@agent_loop.GenerationMessage],
 ) -> Unit {
   self.responses = responses.to_owned()
   self.cursor = 0
@@ -46,7 +46,7 @@ pub fn FauxLLM::set_responses(
 /// Append to the scripted queue without rewinding.
 pub fn FauxLLM::append_responses(
   self : FauxLLM,
-  responses : ArrayView[@agent_loop.AssistantMessage],
+  responses : ArrayView[@agent_loop.GenerationMessage],
 ) -> Unit {
   for response in responses {
     self.responses.push(response)
@@ -61,14 +61,14 @@ pub fn FauxLLM::pending_responses(self : FauxLLM) -> Int32 {
 
 ///|
 /// A text block for use inside `faux_message`.
-pub fn faux_text(text : String) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::Text(text, signature={})
+pub fn faux_text(text : String) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::Text(text, signature={})
 }
 
 ///|
 /// A thinking block for use inside `faux_message`.
-pub fn faux_thinking(text : String) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::Thinking(text, signature={})
+pub fn faux_thinking(text : String) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::Thinking(text, signature={})
 }
 
 ///|
@@ -82,7 +82,7 @@ pub fn faux_tool_call(
   name : String,
   arguments : Json,
   id? : String,
-) -> @agent_loop.AssistantMessageContent {
+) -> @agent_loop.GenerationMessageContent {
   let id = match id {
     Some(id) => id
     None => {
@@ -90,20 +90,53 @@ pub fn faux_tool_call(
       "call-\{faux_call_seq.val}"
     }
   }
-  @agent_loop.AssistantMessageContent::ToolCall({ id, name, arguments, }, signature={})
+  @agent_loop.GenerationMessageContent::ToolCall(
+    { id, name, arguments, provider_executed: false, },
+    signature={},
+  )
+}
+
+///|
+/// A hosted-tool call block for use inside `faux_message`: replays as whole
+/// `ToolCallStart`/`ToolCallEnd` events with no argument deltas.
+pub fn faux_hosted_call(
+  name : String,
+  arguments : Json,
+  id : String,
+) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::ToolCall(
+    { id, name, arguments, provider_executed: true, },
+    signature={},
+  )
+}
+
+///|
+/// A hosted-tool result block for use inside `faux_message`, placed right
+/// after the matching `faux_hosted_call`; replays as one
+/// `HostedToolExecutionEnd` event.
+pub fn faux_hosted_result(
+  tool_call_id : String,
+  tool_name : String,
+  result : Json,
+) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::HostedToolResult({
+    tool_call_id,
+    tool_name,
+    result,
+  })
 }
 
 ///|
 /// A terminal assistant message for `set_responses`.
 pub fn faux_message(
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   stop_reason~ : @agent_loop.StopReason = @agent_loop.StopReason::Stop,
   error_message~ : String? = None,
   api~ : String = "faux",
   provider~ : String = "faux",
   model~ : String = "faux-1",
   timestamp~ : UInt64 = 0,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   {
     content,
     api,
@@ -147,10 +180,10 @@ async fn FauxLLM::pace(self : FauxLLM) -> Unit {
 /// accumulator cannot rewrite an already-emitted partial.
 fn FauxLLM::snapshot(
   self : FauxLLM,
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   stop_reason : @agent_loop.StopReason,
   error_message? : String,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   {
     content: content.map(block => block),
     api: self.api,
@@ -171,7 +204,7 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
   self : FauxLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   guard self.cursor < self.responses.length() else {
     fail(
       "FauxLLM: no scripted response left for generate call #\{self.cursor + 1}",
@@ -180,7 +213,7 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
   @async.pause()
   let scripted = self.responses[self.cursor]
   self.cursor += 1
-  let acc : Array[@agent_loop.AssistantMessageContent] = []
+  let acc : Array[@agent_loop.GenerationMessageContent] = []
   sink(
     @agent_loop.GenerationEvent::Start(
       partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
@@ -189,8 +222,8 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
   let mut index = 0
   for block in scripted.content {
     match block {
-      @agent_loop.AssistantMessageContent::Text(text, signature~) => {
-        acc.push(@agent_loop.AssistantMessageContent::Text("", signature={}))
+      @agent_loop.GenerationMessageContent::Text(text, signature~) => {
+        acc.push(@agent_loop.GenerationMessageContent::Text("", signature={}))
         sink(
           @agent_loop.GenerationEvent::TextStart(
             content_index=index,
@@ -202,7 +235,7 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
           self.pace()
           @async.pause()
           so_far += piece
-          acc[index] = @agent_loop.AssistantMessageContent::Text(so_far, signature={})
+          acc[index] = @agent_loop.GenerationMessageContent::Text(so_far, signature={})
           sink(
             @agent_loop.GenerationEvent::TextDelta(
               content_index=index,
@@ -211,7 +244,10 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
             ),
           )
         }
-        acc[index] = @agent_loop.AssistantMessageContent::Text(text, signature~)
+        acc[index] = @agent_loop.GenerationMessageContent::Text(
+          text,
+          signature~,
+        )
         sink(
           @agent_loop.GenerationEvent::TextEnd(
             content_index=index,
@@ -220,9 +256,9 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
           ),
         )
       }
-      @agent_loop.AssistantMessageContent::Thinking(text, signature~) => {
+      @agent_loop.GenerationMessageContent::Thinking(text, signature~) => {
         acc.push(
-          @agent_loop.AssistantMessageContent::Thinking("", signature={}),
+          @agent_loop.GenerationMessageContent::Thinking("", signature={}),
         )
         sink(
           @agent_loop.GenerationEvent::ThinkingStart(
@@ -235,7 +271,7 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
           self.pace()
           @async.pause()
           so_far += piece
-          acc[index] = @agent_loop.AssistantMessageContent::Thinking(so_far, signature={})
+          acc[index] = @agent_loop.GenerationMessageContent::Thinking(so_far, signature={})
           sink(
             @agent_loop.GenerationEvent::ThinkingDelta(
               content_index=index,
@@ -244,7 +280,7 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
             ),
           )
         }
-        acc[index] = @agent_loop.AssistantMessageContent::Thinking(
+        acc[index] = @agent_loop.GenerationMessageContent::Thinking(
           text,
           signature~,
         )
@@ -256,12 +292,15 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
           ),
         )
       }
-      @agent_loop.AssistantMessageContent::HostedToolCall(_, ..) =>
-        acc.push(block)
-      @agent_loop.AssistantMessageContent::ToolCall(tool_call, signature~) => {
+      @agent_loop.GenerationMessageContent::ToolCall(tool_call, signature~) => {
         acc.push(
-          @agent_loop.AssistantMessageContent::ToolCall(
-            { id: tool_call.id, name: tool_call.name, arguments: {}, },
+          @agent_loop.GenerationMessageContent::ToolCall(
+            {
+              id: tool_call.id,
+              name: tool_call.name,
+              arguments: {},
+              provider_executed: tool_call.provider_executed,
+            },
             signature={},
           ),
         )
@@ -271,22 +310,41 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
             partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
           ),
         )
-        for
-          piece in split_chunks(
-            tool_call.arguments.stringify(),
-            self.chunk_size,
-          ) {
-          self.pace()
-          @async.pause()
+        if tool_call.provider_executed {
           sink(
-            @agent_loop.GenerationEvent::ToolCallDelta(
+            @agent_loop.GenerationEvent::HostedToolExecutionStart(
               content_index=index,
-              delta=piece,
+              tool_call~,
               partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
             ),
           )
+          self.pace()
+          @async.pause()
+          sink(
+            @agent_loop.GenerationEvent::HostedToolExecutionUpdate(
+              content_index=index,
+              state=Json("searching"),
+              partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
+            ),
+          )
+        } else {
+          for
+            piece in split_chunks(
+              tool_call.arguments.stringify(),
+              self.chunk_size,
+            ) {
+            self.pace()
+            @async.pause()
+            sink(
+              @agent_loop.GenerationEvent::ToolCallDelta(
+                content_index=index,
+                delta=piece,
+                partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
+              ),
+            )
+          }
         }
-        acc[index] = @agent_loop.AssistantMessageContent::ToolCall(
+        acc[index] = @agent_loop.GenerationMessageContent::ToolCall(
           tool_call,
           signature~,
         )
@@ -294,6 +352,16 @@ pub impl @agent_loop.LLM for FauxLLM with fn generate(
           @agent_loop.GenerationEvent::ToolCallEnd(
             content_index=index,
             tool_call~,
+            partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
+          ),
+        )
+      }
+      @agent_loop.GenerationMessageContent::HostedToolResult(result) => {
+        acc.push(block)
+        sink(
+          @agent_loop.GenerationEvent::HostedToolExecutionEnd(
+            content_index=index,
+            result~,
             partial=self.snapshot(acc, @agent_loop.StopReason::Pending),
           ),
         )

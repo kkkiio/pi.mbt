@@ -25,7 +25,7 @@ fn tm_user(text : String) -> @agent_loop.AgentMessage {
 
 ///|
 fn tm_assistant(
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   stop_reason~ : @agent_loop.StopReason,
 ) -> @agent_loop.AgentMessage {
   @agent_loop.AgentMessage::Assistant({
@@ -41,13 +41,16 @@ fn tm_assistant(
 }
 
 ///|
-fn tm_text(text : String) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::Text(text, signature={})
+fn tm_text(text : String) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::Text(text, signature={})
 }
 
 ///|
-fn tm_call(id : String, name : String) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::ToolCall({ id, name, arguments: {}, }, signature={})
+fn tm_call(id : String, name : String) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::ToolCall(
+    { id, name, arguments: {}, provider_executed: false, },
+    signature={},
+  )
 }
 
 ///|

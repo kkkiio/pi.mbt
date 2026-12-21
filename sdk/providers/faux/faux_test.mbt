@@ -33,7 +33,7 @@ async test "faux replays scripted responses in order and streams events" {
   ])
   assert_eq(llm.pending_responses(), 1)
   match first.content {
-    [@agent_loop.AssistantMessageContent::Text(text, ..)] =>
+    [@agent_loop.GenerationMessageContent::Text(text, ..)] =>
       assert_eq(text, "hello world")
     _ => fail("expected a single text block")
   }
@@ -43,6 +43,63 @@ async test "faux replays scripted responses in order and streams events" {
   )
   assert_true(second.stop_reason is @agent_loop.StopReason::ToolUse)
   assert_eq(llm.pending_responses(), 0)
+}
+
+///|
+/// Hosted tool calls stream as whole `ToolCallStart`/`ToolCallEnd` events
+/// with no argument deltas, bracketed by `HostedToolExecutionStart` and
+/// `HostedToolExecutionEnd` with one transient update between; the final
+/// message keeps the mixed generation order.
+async test "faux streams hosted tool calls and results without deltas" {
+  let llm = @faux.FauxLLM::FauxLLM(chunk_size=4)
+  llm.set_responses([
+    @faux.faux_message([
+      @faux.faux_text("checking"),
+      @faux.faux_hosted_call("web_search", { "queries": ["moonbit"] }, "ws_1"),
+      @faux.faux_hosted_result("ws_1", "web_search", { "status": "completed" }),
+      @faux.faux_text("done"),
+    ]),
+  ])
+  let events : Array[String] = []
+  let reply = llm.generate(
+    { system_prompt: "", messages: [], tools: [], hosted_tools: [], },
+    sink=event => {
+      events.push(
+        match event {
+          Start(..) => "start"
+          TextStart(..) => "text_start"
+          TextDelta(..) => "text_delta"
+          TextEnd(..) => "text_end"
+          ThinkingStart(..) => "thinking_start"
+          ThinkingDelta(..) => "thinking_delta"
+          ThinkingEnd(..) => "thinking_end"
+          ToolCallStart(..) => "toolcall_start"
+          ToolCallDelta(..) => "toolcall_delta"
+          ToolCallEnd(..) => "toolcall_end"
+          HostedToolExecutionStart(..) => "hosted_tool_execution_start"
+          HostedToolExecutionUpdate(..) => "hosted_tool_execution_update"
+          HostedToolExecutionEnd(..) => "hosted_tool_execution_end"
+        },
+      )
+    },
+  )
+  assert_eq(events, [
+    "start", "text_start", "text_delta", "text_delta", "text_end", "toolcall_start",
+    "hosted_tool_execution_start", "hosted_tool_execution_update", "toolcall_end",
+    "hosted_tool_execution_end", "text_start", "text_delta", "text_end",
+  ])
+  assert_true(
+    reply.content
+    is [
+      Text("checking", ..),
+      ToolCall(
+        { id: "ws_1", name: "web_search", provider_executed: true, .. },
+        ..
+      ),
+      HostedToolResult(_),
+      Text("done", ..),
+    ],
+  )
 }
 
 ///|
@@ -67,9 +124,9 @@ async test "faux fails when the script is exhausted" {
 async test "faux cancellation leaves the latest streamed partial with the caller" {
   let llm = @faux.FauxLLM(chunk_size=4)
   llm.set_responses([@faux.faux_message([@faux.faux_text("hello world")])])
-  let partial : Ref[@agent_loop.AssistantMessage?] = Ref(None)
+  let partial : Ref[@agent_loop.GenerationMessage?] = Ref(None)
   @async.with_task_group() <| group => {
-    let active : Ref[@async.Task[@agent_loop.AssistantMessage?]?] = Ref(None)
+    let active : Ref[@async.Task[@agent_loop.GenerationMessage?]?] = Ref(None)
     let task = group.spawn(() => {
       @async.handle_cancellation(() => {
         llm.generate(

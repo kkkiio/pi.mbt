@@ -6,13 +6,13 @@
 /// A scripted stand-in for a provider: each `generate` call replays the next
 /// queued terminal message, advancing the cursor. Only `Start` is emitted.
 struct EndHookLLM {
-  responses : Array[@agent_loop.AssistantMessage]
+  responses : Array[@agent_loop.GenerationMessage]
   mut cursor : Int32
 }
 
 ///|
 fn EndHookLLM::new(
-  responses : Array[@agent_loop.AssistantMessage],
+  responses : Array[@agent_loop.GenerationMessage],
 ) -> EndHookLLM {
   { responses, cursor: 0, }
 }
@@ -22,7 +22,7 @@ impl @agent_loop.LLM for EndHookLLM with fn generate(
   self : EndHookLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   let message = self.responses[self.cursor]
   self.cursor += 1
   sink(@agent_loop.GenerationEvent::Start(partial=message))
@@ -49,9 +49,9 @@ fn end_hook_user(text : String) -> @agent_loop.UserMessage {
 
 ///|
 fn end_hook_assistant(
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   stop_reason~ : @agent_loop.StopReason,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   {
     content,
     api: "faux",
@@ -65,8 +65,8 @@ fn end_hook_assistant(
 }
 
 ///|
-fn end_hook_text(text : String) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::Text(text, signature={})
+fn end_hook_text(text : String) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::Text(text, signature={})
 }
 
 ///|
@@ -74,8 +74,11 @@ fn end_hook_tool_call(
   name : String,
   arguments : Json,
   id~ : String,
-) -> @agent_loop.AssistantMessageContent {
-  @agent_loop.AssistantMessageContent::ToolCall({ id, name, arguments, }, signature={})
+) -> @agent_loop.GenerationMessageContent {
+  @agent_loop.GenerationMessageContent::ToolCall(
+    { id, name, arguments, provider_executed: false, },
+    signature={},
+  )
 }
 
 ///|
@@ -382,7 +385,7 @@ fn end_hook_user_message(text : String) -> @agent_loop.AgentMessage {
 
 ///|
 fn end_hook_assistant_message(
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   stop_reason~ : @agent_loop.StopReason,
 ) -> @agent_loop.AgentMessage {
   @agent_loop.AgentMessage::Assistant(end_hook_assistant(content, stop_reason~))

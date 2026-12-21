@@ -10,15 +10,15 @@ impl @agent_loop.LLM for StubLLM with fn generate(
   self : StubLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   ignore(self)
   ignore(sink)
   fail("StubLLM must not be called in hydration tests")
 }
 
 ///|
-/// A terminal Error `AssistantMessage` for journal hydration tests.
-fn error_message(text : String) -> @agent_loop.AssistantMessage {
+/// A terminal Error `GenerationMessage` for journal hydration tests.
+fn error_message(text : String) -> @agent_loop.GenerationMessage {
   {
     content: [],
     api: "openai-responses",
@@ -32,11 +32,11 @@ fn error_message(text : String) -> @agent_loop.AssistantMessage {
 }
 
 ///|
-/// A completed `AssistantMessage` for journal hydration tests.
-fn ok_message() -> @agent_loop.AssistantMessage {
+/// A completed `GenerationMessage` for journal hydration tests.
+fn ok_message() -> @agent_loop.GenerationMessage {
   {
     content: [
-      @agent_loop.AssistantMessageContent::Text("final answer", signature={
+      @agent_loop.GenerationMessageContent::Text("final answer", signature={
         "type": "message",
         "id": "msg-ok",
       }),
@@ -174,7 +174,7 @@ fn context_lines(messages : Array[@agent_loop.AgentMessage]) -> String {
       @agent_loop.AgentMessage::Assistant(assistant) => {
         let parts = assistant.content.map(block => {
           match block {
-            @agent_loop.AssistantMessageContent::Text(text, ..) => text
+            @agent_loop.GenerationMessageContent::Text(text, ..) => text
             _ => "<non-text>"
           }
         })
@@ -333,7 +333,7 @@ async test "session hydration keeps Error assistant messages like every other en
   let text = match session.messages()[2] {
     @agent_loop.AgentMessage::Assistant(m) =>
       match m.content {
-        [@agent_loop.AssistantMessageContent::Text(text, ..)] => text
+        [@agent_loop.GenerationMessageContent::Text(text, ..)] => text
         _ => ""
       }
     _ => ""
@@ -350,7 +350,7 @@ impl @agent_loop.LLM for ScriptedLLM with fn generate(
   self : ScriptedLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   ignore(self)
   let msg = ok_message()
   sink(@agent_loop.GenerationEvent::Start(partial=msg))
@@ -395,7 +395,7 @@ impl @agent_loop.LLM for NoStartLLM with fn generate(
   self : NoStartLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   ignore(self)
   let msg = ok_message()
   sink(
@@ -449,11 +449,11 @@ impl @agent_loop.LLM for InterruptibleLLM with fn generate(
   self : InterruptibleLLM,
   _ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   ignore(self)
-  let partial : @agent_loop.AssistantMessage = {
+  let partial : @agent_loop.GenerationMessage = {
     content: [
-      @agent_loop.AssistantMessageContent::Text("half", signature={
+      @agent_loop.GenerationMessageContent::Text("half", signature={
         "type": "text",
       }),
     ],
@@ -499,7 +499,7 @@ async test "session interrupt ends the turn as aborted and journals it" {
   assert_true(message.stop_reason is @agent_loop.StopReason::Aborted)
   assert_eq(message.error_message, Some("Interrupted"))
   let text = match message.content {
-    [@agent_loop.AssistantMessageContent::Text(text, ..)] => text
+    [@agent_loop.GenerationMessageContent::Text(text, ..)] => text
     _ => fail("expected the partial text block to survive the interrupt")
   }
   assert_eq(text, "half")
@@ -552,7 +552,7 @@ impl @agent_loop.LLM for ToolCapturingLLM with fn generate(
   self : ToolCapturingLLM,
   ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   self.seen.clear()
   for tool in ctx.tools {
     self.seen.push(tool.name)
@@ -1106,7 +1106,7 @@ impl @agent_loop.LLM for ContextCapturingLLM with fn generate(
   self : ContextCapturingLLM,
   ctx : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   self.contexts.push(ctx.messages.to_owned())
   self.inner.generate(ctx, sink~)
 }
