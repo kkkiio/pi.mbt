@@ -461,6 +461,13 @@ async fn AcpSession::on_tool_call_end(
 }
 
 ///|
+
+///|
+/// Finalizes one assistant turn: records the stop reason, announces
+/// client calls the stream skipped, and reconciles hosted pairs the
+/// stream never completed — terminal-output-only items, or calls whose
+/// done event never arrived — so live clients see what the journal will
+/// replay.
 async fn AcpSession::handle_assistant_end(
   self : AcpSession,
   context : @acp_v2.SessionContext,
@@ -478,9 +485,6 @@ async fn AcpSession::handle_assistant_end(
   for i, content in message.content {
     match content {
       @agent_loop.GenerationMessageContent::ToolCall(call, ..) if call.provider_executed => {
-        // Hosted pairs the stream never completed (terminal-only items, or
-        // a done event that never arrived): reconcile them here so live
-        // clients see what the journal will replay.
         let tool = self.find_or_create_tool(call.id, call.name)
         if !tool.completed {
           if !tool.announced {
