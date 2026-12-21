@@ -123,6 +123,10 @@ response.output_item.done            ← 最终 item</code></pre>
   <li><b>回放</b>：done item 是 call+result 一体的记录——<code>status: "completed"</code> 必在；
       <code>code_interpreter_call</code> 的 <code>outputs</code> / <code>container_id</code> 内嵌在 item 里。
       web_search 的结果走 <code>output_text.annotations</code>。"result 不进历史"的说法只对 web_search 勉强成立。</li>
+  <li><b>pim 实际对接的变体</b>：DeepSeek 的 Responses 兼容端点吐 <code>web_search_call</code> item，
+      以 <code>kind</code> 区分动作（<code>"read_link"</code> = 打开链接读页，其余为搜索；
+      <code>providers/web_search.mbt:2-9</code>），与 OpenAI 的 <code>action</code> 形状不同——
+      pim 的 hosted 解码即为它而写。</li>
 </ul>
 
 <h3>2.2 Anthropic Messages API</h3>
@@ -386,9 +390,14 @@ opencode 手握全功能的 hosted 管道（§5.1-5.3 都是真实维护的代�
 训练出的浏览循环（§2.2：搜索 → 开页 → 页内找，页面上下文加密回放）。这对"模型即产品"的
 chat/QA 场景强；对多 provider 编码 agent 弱。</p>
 
-<p><b>pim 的处境同构</b>：主力 provider DeepSeek 无 hosted 搜索（openseek 证据：其搜索是 standalone
-HTTP API），pim 的管道层（<code>responses.mbt</code> 解析）接得住吐 hosted item 的 provider 即可，
-启用面的价值评估大概率与 opencode 落在同一个结论上。</p>
+<p><b>pim 的处境与 opencode 相反，结论不可迁移</b>：pim 的 hosted 管道是作者为 DeepSeek 专门添加的
+——这是在用的功能，不是超前设计。官方定价（api-docs.deepseek.com/quick_start/pricing，
+2026-11-18 起生效）：<b>server-side search / web fetch 调用本身不再计费</b>，
+返回结果按模型 token 计入上下文；对比 standalone Search/Fetch API 按次计费
+（$0.75/千次，openseek 走的这条）。因此 opencode 的两条评估理由在 pim 处都不成立：
+覆盖面（pim 主力 provider 就是 DeepSeek，无需 model-agnostic）、
+成本（hosted 调用免费，结果 token 化——与 standalone 按次计费相比是不同且更贴合 agent 用法的计费模型）。
+pim 保留并完善 hosted 管道（本研究的 A/B 方案）是正确方向。</p>
 
 <h2 id="cmp">6. 对照</h2>
 
@@ -432,7 +441,8 @@ Turn 内"只有 hosted 活动"不判空响应。</blockquote>
   <li><b>encode 取 result 的路径</b>（两案都有）：Responses 的 <code>code_interpreter_call</code> 回放需要
       item 内嵌 outputs；来源选项——call 块存 verbatim done item（自含，encode 直接拷）vs
       从顺序对齐的 result 记录取（Anthropic 侧为确定性插入，见 §6 对照表注）。
-      pim 目前只实现 web_search（不需要），可推迟。opencode 的参照答案见 §5.5：管道做对、产品不启用。</li>
+      pim 目前只实现 web_search（不需要），可推迟。<b>真实负载已确认</b>：DeepSeek hosted web search
+（作者在用，调用免费、结果按 token 计费，见 §5.5），wire 变体见 §2.1。</li>
   <li><b>状态事件接线</b>：<code>searching</code>/<code>executing</code> 是否现在接（纯 TUI 进度增强，
       A 挂 Update 事件、B 无对应位可挂——opencode 事实上丢弃它们）。</li>
   <li><b>ACP / TUI 展示</b>：hosted call 是否翻译成 ACP tool call update（Zed 可见搜索过程），
@@ -455,6 +465,7 @@ protocols/anthropic-messages.ts:596/881/1100-1130 · llm.ts:229-238 · loop.ts:2
 tool-runtime.ts:97 · tool-history.ts:40,67 · protocols/open-responses.ts:743-747。
 oh-my-pi（can1357/oh-my-pi）：ai/types.ts:937 · providers/anthropic-wire.ts:120-142 ·
 providers/openai-shared.ts:3846。
+DeepSeek 定价（官方）：api-docs.deepseek.com/quick_start/pricing（server-side 调用免费、结果按 token 计费；standalone Search/Fetch API $0.75/千次）。
 opencode 产品层证据：schema/provider.ts:112-117 · schema/agent.ts（Agent.Info.request）· packages/core/src/plugin/websearch/（client 插件体系）。
 pim（本仓库）：agent_loop/llm.mbt:74 · agent_event.mbt:21,194 · agent_loop.mbt:170-195 ·
 hosted_tool.mbt · providers/responses.mbt:455-470,704-712 · agent_session/journal.mbt:460。
