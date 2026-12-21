@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Research: Hosted Tool 的生成缓冲与消息模型设计</title>
+<style>
+  :root {
+    --ink: #1a1a1a; --muted: #666; --line: #ddd;
+    --accent: #0a6e5c; --accent2: #8a5a00; --bg: #fff; --code-bg: #f6f5f2;
+    --tag-a: #0a6e5c; --tag-b: #8a5a00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.75 -apple-system, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  }
+  .page { max-width: 860px; margin: 0 auto; padding: 48px 24px 96px; }
+  h1 { font-size: 28px; line-height: 1.35; margin: 0 0 8px; }
+  h2 { font-size: 21px; margin-top: 2.2em; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+  h3 { font-size: 17px; margin-top: 1.8em; }
+  p, li { color: var(--ink); }
+  .meta { color: var(--muted); font-size: 14px; margin-bottom: 32px; }
+  code {
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px;
+  }
+  pre {
+    background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px 16px; overflow-x: auto; line-height: 1.6;
+    font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; color: #fff;
+         border-radius: 4px; padding: 0 8px; margin-right: 6px; line-height: 22px; }
+  .tag.a { background: var(--tag-a); }
+  .tag.b { background: var(--tag-b); }
+  blockquote {
+    margin: 16px 0; padding: 8px 16px; border-left: 3px solid var(--accent);
+    background: var(--code-bg); color: var(--muted); font-size: 14.5px;
+  }
+  blockquote em { color: var(--ink); font-style: normal; }
+  .fact { border-left-color: var(--accent2); }
+  .toc { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px;
+         padding: 12px 20px; font-size: 14.5px; }
+  .toc a { color: var(--ink); text-decoration: none; border-bottom: 1px dotted var(--muted); }
+  .footnote { color: var(--muted); font-size: 13.5px; }
+  .open-q li { margin-bottom: 10px; }
+</style>
+</head>
+<body>
+<div class="page">
+
+<h1>Research：Hosted Tool 的生成缓冲与消息模型设计</h1>
+<div class="meta">
+  pi.mbt · 分支 <code>research/hosted-tool-buffer-design</code> · 状态：待决策 ·
+  两方案均验证过代码级事实，未决问题见 §6
+</div>
+
+<div class="toc">
+<b>目录</b>
+<ol>
+  <li><a href="#bg">背景与术语</a></li>
+  <li><a href="#wire">Wire 事实（已查证）</a></li>
+  <li><a href="#pim">pim 现状</a></li>
+  <li><a href="#a"><span class="tag a">A</span>GenerationMessage + agent loop split</a></li>
+  <li><a href="#b"><span class="tag b">B</span>opencode 混合 parts buffer 直接作对话历史</a></li>
+  <li><a href="#cmp">对照</a></li>
+  <li><a href="#open">未决问题</a></li>
+</ol>
+</div>
+
+<h2 id="bg">1. 背景与术语</h2>
+
+<p><b>Hosted tool</b>（业界亦称 server-side tool / server tool / built-in tool）：由
+<b>模型提供方执行</b>的工具（OpenAI Responses 的 <code>web_search_call</code> /
+<code>code_interpreter_call</code> / <code>file_search_call</code> / <code>mcp_call</code>，Anthropic 的
+<code>server_tool_use</code> 系）。与 pim 现有 client 工具（bash 等，agent loop 自己执行）的关键差异：</p>
+
+<ul>
+  <li>调用与结果都出现在 <b>provider 的流里</b>，turn 内原子完成，agent 只是旁观者；</li>
+  <li>客户端没有参数校验、没有权限审批、没有执行生命周期事件；</li>
+  <li>历史回放需要 provider 特有的原样载荷（见 §2）。</li>
+</ul>
+
+<p>本要解决的核心问题：<b><code>llm.generate</code> 的流式缓冲（partial buffer）与对话消息模型之间，
+hosted tool call/result 应该放在哪一层</b>。生成期的时序真相是交错的
+（text₁ → hosted call → result → text₂），而 pim 的 <code>AgentMessage</code> 是三角色模型
+（User / Assistant / ToolResult），两个方案给出不同的对齐方式。</p>
+
+<h2 id="wire">2. Wire 事实（已查证）</h2>
+
+<h3>2.1 OpenAI Responses API</h3>
+
+<p>hosted item 的生命周期（无参数增量流，payload 在 added 整块到达）：</p>
+
+<pre><code>response.output_item.added            ← payload 整块, status: "in_progress"
+response.web_search_call.in_progress
+response.web_search_call.searching   ← 状态事件(每工具种类不同)
+response.web_search_call.completed
+response.output_item.done            ← 最终 item</code></pre>
+
+<ul>
+  <li>状态事件 per-tool：<code>web_search_call</code>: in_progress → searching → completed；
+      <code>code_interpreter_call</code>: in_progress → interpreting → executing → outputs → completed；
+      <code>mcp_call</code> 特例，有 <code>arguments.delta</code>。</li>
+  <li><b>回放</b>：done item 是 call+result 一体的记录——<code>status: "completed"</code> 必在；
+      <code>code_interpreter_call</code> 的 <code>outputs</code> / <code>container_id</code> 内嵌在 item 里。
+      web_search 的结果走 <code>output_text.annotations</code>。"result 不进历史"的说法只对 web_search 勉强成立。</li>
+</ul>
+
+<h3>2.2 Anthropic Messages API</h3>
+
+<ul>
+  <li><code>server_tool_use</code> 与 <code>web_search_tool_result</code> / <code>code_execution_tool_result</code> /
+      <code>web_fetch_tool_result</code> <b>都在 assistant 内容流里</b>，result 块从
+      <code>content_block_start</code> 整块到达（无 delta 序列），紧邻 call 之后。</li>
+  <li><b>回放</b>：assistant 消息带着这些块 <b>原样回传</b>。证据：
+      opencode <code>anthropic-messages.ts:1100</code> 注释 "Server tool result blocks come whole in
+      <code>content_block_start</code> (no streaming delta sequence)"；omp（oh-my-pi）
+      <code>types.ts:937</code> 注释 "Verbatim Anthropic web-search call/result retained for
+      <b>same-provider history replay</b>"。</li>
+  <li>对照：client 工具的 <code>tool_result</code> 才放下一个 user turn。两个体系的回放宿主不同。</li>
+</ul>
+
+<blockquote class="fact"><b>关键事实</b>：两个 provider 的历史格式里，hosted result 都与 call 相邻或内嵌
+（Anthropic：assistant 内容内紧邻；Responses：item 字段内嵌），<b>时序交错保留在 assistant 侧</b>。
+"把 result 独立成 tool 消息、回放时再插回去"是 pim 侧的一种建模选择，不是 wire 要求。</blockquote>
+
+<h2 id="pim">3. pim 现状</h2>
+
+<ul>
+  <li><code>GenerationEvent</code>（<code>sdk/agent_loop/llm.mbt:74</code>）：生成层事件，
+      每个事件携带 <code>partial~ : AssistantMessage</code>（provider 维护的流式缓冲快照）。</li>
+  <li><code>AgentEvent</code>（<code>sdk/agent_loop/agent_event.mbt:21</code>）：loop 层事件，
+      client 工具有 <code>ToolExecutionStart/Update/End</code>，result 走
+      <code>ToolResultMessage</code>。</li>
+  <li>loop 在 <code>Start</code> 事件就把 <code>Assistant(partial)</code> push 进
+      <code>messages</code> 并按事件原位更新（<code>agent_loop.mbt:170-195</code>）。
+      <b>partial 缓冲与对话历史是同一个东西</b>——这是本问题的根源。</li>
+  <li>hosted 现状（<code>sdk/agent_loop/hosted_tool.mbt</code>）：<code>HostedToolCall</code> 强类型
+      enum（WebSearch/WebFetch 镜像某 provider 的 wire 形状），<code>AssistantMessageContent</code>
+      独立 arm，<code>responses.mbt:455-470/704-712</code> 只在 added/done 处 upsert，状态事件未接。
+      两个方案都会替换它。</li>
+  <li>journal / <code>--mode json</code> 的 JSON 形状与 pi 上游同构（<code>agent_event.mbt</code> 注释
+      "JSON shapes mirror pi's message format"）——任何方案都要维护或显式放弃这一约束。</li>
+</ul>
+
+<h2 id="a"><span class="tag a">方案 A</span>4. GenerationMessage + agent loop split</h2>
+
+<p><b>思路</b>：承认 <code>generate</code> 的产出不是"assistant 的发言"，是"这一轮生成了什么"
+（对 hosted 工具而言，包括 provider 替我们执行的结果）。给生成缓冲一个诚实的类型名，
+agent loop 负责"生成记录 → 三角色对话"的显式投影。</p>
+
+<pre><code>/// generate 的流式缓冲与返回值,生成顺序保真
+GenerationMessage {
+  content: Array[GenerationContent]   // 生成顺序 = 数组顺序
+}
+GenerationContent =
+  | Text(String, signature~)
+  | Thinking(String, signature~)
+  | ToolCall(ToolCall, signature~)            // client 与 hosted 共用 struct
+        // ToolCall 加字段 provider_executed : Bool (hosted 时 true)
+  | HostedToolResult(id, name, payload)       // 新 part,在生成顺序里紧跟 call</code></pre>
+
+<p>事件层追加（维持既有讨论结论）：</p>
+
+<pre><code>GenerationEvent +=
+  | HostedToolExecutionStart(content_index~, tool_call~, partial~)
+  | HostedToolExecutionUpdate(tool_call~, state~ : Json)   // 瞬态,不落盘
+  | HostedToolExecutionEnd(content_index~, tool_call~, result~ : Json, partial~)</code></pre>
+
+<p>数据流：</p>
+
+<pre><code>provider 解码层            agent loop                      messages buffer
+──────────────            ──────────                      ──────────────
+GenerationEvent ───────▶  GenerationMessage (buffer)
+                          text₁, call, result, text₂
+                          │ generate 返回
+                          ▼
+                          split() ──▶ AssistantMessage ──▶ [Assistant(text₁, call, text₂)]
+                                      ToolResultMessage ──▶ [ToolResult(result)]</code></pre>
+
+<h3>4.1 方案 A 的事实性后果</h3>
+
+<ul>
+  <li><b>loop 流式时序改变</b>：turn 内 <code>messages</code> 不再有活的 assistant 槽位
+      （现状 <code>agent_loop.mbt:174</code> 在 Start 时 push、按事件原位更新），
+      <code>MessageStart/Update/End</code> 的发射时机后移到 split 后。
+      <code>partial~</code> 的三个消费者（loop 自身、<code>pi_event_json</code>、
+      <code>acp_agent</code>）类型从 <code>AssistantMessage</code> 换成 <code>GenerationMessage</code>。</li>
+  <li><b>对话层三角色保持纯净</b>，journal / pi 同构不动。</li>
+  <li><b>encode</b>：Responses 走 [Assistant, ToolResult] → call item 按内容位置回放，
+      hosted ToolResult 按 §5 同样的方式处理（见 §6.1 的未决细节）；
+      Anthropic 需要"把 result 放回 call 旁"（wire 事实 §2.2）——split 保序使这是
+      <b>确定性插入</b>而非查找：降级 Assistant 遇到 hosted call 即取 ToolResults 数组
+      的下一条，紧跟其后发出，<code>tool_call_id</code> 仅作一致性断言。</li>
+  <li><b>时序真相保留在 GenerationMessage</b>，如果日后想 journal 化原始 trace（贴近推理引擎视角），
+      多了现成的载体。</li>
+</ul>
+
+<h2 id="b"><span class="tag b">方案 B</span>5. opencode 混合 parts buffer 直接作对话历史</h2>
+
+<p><b>思路</b>：缓冲即历史。assistant 消息的 content 是扁平 parts 列表，
+hosted result part 混排在生成顺序里，<b>直接作为对话历史存储与回放</b>，
+lowering（encode）时按 provider 决定 wire 形态。</p>
+
+<h3>5.1 opencode 的实际代码结构（已查证）</h3>
+
+<pre><code>// packages/ai/src/schema/messages.ts:253
+AssistantMessage {
+  role: "assistant"
+  content: Array[TextPart | ReasoningPart | ToolCallPart | ToolResultPart | MediaPart | CompactionPart]
+}
+// ToolCallPart / ToolResultPart 都带 providerExecuted?: Boolean</code></pre>
+
+<p>事件与缓冲的对偶关系（reducer 把事件 fold 成 parts 追加进 content）：</p>
+
+<pre><code>// packages/ai/src/schema/events.ts:644 — tool-result 事件 → ToolResultPart
+// 追加进 AssistantMessage.content（生成顺序：text₁, call, result, text₂）
+
+// packages/ai/src/protocols/utils/responses-hosted-tools.ts:85-93
+// output_item.done 一次性发两个事件:
+LLMEvent.toolCall   ({ id, name, input,              providerExecuted: true })
+LLMEvent.toolResult ({ id, name, result: {type:"json", value: item}, providerExecuted: true })</code></pre>
+
+<p><b>LLMEvent 是双生产者的统一词汇</b>（<code>llm.ts:229-238</code> 的 driveLoop 交织两条来源）：</p>
+
+<table>
+<tr><th>来源</th><th>事件</th><th>归宿</th></tr>
+<tr><td>provider 流（hosted）</td><td><code>toolCall + toolResult</code> 背靠背（providerExecuted: true）</td>
+    <td>reducer 收进 assistant content（回放用）</td></tr>
+<tr><td>runtime 执行（client）</td><td><code>toolResult</code>（<code>tool-runtime.ts:97</code>，无 flag）</td>
+    <td>纯出站事件；消息组装走 <code>stepMessages</code> → 独立 <code>role:"tool"</code> 消息</td></tr>
+</table>
+
+<p>lowering（encode）按 provider 拆解混排：</p>
+
+<table>
+<tr><th>协议</th><th>assistant content 里的 hosted parts 处理</th><th>代码</th></tr>
+<tr><td>Anthropic</td><td><code>toolCall→server_tool_use</code>、<code>toolResult→web_search_tool_result</code>
+    <b>原样推进同一个 assistant content 数组</b>（与 wire 形状直接对齐，零重组）</td>
+    <td><code>anthropic-messages.ts:881-886</code></td></tr>
+<tr><td>Responses</td><td>call part → item 回放；result part → skip（pending 配对逻辑同样按
+    <code>providerExecuted</code> 跳过）</td>
+    <td><code>open-responses.ts:743-747</code>、<code>loop.ts:29</code>、<code>tool-history.ts:40,67</code></td></tr>
+</table>
+
+<h3>5.2 方案 B 移植到 pim 的形态</h3>
+
+<pre><code>AssistantMessageContent +=
+  | ToolResultPart(tool_result, signature~)     // hosted result 混排在 assistant content
+
+// generate 返回 AssistantMessage（内容含混排 parts）,loop 无 split
+// messages buffer 直接存它,journal 序列化它</code></pre>
+
+<p>必然的连锁：</p>
+
+<ul>
+  <li><b>事件层收敛</b>：hosted 复用 <code>ToolCallStart/End</code> + <code>provider_executed</code> 标记
+      （opencode 方式，不需要新的三 variant）；所有"裸 ToolCall"消费点写运行时 if
+      （执行队列、pending 配对、回放编码），编译器不把关。</li>
+  <li><b>journal / pi 同构被破坏</b>：pi 上游没有 assistant 内 result part 的对应物，
+      需要自定义扩展投影（<code>pi_event_json</code>、ACR 翻译、快照都要理解混排）。</li>
+  <li><b>Anthropic encode 变成直译</b>（混排与 wire 同构），Responses encode walk+skip。
+      client 工具的 result 仍走独立 tool 消息——assistant 内混排只用于 hosted。</li>
+</ul>
+
+<h3>5.3 为什么说它"贴近实际推理引擎"</h3>
+
+<p>推理引擎的原始执行流本来就是混合流：Responses 的 item 流、Anthropic 的 content_block 流，
+都是"文本、调用、结果"交错推进的单轨记录。方案 B 的 assistant content 就是这个单轨的忠实镜像，
+历史回放 = 把单轨原样还给引擎；方案 A 则是把单轨<b>投影</b>成角色化的对话视图再存。
+omp 的 <code>anthropicServerTool</code>（call/result 原样块，assistant 内容内原子回放）是 B 的近亲——
+第三种参照，说明"历史即 wire 形状"在 MoonBit 生态也有先例。</p>
+
+<h2 id="cmp">6. 对照</h2>
+
+<table>
+<tr><th></th><th><span class="tag a">A</span>GenerationMessage + split</th>
+    <th><span class="tag b">B</span>混合 parts 作历史</th></tr>
+<tr><td>缓冲身份</td><td>生成 trace（新类型，与对话历史分离）</td>
+    <td>对话历史即缓冲（无新类型）</td></tr>
+<tr><td>时序保真</td><td>保留在 GenerationMessage；投影后历史里交错拆平</td>
+    <td>永久保留在 assistant content（与 wire 同构）</td></tr>
+<tr><td>三角色消息模型</td><td>保持（split 后）</td>
+    <td>assistant 混入 result part</td></tr>
+<tr><td>pi journal 同构</td><td>保持</td><td>需自定义扩展</td></tr>
+<tr><td>事件层</td><td>新增 HostedToolExecution* 三 variant，编译期分流</td>
+    <td>复用 ToolCall* + providerExecuted 标记，运行时 if 分流</td></tr>
+<tr><td>Anthropic encode</td><td>确定性插入：降级 Assistant 时遇到 hosted call 即从顺序对齐的 ToolResults 取下一条，紧跟其后发出；<code>tool_call_id</code> 仅作一致性断言（split 保序，无查找）</td>
+    <td>直译（零重组）</td></tr>
+<tr><td>Responses encode</td><td>call item 按内容位置回放；hosted ToolResult skip 或取 details</td>
+    <td>walk parts：call → item，result → skip</td></tr>
+<tr><td>loop 改动</td><td>push/split 后移 + Message* 时机调整（改动较大但集中）</td>
+    <td>最小（opencode 已验证）</td></tr>
+<tr><td>消费端理解成本</td><td>按角色处理，各层语义单一</td>
+    <td>所有触碰 assistant content 的地方都要理解"里面可能有 result"</td></tr>
+<tr><td>trace 视角</td><td>投影（对话视图），trace 可另行 journal 化</td>
+    <td>历史即 trace（引擎单轨镜像）</td></tr>
+</table>
+
+<blockquote><b>共同底座</b>（两案共享，此前已收敛）：
+<code>ToolCall</code> struct 复用（id/name/arguments，hosted 的 arguments = opaque action）；
+<code>provider_executed</code> 判别式随记录持久化，不接受读时按名字对账；
+hosted 无审批、无执行生命周期、不进 <code>ToolExecution*</code>；
+Turn 内"只有 hosted 活动"不判空响应。</blockquote>
+
+<h2 id="open">7. 未决问题</h2>
+
+<ol class="open-q">
+  <li><b>encode 取 result 的路径</b>（两案都有）：Responses 的 <code>code_interpreter_call</code> 回放需要
+      item 内嵌 outputs；来源选项——call 块存 verbatim done item（自含，encode 直接拷）vs
+      从顺序对齐的 result 记录取（Anthropic 侧为确定性插入，见 §6 对照表注）。
+      pim 目前只实现 web_search（不需要），可推迟。</li>
+  <li><b>状态事件接线</b>：<code>searching</code>/<code>executing</code> 是否现在接（纯 TUI 进度增强，
+      A 挂 Update 事件、B 无对应位可挂——opencode 事实上丢弃它们）。</li>
+  <li><b>ACP / TUI 展示</b>：hosted call 是否翻译成 ACP tool call update（Zed 可见搜索过程），
+      result 是否作为 tool result 展示。</li>
+  <li><b><code>pi_event_json</code> 投影</b>（A 案）：hosted parts 在 pi 事件流格式里的形状。</li>
+  <li><b>journal 旧格式 shim</b>：现存 <code>"type":"hostedToolCall"</code> 条目（旧强类型 enum 形状）
+      在 load 时转成所选方案的新形状。</li>
+  <li><b>Anthropic 支持</b>：远期；两案 encode 路径已在上表，实现时按 §2.2 事实验收。</li>
+</ol>
+
+<h2>附录：查证过的代码位置</h2>
+
+<p class="footnote">
+opencode（anomalyco/opencode，本地 checkout）：schema/messages.ts:253 ·
+schema/events.ts:560-660（reducer）· protocols/utils/responses-hosted-tools.ts ·
+protocols/anthropic-messages.ts:596/881/1100-1130 · llm.ts:229-238 · loop.ts:29 ·
+tool-runtime.ts:97 · tool-history.ts:40,67 · protocols/open-responses.ts:743-747。
+oh-my-pi（can1357/oh-my-pi）：ai/types.ts:937 · providers/anthropic-wire.ts:120-142 ·
+providers/openai-shared.ts:3846。
+pim（本仓库）：agent_loop/llm.mbt:74 · agent_event.mbt:21,194 · agent_loop.mbt:170-195 ·
+hosted_tool.mbt · providers/responses.mbt:455-470,704-712 · agent_session/journal.mbt:460。
+openseek（moonbitlang/openseek）：无 hosted tool 支持——web_search 为 client 工具调
+DeepSeek 独立 Search API（api.deepseek.com/tools/search），Responses 流解析只认
+message / function_call item，hosted item 丢弃（deepseek/client/responses_stream.mbt:279-314）。
+</p>
+
+</div>
+</body>
+</html>
