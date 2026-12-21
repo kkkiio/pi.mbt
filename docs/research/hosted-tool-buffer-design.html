@@ -350,6 +350,29 @@ usage / stop_reason（<code>messages.ts:253</code> 仅 id/role/content/providerM
 是把这些字段留在改名后的类型里（保 pi journal 同构），还是学 opencode 移到事件层，
 需要单独拍板——见 §7。</p>
 
+<h3>5.5 产品层现状：opencode 不提供 hosted tool</h3>
+
+<p>opencode 的 hosted tool 支持只存在于 <b>LLM SDK 层</b>（<code>packages/ai</code>：协议解析、事件词汇、
+工厂函数），<b>产品层（server / agent / TUI）不启用</b>。三条证据：</p>
+
+<ul>
+  <li><b>配置面没有入口</b>：agent 的 provider 覆盖是 <code>Provider.Request</code>（<code>schema/provider.ts:112-117</code>），
+      仅 <code>{ settings, headers, body: Record&lt;String, Any&gt; }</code>——没有 <code>tools</code> 字段；
+      裸 <code>body</code> 理论上可塞 wire 级 tools 当逃生通道，但无一等支持。</li>
+  <li><b>hosted 工厂零调用</b>：grep 整个 <code>packages/core</code> / <code>server</code> / <code>app</code> /
+      <code>tui</code>，没有任何 <code>Meta.webSearch()</code> / <code>OpenAI.imageGeneration()</code> 引用——
+      <code>packages/ai/README.md</code> 里 "Add <code>tools: [Meta.webSearch()]</code>" 的读者是直接使用
+      SDK 的外部开发者。</li>
+  <li><b>产品自己的搜索是客户端插件体系</b>：<code>packages/core/src/plugin/websearch/</code>
+      （parallel / exa / tavily / firecrawl / tinyfish 等）注册名为 <code>web_search</code> 的
+      <b>普通 client 工具</b>，执行时各自调自家 HTTP API，完全不经过 hosted 通道。</li>
+</ul>
+
+<p>对 pim 的含义：opencode 的立场是<b>"管道层做对，产品不启用"</b>——hosted 的协议解析、事件、回放
+（§5.1-5.3）都是真实维护的代码，但产品级搜索能力走客户端插件。pim 现状与此同构
+（<code>responses.mbt</code> 在解析 hosted item，启用面未做）：
+<b>方案 A/B 研究的管道层设计与"要不要做启用面"是两个独立决策</b>，后者可以像 opencode 一样长期不启用。</p>
+
 <h2 id="cmp">6. 对照</h2>
 
 <blockquote><b>统一视角（§5.4）</b>：两案共享同一个生成记录缓冲；唯一分歧轴是<b>历史存 trace（B，改名即 <code>GenerationMessage</code>，无 split）还是存投影（A，split 成三角色）</b>，下表差异均为该轴的派生。</blockquote>
@@ -392,7 +415,7 @@ Turn 内"只有 hosted 活动"不判空响应。</blockquote>
   <li><b>encode 取 result 的路径</b>（两案都有）：Responses 的 <code>code_interpreter_call</code> 回放需要
       item 内嵌 outputs；来源选项——call 块存 verbatim done item（自含，encode 直接拷）vs
       从顺序对齐的 result 记录取（Anthropic 侧为确定性插入，见 §6 对照表注）。
-      pim 目前只实现 web_search（不需要），可推迟。</li>
+      pim 目前只实现 web_search（不需要），可推迟。opencode 的参照答案见 §5.5：管道做对、产品不启用。</li>
   <li><b>状态事件接线</b>：<code>searching</code>/<code>executing</code> 是否现在接（纯 TUI 进度增强，
       A 挂 Update 事件、B 无对应位可挂——opencode 事实上丢弃它们）。</li>
   <li><b>ACP / TUI 展示</b>：hosted call 是否翻译成 ACP tool call update（Zed 可见搜索过程），
@@ -415,6 +438,7 @@ protocols/anthropic-messages.ts:596/881/1100-1130 · llm.ts:229-238 · loop.ts:2
 tool-runtime.ts:97 · tool-history.ts:40,67 · protocols/open-responses.ts:743-747。
 oh-my-pi（can1357/oh-my-pi）：ai/types.ts:937 · providers/anthropic-wire.ts:120-142 ·
 providers/openai-shared.ts:3846。
+opencode 产品层证据：schema/provider.ts:112-117 · schema/agent.ts（Agent.Info.request）· packages/core/src/plugin/websearch/（client 插件体系）。
 pim（本仓库）：agent_loop/llm.mbt:74 · agent_event.mbt:21,194 · agent_loop.mbt:170-195 ·
 hosted_tool.mbt · providers/responses.mbt:455-470,704-712 · agent_session/journal.mbt:460。
 openseek（moonbitlang/openseek）：无 hosted tool 支持——web_search 为 client 工具调
