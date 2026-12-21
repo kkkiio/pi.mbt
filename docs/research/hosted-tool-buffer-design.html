@@ -350,7 +350,7 @@ usage / stop_reason（<code>messages.ts:253</code> 仅 id/role/content/providerM
 是把这些字段留在改名后的类型里（保 pi journal 同构），还是学 opencode 移到事件层，
 需要单独拍板——见 §7。</p>
 
-<h3>5.5 产品层现状：opencode 不提供 hosted tool</h3>
+<h3>5.5 opencode 的价值评估：SDK 完整支持，产品选择客户端搜索</h3>
 
 <p>opencode 的 hosted tool 支持只存在于 <b>LLM SDK 层</b>（<code>packages/ai</code>：协议解析、事件词汇、
 工厂函数），<b>产品层（server / agent / TUI）不启用</b>。三条证据：</p>
@@ -368,10 +368,27 @@ usage / stop_reason（<code>messages.ts:253</code> 仅 id/role/content/providerM
       <b>普通 client 工具</b>，执行时各自调自家 HTTP API，完全不经过 hosted 通道。</li>
 </ul>
 
-<p>对 pim 的含义：opencode 的立场是<b>"管道层做对，产品不启用"</b>——hosted 的协议解析、事件、回放
-（§5.1-5.3）都是真实维护的代码，但产品级搜索能力走客户端插件。pim 现状与此同构
-（<code>responses.mbt</code> 在解析 hosted item，启用面未做）：
-<b>方案 A/B 研究的管道层设计与"要不要做启用面"是两个独立决策</b>，后者可以像 opencode 一样长期不启用。</p>
+<p>这个选择的含义不在"产品和 SDK 分层"，而在<b>它是对 hosted tool 价值的一次完整评估</b>——
+opencode 手握全功能的 hosted 管道（§5.1-5.3 都是真实维护的代码），评估后仍把产品级搜索交给了客户端插件。
+评估结果从代码里可读出两条：</p>
+
+<ul>
+  <li><b>覆盖面</b>（证据）：<code>packages/ai</code> 约 78 个 provider 条目，hosted web search 只在少数协议上可用
+      （openai / xai / anthropic / alibaba / meta 等），<code>deepseek.ts</code> 无任何 hosted 支持；
+      客户端插件注册一个对所有模型一致的通用 <code>web_search</code> 工具。多 provider 产品的搜索必须
+      model-agnostic，hosted 做不到。</li>
+  <li><b>引擎选择与成本</b>（由插件设计推得）：5 个可替换搜索后端、用户自带 API key
+      （插件声明 <code>env: "…_API_KEY"</code>）；hosted 是按调用计费的黑盒
+      （<code>web_search_requests</code> 进 usage），引擎、价格、额度都不可控。</li>
+</ul>
+
+<p>反过来，hosted 的价值区间也清楚：零配置（无 key、无工具描述、无渲染逻辑，provider 全包）+
+训练出的浏览循环（§2.2：搜索 → 开页 → 页内找，页面上下文加密回放）。这对"模型即产品"的
+chat/QA 场景强；对多 provider 编码 agent 弱。</p>
+
+<p><b>pim 的处境同构</b>：主力 provider DeepSeek 无 hosted 搜索（openseek 证据：其搜索是 standalone
+HTTP API），pim 的管道层（<code>responses.mbt</code> 解析）接得住吐 hosted item 的 provider 即可，
+启用面的价值评估大概率与 opencode 落在同一个结论上。</p>
 
 <h2 id="cmp">6. 对照</h2>
 
