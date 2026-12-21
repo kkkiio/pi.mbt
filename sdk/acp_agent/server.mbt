@@ -205,6 +205,7 @@ async fn replay_history(
               )
             }
             @agent_loop.GenerationMessageContent::HostedToolResult(result) => {
+              open_tools.remove(result.tool_call_id)
               let failed = result.result is { "status": String("failed"), .. }
               context.session_update(
                 tool_call_update(
