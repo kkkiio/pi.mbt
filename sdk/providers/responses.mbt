@@ -395,6 +395,37 @@ fn merge_terminal_output(
 }
 
 ///|
+/// Shift every slot's content index at or past `from` up by one, keeping
+/// slot lookups valid after a mid-buffer content insert.
+fn bump_slot_indices(
+  slots : Map[Int32, ResponsesOutputSlot],
+  from : Int32,
+) -> Unit {
+  fn shift(index : Int32) -> Int32 {
+    if index >= from {
+      index + 1
+    } else {
+      index
+    }
+  }
+  let bumped : Map[Int32, ResponsesOutputSlot] = Map([])
+  for output_index, slot in slots {
+    bumped[output_index] = match slot {
+      Thinking(index) => Thinking(shift(index))
+      Text(index) => Text(shift(index))
+      FunctionCall(index, arguments) => FunctionCall(shift(index), arguments)
+      CustomToolCall(index, input, input_property) =>
+        CustomToolCall(shift(index), input, input_property)
+      HostedTool(index) => HostedTool(shift(index))
+    }
+  }
+  slots.clear()
+  for output_index, slot in bumped {
+    slots[output_index] = slot
+  }
+}
+
+///|
 fn parse_sse_event(
   event : StringView,
   data : StringView,
@@ -757,6 +788,7 @@ fn parse_sse_event(
               slots.remove(output_index)
               let result_index = call_index + 1
               acc.insert(result_index, hosted_result_block(item_json, call))
+              bump_slot_indices(slots, result_index)
               let events : Array[@agent_loop.GenerationEvent] = []
               if !had_slot {
                 events.push(

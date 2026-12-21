@@ -93,3 +93,76 @@ async test "deepseek hosted web search streams execution events" {
     fail("expected both hosted pairs (one streamed, one terminal-only)")
   }
 }
+
+///|
+/// A hosted done event arriving after another item already started must
+/// not corrupt that item's slot: inserting the result part shifts the
+/// buffer, so the remaining slot indices are rebased and text deltas keep
+/// landing on the text block.
+async test "late hosted done does not corrupt concurrent text slots" {
+  let response =
+    #|event: response.created
+    #|data: {"type":"response.created","response":{"id":"resp_late","status":"in_progress","output":[],"usage":null}}
+    #|
+    #|event: response.output_item.added
+    #|data: {"type":"response.output_item.added","output_index":0,"item":{"type":"web_search_call","id":"ws_late_0","status":"in_progress","kind":"deep_search","action":{"type":"search","queries":["late"]}}}
+    #|
+    #|event: response.web_search_call.searching
+    #|data: {"type":"response.web_search_call.searching","item_id":"ws_late_0","output_index":0}
+    #|
+    #|event: response.output_item.added
+    #|data: {"type":"response.output_item.added","output_index":1,"item":{"type":"message","id":"msg_late","role":"assistant","status":"in_progress","content":[]}}
+    #|
+    #|event: response.output_text.delta
+    #|data: {"type":"response.output_text.delta","item_id":"msg_late","output_index":1,"content_index":0,"delta":"hi"}
+    #|
+    #|event: response.output_item.done
+    #|data: {"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"ws_late_0","status":"completed","kind":"deep_search","action":{"type":"search","queries":["late"],"sources":[{"type":"url","url":"https://example.com","title":"Example"}]}}}
+    #|
+    #|event: response.output_item.done
+    #|data: {"type":"response.output_item.done","output_index":1,"item":{"type":"message","id":"msg_late","role":"assistant","status":"completed","content":[{"type":"output_text","text":"hi","annotations":[]}]}}
+    #|
+    #|event: response.completed
+    #|data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"web_search_call","id":"ws_late_0","status":"completed","kind":"deep_search","action":{"type":"search","queries":["late"],"sources":[{"type":"url","url":"https://example.com","title":"Example"}]}},{"type":"message","id":"msg_late","role":"assistant","status":"completed","content":[{"type":"output_text","text":"hi","annotations":[]}]}],"usage":{"input_tokens":3,"output_tokens":2,"total_tokens":5}}}
+    #|
+  let events : Array[String] = []
+  let reply = @providers.read_responses_sse_stream(
+    @io.MemoryReader::MemoryReader(async fn(w) {
+      w.write(@utf8.encode(response))
+    }),
+    sink=event => {
+      let name = match event {
+        Start(..) => "start"
+        TextStart(..) => "text_start"
+        TextDelta(..) => "text_delta"
+        TextEnd(..) => "text_end"
+        ThinkingStart(..) => "thinking_start"
+        ThinkingDelta(..) => "thinking_delta"
+        ThinkingEnd(..) => "thinking_end"
+        ToolCallStart(..) => "toolcall_start"
+        ToolCallDelta(..) => "toolcall_delta"
+        ToolCallEnd(..) => "toolcall_end"
+        HostedToolExecutionStart(..) => "hosted_start"
+        HostedToolExecutionUpdate(..) => "hosted_update"
+        HostedToolExecutionEnd(..) => "hosted_end"
+      }
+      events.push(name)
+    },
+    api="openai-responses",
+    provider="deepseek",
+    model="deepseek-v4-flash",
+    now=() => 1741290958000,
+  )
+  assert_eq(events, [
+    "start", "toolcall_start", "hosted_start", "hosted_update", "text_start", "text_delta",
+    "toolcall_end", "hosted_end", "text_end",
+  ])
+  guard reply.content
+    is [
+      ToolCall({ id: "ws_late_0", name: "web_search", .. }, ..),
+      HostedToolResult({ tool_call_id: "ws_late_0", .. }),
+      Text("hi", ..),
+    ] else {
+    fail("expected the hosted pair followed by the intact text block")
+  }
+}

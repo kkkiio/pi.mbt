@@ -14,6 +14,14 @@ const search = {
     sources: [{ type: "url", url: "https://example.com", title: "Example" }],
   },
 };
+const late = {
+  type: "web_search_call", id: "ws_acp_late", status: "completed", kind: "deep_search",
+  action: { type: "open_page", url: "https://example.com/page" },
+};
+const orphan = {
+  type: "web_search_call", id: "ws_acp_orphan", status: "completed", kind: "deep_search",
+  action: { type: "search", queries: ["orphan"], sources: [] },
+};
 const message = {
   type: "message", id: "msg_acp_hosted", role: "assistant", status: "completed",
   content: [{ type: "output_text", text: "hosted-acp-answer", annotations: [] }],
@@ -40,13 +48,20 @@ const server = http.createServer((req, res) => {
         ["response.output_item.done", { output_index: 0, item: search }],
         ["response.output_item.added", {
           output_index: 1,
+          item: { ...orphan, status: "in_progress", action: { type: "search", queries: ["orphan"] } },
+        }],
+        ["response.web_search_call.in_progress", { output_index: 1 }],
+        ["response.output_item.added", {
+          output_index: 2,
           item: { ...message, content: [], status: "in_progress" },
         }],
         ...Array.from(message.content[0].text, delta =>
-          ["response.output_text.delta", { output_index: 1, delta }]),
-        ["response.output_item.done", { output_index: 1, item: message }],
+          ["response.output_text.delta", { output_index: 2, delta }]),
+        ["response.output_item.done", { output_index: 2, item: message }],
         ["response.completed", { response: {
-          status: "completed", output: [search, message], error: null, incomplete_details: null,
+          status: "completed",
+          output: [search, late, orphan, message],
+          error: null, incomplete_details: null,
           usage: { input_tokens: 10, output_tokens: 4, total_tokens: 14 },
         } }],
       ]));
@@ -154,11 +169,17 @@ try {
   );
   const updates = client.updates(session.sessionId);
   assert.ok(updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "in_progress"));
-  const done = updates.find(u =>
-    u.sessionUpdate === "tool_call_update" && u.status === "completed");
-  assert.ok(done, "hosted call must complete live");
-  assert.equal(done.rawOutput.type, "web_search_call");
-  assert.ok(!updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "failed"));
+  const completedIds = updates
+    .filter(u => u.sessionUpdate === "tool_call_update" && u.status === "completed")
+    .map(u => u.toolCallId);
+  for (const id of ["ws_acp", "ws_acp_late", "ws_acp_orphan"]) {
+    assert.ok(completedIds.includes(id), `hosted call ${id} must complete live`);
+  }
+  assert.ok(updates
+    .filter(u => u.sessionUpdate === "tool_call_update" && u.status === "completed")
+    .every(u => u.rawOutput?.type === "web_search_call"));
+  assert.ok(!updates.some(u => u.sessionUpdate === "tool_call_update" && u.status === "failed"),
+    "no hosted call may end failed when the final message carries results");
   const chunks = updates.filter(u => u.sessionUpdate === "agent_message_chunk");
   assert.equal(chunks.map(u => u.content.text).join(""), "hosted-acp-answer");
   await client.close();
@@ -175,11 +196,12 @@ try {
     replayFrom: { type: "start" },
   });
   const replayed = resumed.updates(session.sessionId);
-  assert.ok(replayed.some(u =>
-    u.sessionUpdate === "tool_call_update" &&
-    u.status === "completed" &&
-    u.rawOutput?.type === "web_search_call"),
-    "replayed hosted call must end completed with its verbatim item");
+  const replayedCompleted = replayed
+    .filter(u => u.sessionUpdate === "tool_call_update" && u.status === "completed")
+    .map(u => u.toolCallId);
+  for (const id of ["ws_acp", "ws_acp_late", "ws_acp_orphan"]) {
+    assert.ok(replayedCompleted.includes(id), `replayed hosted call ${id} must be completed`);
+  }
   assert.ok(!replayed.some(u => u.sessionUpdate === "tool_call_update" && u.status === "failed"),
     "replayed hosted call must not be marked failed by the open-tool cleanup");
   await resumed.close();

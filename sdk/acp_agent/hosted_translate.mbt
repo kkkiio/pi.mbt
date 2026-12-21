@@ -1,4 +1,24 @@
 ///|
+/// Mark a tool call completed and drop its content-index translations,
+/// keeping the entry so end-of-turn reconciliation can tell streamed
+/// completions from pairs the stream never announced.
+fn AcpSession::complete_tool(self : AcpSession, id : String) -> Unit {
+  match self.translation.tools.get(id) {
+    Some(tool) => tool.completed = true
+    None => ()
+  }
+  let stale : Array[Int32] = []
+  for index, tool_id in self.translation.by_content {
+    if tool_id == id {
+      stale.push(index)
+    }
+  }
+  for index in stale {
+    self.translation.by_content.remove(index)
+  }
+}
+
+///|
 /// Announce a hosted call as an in-progress ACP tool call: the provider is
 /// already executing it, so it skips the pending stage.
 async fn AcpSession::on_hosted_execution_start(
@@ -89,5 +109,5 @@ async fn AcpSession::on_hosted_execution_end(
       raw_output=@acp_v2.Patch::PatchSet(result.result),
     ),
   )
-  self.remove_tool(id)
+  self.complete_tool(id)
 }

@@ -475,8 +475,41 @@ async fn AcpSession::handle_assistant_end(
     @agent_loop.StopReason::Aborted => ()
     _ => self.last_error = None
   }
-  for content in message.content {
+  for i, content in message.content {
     match content {
+      @agent_loop.GenerationMessageContent::ToolCall(call, ..) if call.provider_executed => {
+        // Hosted pairs the stream never completed (terminal-only items, or
+        // a done event that never arrived): reconcile them here so live
+        // clients see what the journal will replay.
+        let tool = self.find_or_create_tool(call.id, call.name)
+        if !tool.completed {
+          if !tool.announced {
+            tool.announced = true
+            self.send_update(
+              context,
+              tool_call_update(
+                call.id,
+                title=@acp_v2.Patch::PatchSet(
+                  tool_title(call.name, Some(call.arguments)),
+                ),
+                kind=@acp_v2.Patch::PatchSet(tool_kind(call.name)),
+                status=@acp_v2.Patch::PatchSet(
+                  @acp_v2.ToolCallStatus::ToolPending,
+                ),
+                content=@acp_v2.Patch::PatchOmit,
+                raw_input=@acp_v2.Patch::PatchSet(call.arguments),
+                raw_output=@acp_v2.Patch::PatchOmit,
+              ),
+            )
+          }
+          if i + 1 < message.content.length() &&
+            message.content[i + 1]
+            is @agent_loop.GenerationMessageContent::HostedToolResult(result) &&
+            result.tool_call_id == call.id {
+            self.on_hosted_execution_end(context, result)
+          }
+        }
+      }
       @agent_loop.GenerationMessageContent::ToolCall(call, ..) if !call.provider_executed =>
         if !self.translation.tools.contains(call.id) {
           let tool = self.find_or_create_tool(call.id, call.name)
