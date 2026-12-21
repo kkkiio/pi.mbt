@@ -25,12 +25,14 @@ Paris
 
 ```mooncram
 $ moon run --target native cmd/pim -- --mode json -p "Use the bash tool to run exactly: echo pim-cram. Then respond with only the command output." 2>/dev/null \
->   | moon run --target native -e 'import {
+>   | moon run --target native -e='----
+>   import {
 >   "moonbitlang/jsonl@0.2.1",
 >   "moonbitlang/async",
-> }
+>   }
+> ----
 >
-> async fn main {
+>   async fn main {
 >   let mut used_bash = false
 >   let mut bash_output_seen = false
 >   let mut user_timestamp_seen = false
@@ -59,4 +61,44 @@ $ moon run --target native cmd/pim -- --mode json -p "Use the bash tool to run e
 used_bash=true
 bash_output_seen=true
 user_timestamp_seen=true
+```
+
+## Watching The Agent Use Hosted Web Search
+
+Hosted tools execute provider-side, so their progress arrives as
+`hosted_tool_execution_*` update events rather than `tool_execution_*`. With
+local tools disabled the model must use the hosted `web_search`, and the
+assertions are content-independent: the execution bracket and the verbatim
+result item shape.
+
+```mooncram
+$ moon run --target native cmd/pim -- --tools web_search --mode json -p "What is the MoonBit programming language? Use the web_search tool to check, then answer in one sentence." 2>/dev/null \
+>   | moon run --target native -e='----
+>   import {
+>   "moonbitlang/jsonl@0.2.1",
+>   "moonbitlang/async",
+>   }
+> ----
+>
+>   async fn main {
+>   let mut hosted_start_seen = false
+>   let mut hosted_end_seen = false
+>   let mut verbatim_item_seen = false
+>   for value in @jsonl.read_stdin() {
+>     if value is { "type": String("message_update"), "assistantMessageEvent": { "type": String("hosted_tool_execution_start"), "toolName": String("web_search"), .. }, .. } {
+>       hosted_start_seen = true
+>     }
+>     if value is { "type": String("message_update"), "assistantMessageEvent": { "type": String("hosted_tool_execution_end"), "toolName": String("web_search"), "result": { "type": String("web_search_call"), .. }, .. }, .. } {
+>       hosted_end_seen = true
+>       verbatim_item_seen = true
+>     }
+>   }
+>   println("hosted_start_seen=\{hosted_start_seen}")
+>   println("hosted_end_seen=\{hosted_end_seen}")
+>   println("verbatim_item_seen=\{verbatim_item_seen}")
+> }' 2>/dev/null \
+>   | grep '='
+hosted_start_seen=true
+hosted_end_seen=true
+verbatim_item_seen=true
 ```

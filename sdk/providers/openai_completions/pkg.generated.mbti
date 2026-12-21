@@ -19,7 +19,7 @@ pub(all) struct Chat {
   headers : Map[String, String]
   reasoning_effort : String?
 }
-pub async fn[R : @io.BinaryReader] Chat::read_stream(Self, R, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.AssistantMessage
+pub async fn[R : @io.BinaryReader] Chat::read_stream(Self, R, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
 pub fn Chat::request(Self, @agent_loop.Context) -> @json.Json raise
 pub impl @agent_loop.LLM for Chat
 

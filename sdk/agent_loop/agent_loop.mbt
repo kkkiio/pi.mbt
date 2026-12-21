@@ -34,7 +34,7 @@ pub async fn run_agent_loop(
     let mut turn_started = false
     let mut input_index = 0
     let mut input_started = false
-    let mut assistant : AssistantMessage? = None
+    let mut assistant : GenerationMessage? = None
     let mut assistant_slot : Int32? = None
     let mut assistant_started = false
     let mut assistant_finalized = false
@@ -70,7 +70,7 @@ pub async fn run_agent_loop(
         let message = if assistant_finalized {
           assistant.unwrap()
         } else {
-          let partial = assistant.unwrap_or(AssistantMessage::{
+          let partial = assistant.unwrap_or(GenerationMessage::{
             content: [],
             api: "",
             provider: "",
@@ -184,7 +184,10 @@ pub async fn run_agent_loop(
             | ThinkingEnd(partial~, ..)
             | ToolCallStart(partial~, ..)
             | ToolCallDelta(partial~, ..)
-            | ToolCallEnd(partial~, ..) =>
+            | ToolCallEnd(partial~, ..)
+            | HostedToolExecutionStart(partial~, ..)
+            | HostedToolExecutionUpdate(partial~, ..)
+            | HostedToolExecutionEnd(partial~, ..) =>
               if assistant_slot is Some(index) {
                 assistant = Some(partial)
                 messages[index] = Assistant(partial)
@@ -204,7 +207,7 @@ pub async fn run_agent_loop(
               message.strip_suffix(")").unwrap_or(message).to_owned()
             None => text
           }
-          let partial = assistant.unwrap_or(AssistantMessage::{
+          let partial = assistant.unwrap_or(GenerationMessage::{
             content: [],
             api: "",
             provider: "",
@@ -240,7 +243,8 @@ pub async fn run_agent_loop(
       if !hard_exit {
         tool_calls = message.content.filter_map(content => {
           match content {
-            AssistantMessageContent::ToolCall(call, ..) => Some(call)
+            GenerationMessageContent::ToolCall(call, ..) if !call.provider_executed =>
+              Some(call)
             _ => None
           }
         })

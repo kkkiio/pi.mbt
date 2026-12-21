@@ -58,13 +58,15 @@ fn encode_responses_input(
               input.push(Json(item))
             }
             Thinking(_, signature~) => input.push(signature)
-            HostedToolCall(_, signature~) =>
+            HostedToolResult(result) =>
               if message.provider == provider &&
-                message.api == "openai-responses" &&
-                signature is { "type": "web_search_call", .. } {
-                input.push(signature)
+                message.api == "openai-responses" {
+                input.push(result.result)
               }
             ToolCall(call, signature~) => {
+              if call.provider_executed {
+                continue
+              }
               guard signature
                 is { "type": String(signature_type), "id": String(item_id), .. } else {
                 fail("Responses tool-call signature is missing type or id")
@@ -137,7 +139,7 @@ fn encode_responses_input(
 
 ///|
 /// Reads a Responses SSE stream inline, delivering each streaming delta to
-/// `sink` and returning the terminal `AssistantMessage` as the function's
+/// `sink` and returning the terminal `GenerationMessage` as the function's
 /// result. There is no background task: the caller's task drives the whole
 /// stream, and closing the reader cancels it.
 pub async fn[R : @io.BinaryReader] read_responses_sse_stream(
@@ -148,13 +150,13 @@ pub async fn[R : @io.BinaryReader] read_responses_sse_stream(
   model~ : String,
   custom_tool_input_properties~ : Map[String, String] = Map([]),
   now~ : () -> UInt64 = @env.now,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   let idle_timeout_ms : Int32 = 120_000
   let started_at = now()
   let data_lines : Array[StringView] = []
-  let acc : Array[@agent_loop.AssistantMessageContent] = []
+  let acc : Array[@agent_loop.GenerationMessageContent] = []
   let slots : Map[Int32, ResponsesOutputSlot] = Map([])
-  let final_message : @agent_loop.AssistantMessage = for ;; {
+  let final_message : @agent_loop.GenerationMessage = for ;; {
     let raced : Race = @async.any([
       async fn() { read_until_task(reader) },
       async fn() { idle_timeout_task(idle_timeout_ms) },
@@ -244,14 +246,14 @@ priv enum ResponsesOutputSlot {
 async fn flush_sse_event(
   data_lines : Array[StringView],
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-  acc : Array[@agent_loop.AssistantMessageContent],
+  acc : Array[@agent_loop.GenerationMessageContent],
   slots : Map[Int32, ResponsesOutputSlot],
   custom_tool_input_properties : Map[String, String],
   api~ : String,
   provider~ : String,
   model~ : String,
   started_at : UInt64,
-) -> @agent_loop.AssistantMessage? {
+) -> @agent_loop.GenerationMessage? {
   if data_lines.length() == 0 {
     return None
   }
@@ -285,11 +287,13 @@ async fn flush_sse_event(
     is Some(outcome) else {
     return None
   }
-  // Streaming deltas go to the sink; the terminal AssistantMessage is the
+  // Streaming deltas go to the sink; the terminal GenerationMessage is the
   // caller's return value, not a callback event.
   match outcome {
-    SseOutcome::Delta(evt) => {
-      sink(evt)
+    SseOutcome::Delta(events) => {
+      for evt in events {
+        sink(evt)
+      }
       None
     }
     SseOutcome::Terminal(message) => Some(message)
@@ -297,16 +301,17 @@ async fn flush_sse_event(
 }
 
 ///|
-/// Parsed outcome of one Responses SSE event: either a streaming delta for
-/// the sink, or the terminal `AssistantMessage` that ends the turn.
+/// Parsed outcome of one Responses SSE event: zero or more streaming
+/// deltas for the sink (hosted items emit several at once), or the terminal
+/// `GenerationMessage` that ends the turn.
 priv enum SseOutcome {
-  Delta(@agent_loop.GenerationEvent)
-  Terminal(@agent_loop.AssistantMessage)
+  Delta(Array[@agent_loop.GenerationEvent])
+  Terminal(@agent_loop.GenerationMessage)
 }
 
 ///|
 fn sse_delta(evt : @agent_loop.GenerationEvent) -> SseOutcome? {
-  Some(SseOutcome::Delta(evt))
+  Some(SseOutcome::Delta([evt]))
 }
 
 ///|
@@ -324,7 +329,7 @@ fn responses_text_replay_item(item : Json) -> Json? {
 
 ///|
 fn merge_terminal_output(
-  content : Array[@agent_loop.AssistantMessageContent],
+  content : Array[@agent_loop.GenerationMessageContent],
   output : Array[Json],
 ) -> Unit {
   let mut next_content_index = content.length()
@@ -339,8 +344,8 @@ fn merge_terminal_output(
       let signature = match block {
         Text(_, signature~)
         | Thinking(_, signature~)
-        | ToolCall(_, signature~)
-        | HostedToolCall(_, signature~) => signature
+        | ToolCall(_, signature~) => signature
+        HostedToolResult(_) => null
       }
       signature is { "id": String(block_id), .. } && block_id == id
     })
@@ -354,17 +359,36 @@ fn merge_terminal_output(
             if responses_text_replay_item(item) is Some(signature) {
               content[position] = Text(text, signature~)
             }
-          ("web_search_call", HostedToolCall(_, ..)) =>
-            if decode_hosted_tool_call(item) is Some(block) {
-              content[position] = block
+          ("web_search_call", _) =>
+            if content[position] is ToolCall(hosted, ..) &&
+              hosted.provider_executed {
+              if decode_hosted_call(item) is Some(final_call) {
+                content[position] = hosted_call_block(final_call)
+                let result : @agent_loop.HostedToolResult = {
+                  tool_call_id: id,
+                  tool_name: final_call.name,
+                  result: item,
+                }
+                match
+                  content.search_by(block => {
+                    block is HostedToolResult(r) && r.tool_call_id == id
+                  }) {
+                  Some(result_index) =>
+                    content[result_index] = HostedToolResult(result)
+                  None => content.insert(position + 1, HostedToolResult(result))
+                }
+              }
             }
           _ => ()
         }
       }
       None =>
-        if kind == "web_search_call" &&
-          decode_hosted_tool_call(item) is Some(block) {
-          content.insert(next_content_index, block)
+        if kind == "web_search_call" && decode_hosted_call(item) is Some(call) {
+          content.insert(next_content_index, hosted_call_block(call))
+          content.insert(
+            next_content_index + 1,
+            hosted_result_block(item, call),
+          )
         }
     }
   }
@@ -374,7 +398,7 @@ fn merge_terminal_output(
 fn parse_sse_event(
   event : StringView,
   data : StringView,
-  acc : Array[@agent_loop.AssistantMessageContent],
+  acc : Array[@agent_loop.GenerationMessageContent],
   slots : Map[Int32, ResponsesOutputSlot],
   custom_tool_input_properties~ : Map[String, String] = Map([]),
   api~ : String,
@@ -387,7 +411,7 @@ fn parse_sse_event(
   // stream start is already set; `stop_reason` stays `Pending` and `usage`
   // stays `None` until the terminal event. `content` aliases `acc`, matching
   // pi's model where the partial message grows as deltas arrive.
-  let in_flight = () => @agent_loop.AssistantMessage::{
+  let in_flight = () => @agent_loop.GenerationMessage::{
     content: acc,
     api,
     provider,
@@ -423,7 +447,7 @@ fn parse_sse_event(
         "reasoning" => {
           let item : ResponseReasoningItem = @json.from_json(item_json)
           acc.push(
-            @agent_loop.AssistantMessageContent::Thinking(
+            @agent_loop.GenerationMessageContent::Thinking(
               (if item.content is Some(parts) { parts } else { item.summary })
               .iter()
               .map(p => p.text)
@@ -451,7 +475,7 @@ fn parse_sse_event(
             None => { "type": "message", "id": item.id }
           }
           acc.push(
-            @agent_loop.AssistantMessageContent::Text(
+            @agent_loop.GenerationMessageContent::Text(
               text.to_string(),
               signature~,
             ),
@@ -459,21 +483,33 @@ fn parse_sse_event(
           slots[output_index] = Text(content_index)
           sse_delta(@agent_loop.TextStart(content_index~, partial=in_flight()))
         }
-        "web_search_call" => {
-          if decode_hosted_tool_call(item_json) is Some(block) {
-            acc.push(block)
-            slots[output_index] = HostedTool(content_index)
+        "web_search_call" =>
+          match decode_hosted_call(item_json) {
+            Some(call) => {
+              acc.push(hosted_call_block(call))
+              slots[output_index] = HostedTool(content_index)
+              Some(
+                SseOutcome::Delta([
+                  @agent_loop.ToolCallStart(content_index~, partial=in_flight()),
+                  @agent_loop.HostedToolExecutionStart(
+                    content_index~,
+                    tool_call=call,
+                    partial=in_flight(),
+                  ),
+                ]),
+              )
+            }
+            None => None
           }
-          None
-        }
         "function_call" => {
           let item : ResponseFunctionToolCall = @json.from_json(item_json)
           acc.push(
-            @agent_loop.AssistantMessageContent::ToolCall(
+            @agent_loop.GenerationMessageContent::ToolCall(
               {
                 id: item.call_id,
                 name: item.name,
                 arguments: Json::empty_object(),
+                provider_executed: false,
               },
               signature={ "type": "function_call", "id": item.id },
             ),
@@ -491,11 +527,12 @@ fn parse_sse_event(
           let arguments : Map[String, String] = Map([])
           arguments[input_property] = item.input
           acc.push(
-            @agent_loop.AssistantMessageContent::ToolCall(
+            @agent_loop.GenerationMessageContent::ToolCall(
               {
                 id: item.call_id,
                 name: item.name,
                 arguments: @json.to_json(arguments),
+                provider_executed: false,
               },
               signature={
                 "type": "custom_tool_call",
@@ -524,10 +561,10 @@ fn parse_sse_event(
         return None
       }
       guard acc[content_index]
-        is @agent_loop.AssistantMessageContent::Thinking(current, signature~) else {
+        is @agent_loop.GenerationMessageContent::Thinking(current, signature~) else {
         return None
       }
-      acc[content_index] = @agent_loop.AssistantMessageContent::Thinking(
+      acc[content_index] = @agent_loop.GenerationMessageContent::Thinking(
         current + delta,
         signature~,
       )
@@ -542,10 +579,10 @@ fn parse_sse_event(
         return None
       }
       guard acc[content_index]
-        is @agent_loop.AssistantMessageContent::Thinking(current, signature~) else {
+        is @agent_loop.GenerationMessageContent::Thinking(current, signature~) else {
         return None
       }
-      acc[content_index] = @agent_loop.AssistantMessageContent::Thinking(
+      acc[content_index] = @agent_loop.GenerationMessageContent::Thinking(
         current + "\n\n",
         signature~,
       )
@@ -565,10 +602,10 @@ fn parse_sse_event(
         return None
       }
       guard acc[content_index]
-        is @agent_loop.AssistantMessageContent::Text(current, signature~) else {
+        is @agent_loop.GenerationMessageContent::Text(current, signature~) else {
         return None
       }
-      acc[content_index] = @agent_loop.AssistantMessageContent::Text(
+      acc[content_index] = @agent_loop.GenerationMessageContent::Text(
         current + delta,
         signature~,
       )
@@ -598,18 +635,19 @@ fn parse_sse_event(
         return None
       }
       guard acc[content_index]
-        is @agent_loop.AssistantMessageContent::ToolCall(tool_call, signature~) else {
+        is @agent_loop.GenerationMessageContent::ToolCall(tool_call, signature~) else {
         return None
       }
       let input = current + delta
       slots[output_index] = CustomToolCall(content_index, input, input_property)
       let arguments : Map[String, String] = Map([])
       arguments[input_property] = input
-      acc[content_index] = @agent_loop.AssistantMessageContent::ToolCall(
+      acc[content_index] = @agent_loop.GenerationMessageContent::ToolCall(
         {
           id: tool_call.id,
           name: tool_call.name,
           arguments: @json.to_json(arguments),
+          provider_executed: false,
         },
         signature~,
       )
@@ -643,13 +681,13 @@ fn parse_sse_event(
           }
           let final_text = if text.is_empty() {
             match acc[content_index] {
-              @agent_loop.AssistantMessageContent::Thinking(value, ..) => value
+              @agent_loop.GenerationMessageContent::Thinking(value, ..) => value
               _ => ""
             }
           } else {
             text.to_string()
           }
-          acc[content_index] = @agent_loop.AssistantMessageContent::Thinking(
+          acc[content_index] = @agent_loop.GenerationMessageContent::Thinking(
             final_text,
             signature=item_json,
           )
@@ -674,7 +712,7 @@ fn parse_sse_event(
           }
           let final_text = if text.is_empty() {
             match acc[content_index] {
-              @agent_loop.AssistantMessageContent::Text(value, ..) => value
+              @agent_loop.GenerationMessageContent::Text(value, ..) => value
               _ => ""
             }
           } else {
@@ -689,7 +727,7 @@ fn parse_sse_event(
                 None => { "type": "message", "id": item.id }
               }
           }
-          acc[content_index] = @agent_loop.AssistantMessageContent::Text(
+          acc[content_index] = @agent_loop.GenerationMessageContent::Text(
             final_text,
             signature~,
           )
@@ -702,20 +740,59 @@ fn parse_sse_event(
             ),
           )
         }
-        ("web_search_call", _) => {
-          if decode_hosted_tool_call(item_json) is Some(block) {
-            match slots.get(output_index) {
-              Some(HostedTool(content_index)) => acc[content_index] = block
-              _ => acc.push(block)
+        ("web_search_call", _) =>
+          match decode_hosted_call(item_json) {
+            Some(call) => {
+              let had_slot = slots.get(output_index) is Some(_)
+              let call_index : Int32 = match slots.get(output_index) {
+                Some(HostedTool(content_index)) => {
+                  acc[content_index] = hosted_call_block(call)
+                  content_index
+                }
+                _ => {
+                  acc.push(hosted_call_block(call))
+                  acc.length() - 1
+                }
+              }
+              slots.remove(output_index)
+              let result_index = call_index + 1
+              acc.insert(result_index, hosted_result_block(item_json, call))
+              let events : Array[@agent_loop.GenerationEvent] = []
+              if !had_slot {
+                events.push(
+                  @agent_loop.HostedToolExecutionStart(
+                    content_index=call_index,
+                    tool_call=call,
+                    partial=in_flight(),
+                  ),
+                )
+              }
+              events.push(
+                @agent_loop.ToolCallEnd(
+                  content_index=call_index,
+                  tool_call=call,
+                  partial=in_flight(),
+                ),
+              )
+              events.push(
+                @agent_loop.HostedToolExecutionEnd(
+                  content_index=result_index,
+                  result={
+                    tool_call_id: call.id,
+                    tool_name: call.name,
+                    result: item_json,
+                  },
+                  partial=in_flight(),
+                ),
+              )
+              Some(SseOutcome::Delta(events))
             }
+            None => None
           }
-          slots.remove(output_index)
-          None
-        }
         ("function_call", Some(FunctionCall(content_index, _))) => {
           let item : ResponseFunctionToolCall = @json.from_json(item_json)
           guard acc[content_index]
-            is @agent_loop.AssistantMessageContent::ToolCall(tool_call, ..) else {
+            is @agent_loop.GenerationMessageContent::ToolCall(tool_call, ..) else {
             fail("Function call output slot has invalid content")
           }
           let arguments = item.arguments
@@ -728,8 +805,9 @@ fn parse_sse_event(
             id: tool_call.id,
             name: tool_call.name,
             arguments: parsed_arguments,
+            provider_executed: false,
           }
-          acc[content_index] = @agent_loop.AssistantMessageContent::ToolCall(
+          acc[content_index] = @agent_loop.GenerationMessageContent::ToolCall(
             final_tool_call,
             signature={ "type": "function_call", "id": item.id },
           )
@@ -748,7 +826,7 @@ fn parse_sse_event(
         ) => {
           let item : ResponseCustomToolCall = @json.from_json(item_json)
           guard acc[content_index]
-            is @agent_loop.AssistantMessageContent::ToolCall(tool_call, ..) else {
+            is @agent_loop.GenerationMessageContent::ToolCall(tool_call, ..) else {
             fail("Custom tool call output slot has invalid content")
           }
           let arguments : Map[String, String] = Map([])
@@ -757,8 +835,9 @@ fn parse_sse_event(
             id: tool_call.id,
             name: tool_call.name,
             arguments: @json.to_json(arguments),
+            provider_executed: false,
           }
-          acc[content_index] = @agent_loop.AssistantMessageContent::ToolCall(
+          acc[content_index] = @agent_loop.GenerationMessageContent::ToolCall(
             final_tool_call,
             signature={
               "type": "custom_tool_call",
@@ -834,7 +913,8 @@ fn parse_sse_event(
         None => None
       }
       let has_tool_call = acc.any(content => {
-        content is @agent_loop.AssistantMessageContent::ToolCall(_, ..)
+        content is @agent_loop.GenerationMessageContent::ToolCall(call, ..) &&
+        !call.provider_executed
       })
       if status == "completed" {
         let stop_reason = if has_tool_call {
@@ -917,6 +997,25 @@ fn parse_sse_event(
         }),
       )
     }
-    _ => None
+    _ =>
+      match event.split_once("response.web_search_call.") {
+        Some((_, state)) =>
+          if json is { "output_index": Number(output_index, ..), .. } {
+            match slots.get(output_index.to_int()) {
+              Some(HostedTool(content_index)) =>
+                sse_delta(
+                  @agent_loop.HostedToolExecutionUpdate(
+                    content_index~,
+                    state=Json(state.to_owned()),
+                    partial=in_flight(),
+                  ),
+                )
+              _ => None
+            }
+          } else {
+            None
+          }
+        None => None
+      }
   }
 }

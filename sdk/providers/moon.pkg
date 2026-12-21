@@ -8,6 +8,12 @@ import {
   "moonbitlang/core/async",
 }
 
+import {
+  "KKKIIO/pi/sdk/xfs",
+} for "test"
+
+supported_targets = "+native+js"
+
 options(
   targets: { "deepseek_abort_js_test.mbt": [ "js" ] },
   "allow-experimental-packages": [

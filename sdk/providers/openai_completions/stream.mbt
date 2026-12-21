@@ -11,13 +11,13 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
   self : Chat,
   reader : R,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
-  let content : Array[@agent_loop.AssistantMessageContent] = []
+) -> @agent_loop.GenerationMessage {
+  let content : Array[@agent_loop.GenerationMessageContent] = []
   let calls : Map[Int32, Call] = Map([])
   let start = @env.now()
   let mut usage : @agent_loop.Usage? = None
   let mut reason : @agent_loop.StopReason = Pending
-  fn partial() -> @agent_loop.AssistantMessage {
+  fn partial() -> @agent_loop.GenerationMessage {
     {
       content: content.copy(),
       api: "openai-completions",
@@ -142,7 +142,10 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
               args: StringBuilder(),
             }
             content.push(
-              ToolCall({ id: "", name: "", arguments: {}, }, signature=null),
+              ToolCall(
+                { id: "", name: "", arguments: {}, provider_executed: false, },
+                signature=null,
+              ),
             )
           }
           let call = calls[key]
@@ -153,7 +156,12 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
             call.name = name
           }
           content[call.pos] = ToolCall(
-            { id: call.id, name: call.name, arguments: {}, },
+            {
+              id: call.id,
+              name: call.name,
+              arguments: {},
+              provider_executed: false,
+            },
             signature=null,
           )
           if fresh {
@@ -194,7 +202,7 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
       _ => fail("Invalid tool arguments")
     }
     content[c.pos] = ToolCall(
-      { id: c.id, name: c.name, arguments, },
+      { id: c.id, name: c.name, arguments, provider_executed: false, },
       signature=null,
     )
   }

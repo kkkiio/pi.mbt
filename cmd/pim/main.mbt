@@ -661,7 +661,7 @@ async fn main {
                     fatal_message = Some("unexpected tool call in reply")
                     break
                   }
-                  Thinking(_, ..) | HostedToolCall(_, ..) => ()
+                  Thinking(_, ..) | HostedToolResult(_) => ()
                 }
               }
               if fatal_message is None {

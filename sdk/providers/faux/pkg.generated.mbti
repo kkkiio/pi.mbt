@@ -7,13 +7,17 @@ import {
 }
 
 // Values
-pub fn faux_message(Array[@agent_loop.AssistantMessageContent], stop_reason? : @agent_loop.StopReason, error_message? : String?, api? : String, provider? : String, model? : String, timestamp? : UInt64) -> @agent_loop.AssistantMessage
+pub fn faux_hosted_call(String, @json.Json, String) -> @agent_loop.GenerationMessageContent
 
-pub fn faux_text(String) -> @agent_loop.AssistantMessageContent
+pub fn faux_hosted_result(String, String, @json.Json) -> @agent_loop.GenerationMessageContent
 
-pub fn faux_thinking(String) -> @agent_loop.AssistantMessageContent
+pub fn faux_message(Array[@agent_loop.GenerationMessageContent], stop_reason? : @agent_loop.StopReason, error_message? : String?, api? : String, provider? : String, model? : String, timestamp? : UInt64) -> @agent_loop.GenerationMessage
 
-pub fn faux_tool_call(String, @json.Json, id? : String) -> @agent_loop.AssistantMessageContent
+pub fn faux_text(String) -> @agent_loop.GenerationMessageContent
+
+pub fn faux_thinking(String) -> @agent_loop.GenerationMessageContent
+
+pub fn faux_tool_call(String, @json.Json, id? : String) -> @agent_loop.GenerationMessageContent
 
 // Errors
 
@@ -22,16 +26,16 @@ pub struct FauxLLM {
   api : String
   provider : String
   model : String
-  mut responses : Array[@agent_loop.AssistantMessage]
+  mut responses : Array[@agent_loop.GenerationMessage]
   mut cursor : Int32
   chunk_delay_ms : Int32
   chunk_size : Int32
 }
 pub fn FauxLLM::FauxLLM(api? : String, provider? : String, model? : String, chunk_delay_ms? : Int32, chunk_size? : Int32) -> Self
-pub fn FauxLLM::append_responses(Self, ArrayView[@agent_loop.AssistantMessage]) -> Unit
-pub async fn FauxLLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.AssistantMessage
+pub fn FauxLLM::append_responses(Self, ArrayView[@agent_loop.GenerationMessage]) -> Unit
+pub async fn FauxLLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
 pub fn FauxLLM::pending_responses(Self) -> Int32
-pub fn FauxLLM::set_responses(Self, ArrayView[@agent_loop.AssistantMessage]) -> Unit
+pub fn FauxLLM::set_responses(Self, ArrayView[@agent_loop.GenerationMessage]) -> Unit
 pub impl @agent_loop.LLM for FauxLLM
 
 // Type aliases

@@ -168,7 +168,7 @@ async fn replay_history(
       ) =>
         for block in message.content {
           match block {
-            @agent_loop.AssistantMessageContent::Text(text, ..) =>
+            @agent_loop.GenerationMessageContent::Text(text, ..) =>
               if !text.is_empty() {
                 context.session_update(
                   @acp_v2.SessionUpdate::AgentMessageChunk(
@@ -177,7 +177,7 @@ async fn replay_history(
                   ),
                 )
               }
-            @agent_loop.AssistantMessageContent::Thinking(text, ..) =>
+            @agent_loop.GenerationMessageContent::Thinking(text, ..) =>
               if !text.is_empty() {
                 context.session_update(
                   @acp_v2.SessionUpdate::AgentThoughtChunk(
@@ -186,7 +186,7 @@ async fn replay_history(
                   ),
                 )
               }
-            @agent_loop.AssistantMessageContent::ToolCall(call, ..) => {
+            @agent_loop.GenerationMessageContent::ToolCall(call, ..) => {
               open_tools.set(call.id, call)
               context.session_update(
                 tool_call_update(
@@ -204,7 +204,26 @@ async fn replay_history(
                 ),
               )
             }
-            @agent_loop.AssistantMessageContent::HostedToolCall(_, ..) => ()
+            @agent_loop.GenerationMessageContent::HostedToolResult(result) => {
+              let failed = result.result is { "status": String("failed"), .. }
+              context.session_update(
+                tool_call_update(
+                  result.tool_call_id,
+                  title=@acp_v2.Patch::PatchOmit,
+                  kind=@acp_v2.Patch::PatchOmit,
+                  status=@acp_v2.Patch::PatchSet(
+                    if failed {
+                      @acp_v2.ToolCallStatus::ToolFailed
+                    } else {
+                      @acp_v2.ToolCallStatus::ToolCompleted
+                    },
+                  ),
+                  content=@acp_v2.Patch::PatchOmit,
+                  raw_input=@acp_v2.Patch::PatchOmit,
+                  raw_output=@acp_v2.Patch::PatchSet(result.result),
+                ),
+              )
+            }
           }
         }
       @agent_session.SessionEntryContent::Message(

@@ -60,7 +60,7 @@ impl @agent_loop.LLM for AskPromptCapturingLLM with fn generate(
   self : AskPromptCapturingLLM,
   context : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
-) -> @agent_loop.AssistantMessage {
+) -> @agent_loop.GenerationMessage {
   self.prompts.push(context.system_prompt)
   let message = @faux.faux_message([@faux.faux_text("ok")])
   sink(@agent_loop.Start(partial=message))
