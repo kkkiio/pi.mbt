@@ -58,9 +58,9 @@ extend FileWriter with @io.BinaryWriter::{
 
 ///|
 /// A file-backed journal for one writer. Close it after pending appends finish.
-pub struct FileJournal {
-  priv writer : FileWriter
-  priv journal : @jsonl.JsonlSessionJournal[FileWriter]
+struct FileJournal {
+  writer : FileWriter
+  journal : @jsonl.JsonlSessionJournal[FileWriter]
 }
 
 ///|
