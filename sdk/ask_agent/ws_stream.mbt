@@ -4,16 +4,16 @@
 /// the connection; `new_stream` allocates a `WsStream`, a transparent
 /// `@codemode.VmChannel` for `Codemode::execute`: `data` payloads pass through
 /// untouched; `{ "stream_id", "close": true }` ends a stream.
-pub struct WsStreams {
-  priv ws : @websocket.Conn
-  priv mut next_id : Int32
-  priv send_queue : @aqueue.Queue[(Json, Bool)]
-  priv send_slots : @aqueue.Queue[Unit]
-  priv recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
-  priv mut closed : Bool
-  priv mut running : Bool
-  priv mut sending : Bool
-  priv mut ws_closed : Bool
+struct WsStreams {
+  ws : @websocket.Conn
+  mut next_id : Int32
+  send_queue : @aqueue.Queue[(Json, Bool)]
+  send_slots : @aqueue.Queue[Unit]
+  recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
+  mut closed : Bool
+  mut running : Bool
+  mut sending : Bool
+  mut ws_closed : Bool
 }
 
 ///|
@@ -195,13 +195,13 @@ fn WsStreams::close_ws(self : WsStreams) -> Unit {
 /// One stream of a `WsStreams` connection, transparent as a `@codemode.VmChannel`:
 /// `send` wraps `data` in a `{ "stream_id", "data" }` frame; `recv` returns
 /// each `data` payload as-is and raises once the stream closes.
-pub struct WsStream {
-  priv id : Int32
-  priv send_queue : @aqueue.Queue[(Json, Bool)]
-  priv send_slots : @aqueue.Queue[Unit]
-  priv recv_queue : @aqueue.Queue[Json]
-  priv recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
-  priv mut closed : Bool
+struct WsStream {
+  id : Int32
+  send_queue : @aqueue.Queue[(Json, Bool)]
+  send_slots : @aqueue.Queue[Unit]
+  recv_queue : @aqueue.Queue[Json]
+  recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
+  mut closed : Bool
 }
 
 ///|

@@ -23,17 +23,13 @@ pub async fn[X] with_ws_streams(url~ : String, async (WsStreams) -> X) -> X
 // Errors
 
 // Types and methods
-pub struct WsStream {
-  // private fields
-}
+type WsStream
 pub fn WsStream::close(Self) -> Unit
 pub async fn WsStream::recv(Self) -> @json.Json
 pub async fn WsStream::send(Self, @json.Json) -> Unit
 pub impl @codemode.VmChannel for WsStream
 
-pub struct WsStreams {
-  // private fields
-}
+type WsStreams
 pub fn WsStreams::WsStreams(@websocket.Conn) -> Self
 pub fn WsStreams::close(Self) -> Unit
 pub async fn WsStreams::connect(url~ : String) -> Self

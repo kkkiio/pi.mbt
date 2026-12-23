@@ -232,9 +232,9 @@ pub fn create_temp_dir(prefix : String) -> String raise FsError {
 
 ///|
 /// File handle opened for sequential writes.
-pub struct FsFile {
-  priv file : @std_fs.File
-  priv ctrl : @io.BinaryWriterController
+struct FsFile {
+  file : @std_fs.File
+  ctrl : @io.BinaryWriterController
 }
 
 ///|

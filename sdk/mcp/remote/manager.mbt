@@ -15,11 +15,11 @@ fn RemoteConnection::RemoteConnection(
 
 ///|
 /// Connected remote MCP servers and the tools they registered.
-pub struct RemoteMcpManager {
-  priv connections : Array[RemoteConnection]
-  priv bindings : Array[@mcp.McpToolBinding]
-  priv tool_definitions : Array[@tools.ToolDefinition]
-  priv connection_errors : Array[String]
+struct RemoteMcpManager {
+  connections : Array[RemoteConnection]
+  bindings : Array[@mcp.McpToolBinding]
+  tool_definitions : Array[@tools.ToolDefinition]
+  connection_errors : Array[String]
 }
 
 ///|
