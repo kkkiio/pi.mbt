@@ -50,6 +50,20 @@ the stream and queues a close frame for the remote. A nested tool uses native
 cancellation and `defer` for cleanup; necessary asynchronous cleanup may use
 `async.protect_from_cancel`.
 
+## Measurement clock
+
+`Codemode::Codemode` and the codemode tool factories accept `now~`, a
+monotonic millisecond clock used to measure reported durations. It controls
+`CodemodeCall.duration_ms` and, through the tool wrapper, nested-call
+`durationMs` values and the model-facing `Wall time` header. The default is
+`@async.now`.
+
+The injected clock is only a measurement source. It does not control
+`@async.sleep`, execution deadlines, retries, or tool implementations that
+measure their own time, and it does not make script-visible `Date.now` or
+`Math.random` deterministic. Snapshot tests can pass a fixed clock such as
+`now=() => 0L`, or close over a `Ref[Int64]` and advance it explicitly.
+
 ## Nested tool results
 
 What a nested call resolves to follows pi's `toScriptValue`: a tool that

@@ -116,6 +116,77 @@ fn BlockingChannel::BlockingChannel() -> BlockingChannel {
 }
 
 ///|
+priv struct ResultFinishingChannel {
+  inbox : @aqueue.Queue[Json]
+}
+
+///|
+impl @codemode.VmChannel for ResultFinishingChannel with fn send(
+  self : ResultFinishingChannel,
+  data : Json,
+) -> Unit {
+  if data is { "type": "result", .. } {
+    self.inbox.put({ "type": "done", "ok": true, "writes": "[]" })
+  }
+}
+
+///|
+impl @codemode.VmChannel for ResultFinishingChannel with fn recv(
+  self : ResultFinishingChannel,
+) -> Json {
+  self.inbox.get()
+}
+
+///|
+impl @codemode.VmChannel for ResultFinishingChannel with fn close(
+  self : ResultFinishingChannel,
+) -> Unit {
+  self.inbox.close()
+}
+
+///|
+async test "injected clock measures nested call durations" {
+  let channel = ResultFinishingChannel::{
+    inbox: @aqueue.Queue(kind=@aqueue.Unbounded),
+  }
+  let current = Ref(1000L)
+  let codemode = @codemode.Codemode::Codemode(
+    fn() -> &@codemode.VmChannel { channel },
+    tools=[
+      {
+        name: "advance",
+        js_name: None,
+        description: "",
+        input_schema: None,
+        output_schema: None,
+        spread: false,
+        signature: None,
+        execute: _ => {
+          current.val = 2400L
+          Json::null()
+        },
+      },
+    ],
+    timeout_ms=0,
+    now=() => current.val,
+  )
+  channel.inbox.put({
+    "type": "call",
+    "id": 7,
+    "target": "tool",
+    "name": "advance",
+    "args": "{}",
+  })
+  guard codemode.execute("x")
+    is @codemode.CodemodeResult::Ok(
+      calls=[{ name: "advance", status: "ok", duration_ms: 1400, }],
+      ..
+    ) else {
+    fail("unexpected result")
+  }
+}
+
+///|
 async test "cancelling execution propagates and closes the vm" {
   let channel = BlockingChannel::BlockingChannel()
   let started : @aqueue.Queue[Unit] = @aqueue.Queue(kind=@aqueue.Unbounded)

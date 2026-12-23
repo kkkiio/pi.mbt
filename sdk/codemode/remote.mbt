@@ -5,16 +5,20 @@ struct Codemode {
   globals : Map[String, CodemodeTool]
   timeout_ms : Int32
   memory_limit_bytes : Double?
+  now : () -> Int64
 }
 
 ///|
 /// Create a new codemode instance.
+/// `now` returns milliseconds from a monotonic clock and is used only to
+/// measure reported durations; execution deadlines still use async runtime timers.
 pub fn Codemode::Codemode(
   vm_launcher : async () -> &VmChannel,
   tools~ : Array[CodemodeTool] = [],
   globals~ : Array[CodemodeTool] = [],
   timeout_ms~ : Int32 = 300000,
   memory_limit_bytes~ : Double? = Some(256.0 * 1024 * 1024),
+  now~ : () -> Int64 = @async.now,
 ) -> Codemode {
   Codemode::{
     vm_launcher,
@@ -23,6 +27,7 @@ pub fn Codemode::Codemode(
     |> Map::from_iter,
     timeout_ms,
     memory_limit_bytes,
+    now,
   }
 }
 
@@ -81,7 +86,7 @@ pub async fn Codemode::execute(
     let vm = (self.vm_launcher)()
     defer {
       vm.close()
-      let finished_at = @async.now()
+      let finished_at = (self.now)()
       for call in pending.values() {
         if call.record is Some(record) {
           record.duration_ms = (finished_at - call.started_at).to_int()
@@ -263,7 +268,7 @@ async fn Codemode::dispatch_call(
   } else {
     None
   }
-  pending[id] = PendingCall::{ record, started_at: @async.now(), }
+  pending[id] = PendingCall::{ record, started_at: (self.now)(), }
   let reject = async fn(message : String) {
     pending.remove(id)
     if record is Some(record) {
@@ -313,7 +318,7 @@ async fn Codemode::dispatch_call(
           CallOutcome::Resolve(_) => "ok"
           CallOutcome::Reject(_) => "error"
         }
-        record.duration_ms = (@async.now() - call.started_at).to_int()
+        record.duration_ms = ((self.now)() - call.started_at).to_int()
       }
       ignore(
         vm.send(
