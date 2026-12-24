@@ -54,6 +54,11 @@ let mock_stdio_script : String =
   #|            inputSchema: { type: "object", properties: {} },
   #|          },
   #|          {
+  #|            name: "resource",
+  #|            description: "Return resources",
+  #|            inputSchema: { type: "object", properties: {} },
+  #|          },
+  #|          {
   #|            name: "a-b",
   #|            description: "dash",
   #|            inputSchema: { type: "object", properties: {} },
@@ -102,6 +107,33 @@ let mock_stdio_script : String =
   #|        id: msg.id,
   #|        result: {
   #|          content: [{ type: "image", data: "aGk=", mimeType: "image/png" }],
+  #|          isError: false,
+  #|        },
+  #|      });
+  #|    } else if (name === "resource") {
+  #|      send({
+  #|        jsonrpc: "2.0",
+  #|        id: msg.id,
+  #|        result: {
+  #|          content: [
+  #|            {
+  #|              type: "resource",
+  #|              resource: {
+  #|                uri: "file:///tmp/note.txt",
+  #|                name: "note.txt",
+  #|                text: "hello",
+  #|              },
+  #|            },
+  #|            {
+  #|              type: "resource",
+  #|              resource: {
+  #|                uri: "file:///tmp/chart.png",
+  #|                name: "chart.png",
+  #|                blob: "aGk=",
+  #|                mimeType: "image/png",
+  #|              },
+  #|            },
+  #|          ],
   #|          isError: false,
   #|        },
   #|      });
@@ -205,7 +237,7 @@ async test "mcp stdio connects lists tools calls results and closes child" {
     let manager = @local.LocalMcpManager::connect([config], group~)
     assert_true(manager.errors().is_empty(), msg=manager.errors().join("\n"))
     let tools = manager.tools()
-    assert_eq(tools.length(), 6)
+    assert_eq(tools.length(), 7)
     assert_true(
       tools.iter().all(tool => tool.exposure is @tools.ToolExposure::Codemode),
     )
@@ -254,6 +286,24 @@ async test "mcp stdio connects lists tools calls results and closes child" {
       ] else {
       fail("expected image content: \{Json(image.content).stringify()}")
     }
+    let resource_tool = find_tool(tools, "mock/resource")
+    let resources = (resource_tool.execute)("call-resource", {}, (_, _) => ())
+    json_inspect(resources, content={
+      "content": [
+        {
+          "type": "text",
+          "text": "\n[Embedded Context] note.txt (file:///tmp/note.txt)\nhello",
+        },
+        {
+          "type": "text",
+          "text": "Image chart.png (file:///tmp/chart.png) [image/png]",
+        },
+        { "type": "image", "data": "aGk=", "mimeType": "image/png" },
+      ],
+      "details": { "server": "mock", "tool": "resource" },
+      "isError": false,
+      "usage": null,
+    })
     let dash = find_tool(tools, "mock/a-b")
     let underscore = find_tool(tools, "mock/a_b")
     assert_true(dash.name != underscore.name)
@@ -312,7 +362,7 @@ async test "mcp connection timeout skips failed server without blocking others" 
       .any(error => error.contains("\"failing\" failed to connect")),
     )
     let tools = manager.tools()
-    assert_eq(tools.length(), 6)
+    assert_eq(tools.length(), 7)
     assert_true(tools.iter().any(tool => tool.name == "mcp__good__echo"))
     manager.close()
   })

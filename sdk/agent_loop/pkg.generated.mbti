@@ -7,9 +7,17 @@ import {
 }
 
 // Values
+pub fn append_sourced_image(Array[InputMessageContent], data~ : String, mime_type~ : String, source? : ContentSource?) -> Unit
+
+pub fn image_label(ContentSource, mime_type~ : String) -> String?
+
 pub async fn run_agent_loop(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], ArrayView[UserMessage], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, tool_execution? : ToolExecutionMode, steer_channel? : () -> ArrayView[UserMessage], follow_up_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
 
 pub async fn run_agent_loop_continue(&LLM, String, Array[AgentMessage], ArrayView[ToolDefinition], hosted_tools? : ArrayView[HostedTool], tool_executor~ : async (ToolCall, (Array[InputMessageContent], @json.Json) -> Unit) -> ToolResult, tool_execution? : ToolExecutionMode, steer_channel? : () -> ArrayView[UserMessage], follow_up_channel? : () -> ArrayView[UserMessage], event_sink? : async (AgentEvent, EventContext) -> Unit, finish_turn_hook? : async (ArrayView[AgentMessage], ArrayView[ToolResultMessage]) -> AgentTurnDecision?) -> Unit
+
+pub fn source_ref_text(ContentSource) -> String?
+
+pub fn sourced_image(data~ : String, mime_type~ : String, source? : ContentSource?) -> Array[InputMessageContent]
 
 pub fn usage_json(Usage?) -> @json.Json
 
@@ -44,6 +52,13 @@ pub(all) enum AgentTurnDecision {
 pub(all) enum ConstrainedSampling {
   JsonSchema(strict~ : Bool)
   Grammar(format~ : GrammarFormat, definition~ : String, input_property~ : String)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ContentSource {
+  File(path~ : String)
+  Resource(uri~ : String, name~ : String?)
+  Named(name~ : String)
 }
 
 pub(all) struct Context {

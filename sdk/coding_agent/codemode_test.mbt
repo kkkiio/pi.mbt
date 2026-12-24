@@ -126,12 +126,11 @@ async test "codemode image output is saved to a temp file with a label" {
       _,
       @agent_loop.InputMessageContent::Text(first_label),
       @agent_loop.InputMessageContent::Image(..),
-      @agent_loop.InputMessageContent::Text(second_label),
+      @agent_loop.InputMessageContent::Text(_),
       @agent_loop.InputMessageContent::Image(..),
     ] else {
     fail("expected label/image pairs")
   }
-  assert_eq(first_label, second_label)
   guard first_label.strip_prefix("[Image saved to ") is Some(rest) else {
     fail("unexpected label \{first_label}")
   }
@@ -139,8 +138,29 @@ async test "codemode image output is saved to a temp file with a label" {
     fail("unexpected label \{first_label}")
   }
   let path = path_view.to_owned()
-  assert_true(path.contains("pi-codemode-"))
-  assert_true(path.has_suffix("/output.png"))
+  json_inspect(
+    result.content[1:].map(item => {
+      match item {
+        @agent_loop.InputMessageContent::Text(text) =>
+          @agent_loop.InputMessageContent::Text(
+            text.replace_all(old=path, new="<tmp>/output.png"),
+          )
+        image => image
+      }
+    }),
+    content=[
+      {
+        "type": "text",
+        "text": "[Image saved to <tmp>/output.png (image/png, 3B)]",
+      },
+      { "type": "image", "data": "AQID", "mimeType": "image/png" },
+      {
+        "type": "text",
+        "text": "[Image saved to <tmp>/output.png (image/png, 3B)]",
+      },
+      { "type": "image", "data": "AQID", "mimeType": "image/png" },
+    ],
+  )
   assert_eq(@xfs.read_bytes_file(path), bytes)
   @xfs.remove_file(path)
   match path.rev_before("/") {
