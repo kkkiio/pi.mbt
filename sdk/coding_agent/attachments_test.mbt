@@ -111,15 +111,26 @@ test "process_file_arguments inlines text files under <file> blocks" {
 }
 
 ///|
-/// 图片参数进 `images`(base64 + mime),text 里只留空的 `<file>` 引用。
+/// 图片参数进 `images`(base64 + mime + path),不生成空 `<file>` 文本块。
 test "process_file_arguments attaches sniffed images inline" {
   let dir = @xfs.create_temp_dir("pim-attach-img-")
   @xfs.write_bytes_file(dir + "/pic.png", test_png_bytes)
   let result = @coding_agent.process_file_arguments(cwd=dir, ["pic.png"])
-  assert_eq(result.text, "<file name=\"\{dir}/pic.png\"></file>\n")
-  assert_eq(result.images.length(), 1)
-  assert_eq(result.images[0].mime_type, "image/png")
-  assert_eq(result.images[0].data, @base64.encode(test_png_bytes[:]))
+  inspect(result.text, content="")
+  json_inspect(
+    result.images.map(image => {
+      "path": Json::string(image.path.replace_all(old=dir, new="<tmp>")),
+      "mime_type": Json::string(image.mime_type),
+      "data": Json::string(image.data),
+    }),
+    content=[
+      {
+        "path": "<tmp>/pic.png",
+        "mime_type": "image/png",
+        "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAUlEQVQAeJxiYg==",
+      },
+    ],
+  )
   @xfs.remove_file(dir + "/pic.png")
   @xfs.remove_dir(dir)
 }

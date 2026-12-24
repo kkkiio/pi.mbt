@@ -36,14 +36,6 @@ impl @io.BinaryWriterImpl for InterruptedWriter with fn flush_partial_data(self)
 impl @io.BinaryWriter for InterruptedWriter
 
 ///|
-#warnings("-unused_value")
-extend InterruptedWriter with @io.BinaryWriter::{
-  write,
-  write_reader,
-  flush_partial_data,
-}
-
-///|
 async test "a failed flush preserves the journal's previously visible entries" {
   let writer = { bytes_written: 0, ctrl: @io.BinaryWriterController(), }
   let journal = @jsonl.JsonlSessionJournal(writer, cwd="/workspace")

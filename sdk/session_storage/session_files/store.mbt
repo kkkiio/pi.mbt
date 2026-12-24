@@ -49,14 +49,6 @@ impl @io.BinaryWriterImpl for FileWriter with fn flush_partial_data(self) {
 impl @io.BinaryWriter for FileWriter
 
 ///|
-#warnings("-unused_value")
-extend FileWriter with @io.BinaryWriter::{
-  write,
-  write_reader,
-  flush_partial_data,
-}
-
-///|
 /// A file-backed journal for one writer. Close it after pending appends finish.
 struct FileJournal {
   writer : FileWriter

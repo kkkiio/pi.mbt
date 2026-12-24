@@ -22,13 +22,18 @@ const result = await runPim({
     assert.equal(call, 0, "expected exactly one model request");
     assert.equal(body.input.length, 1);
     const content = body.input[0].content;
-    assert.equal(content.length, 2);
+    assert.equal(content.length, 3);
     assert.equal(content[0].type, "input_text");
     assert.match(
       content[0].text,
-      /^<file name="[^"]*pixel\.png"><\/file>\n<file name="[^"]*note\.txt">\nhello from cram\n\n<\/file>\ndescribe-this$/,
+      /^<file name="[^"]*note\.txt">\nhello from cram\n\n<\/file>\ndescribe-this$/,
     );
-    assert.deepEqual(content[1], {
+    assert.equal(content[1].type, "input_text");
+    assert.match(
+      content[1].text,
+      /^Image .*pixel\.png \[image\/png\]$/,
+    );
+    assert.deepEqual(content[2], {
       type: "input_image",
       detail: "auto",
       image_url:

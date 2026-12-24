@@ -89,25 +89,57 @@ fn content_blocks_from_prompt(
       @acp_v2.ContentBlock::TextBlock(text~) =>
         content.push(@agent_loop.InputMessageContent::Text(text))
       @acp_v2.ContentBlock::ImageBlock(data~, mime_type~) =>
-        content.push(@agent_loop.InputMessageContent::Image(data~, mime_type~))
-      @acp_v2.ContentBlock::ResourceLinkBlock(uri~, name~) => {
-        let _ = name
-        content.push(
-          @agent_loop.InputMessageContent::Text("\n[Context] \{uri}"),
-        )
-      }
+        for item in @agent_loop.sourced_image(data~, mime_type~) {
+          content.push(item)
+        }
+      @acp_v2.ContentBlock::ResourceLinkBlock(uri~, name~) =>
+        match
+          @agent_loop.source_ref_text(
+            @agent_loop.ContentSource::Resource(uri~, name=Some(name)),
+          ) {
+          Some(reference) =>
+            content.push(
+              @agent_loop.InputMessageContent::Text("\n[Context] \{reference}"),
+            )
+          None => ()
+        }
       @acp_v2.ContentBlock::ResourceTextBlock(uri~, text~) =>
-        content.push(
-          @agent_loop.InputMessageContent::Text(
-            "\n[Embedded Context] \{uri}\n\{text}",
-          ),
-        )
-      @acp_v2.ContentBlock::ResourceBlobBlock(uri~, blob~, mime_type~) => {
-        let _ = (blob, mime_type)
-        content.push(
-          @agent_loop.InputMessageContent::Text("\n[Embedded Context] \{uri}"),
-        )
-      }
+        match
+          @agent_loop.source_ref_text(
+            @agent_loop.ContentSource::Resource(uri~, name=None),
+          ) {
+          Some(reference) =>
+            content.push(
+              @agent_loop.InputMessageContent::Text(
+                "\n[Embedded Context] \{reference}\n\{text}",
+              ),
+            )
+          None => content.push(@agent_loop.InputMessageContent::Text(text))
+        }
+      @acp_v2.ContentBlock::ResourceBlobBlock(uri~, blob~, mime_type~) =>
+        if mime_type.has_prefix("image/") {
+          for
+            item in @agent_loop.sourced_image(
+              source=Some(@agent_loop.ContentSource::Resource(uri~, name=None)),
+              data=blob,
+              mime_type~,
+            ) {
+            content.push(item)
+          }
+        } else {
+          match
+            @agent_loop.source_ref_text(
+              @agent_loop.ContentSource::Resource(uri~, name=None),
+            ) {
+            Some(reference) =>
+              content.push(
+                @agent_loop.InputMessageContent::Text(
+                  "\n[Embedded Context] \{reference}",
+                ),
+              )
+            None => ()
+          }
+        }
       @acp_v2.ContentBlock::AudioBlock(data~, mime_type~) => {
         let _ = data
         content.push(

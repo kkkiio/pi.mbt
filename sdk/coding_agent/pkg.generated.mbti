@@ -81,6 +81,7 @@ pub fn tools_guidelines_system_prompt_contributor(@tools.ToolRegistry) -> (Array
 pub struct AttachedImage {
   data : String
   mime_type : String
+  path : String
 }
 pub fn AttachedImage::equal(Self, Self) -> Bool
 pub fn AttachedImage::not_equal(Self, Self) -> Bool

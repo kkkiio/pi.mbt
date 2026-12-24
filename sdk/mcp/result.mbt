@@ -72,22 +72,53 @@ fn create_mcp_result_schema(structured_schema : Json?) -> Json {
 }
 
 ///|
-fn model_content_block(block : Json) -> @agent_loop.InputMessageContent {
+fn resource_source(resource : Json) -> @agent_loop.ContentSource {
+  let uri = match resource {
+    { "uri": String(uri), .. } => uri
+    _ => ""
+  }
+  let name = match resource {
+    { "name": String(name), .. } => Some(name)
+    _ => None
+  }
+  @agent_loop.ContentSource::Resource(uri~, name~)
+}
+
+///|
+fn model_content_blocks(block : Json) -> Array[@agent_loop.InputMessageContent] {
   match block {
-    { "type": "text", "text": String(text), .. } => Text(text)
+    { "type": "text", "text": String(text), .. } => [Text(text)]
     { "type": "image", "data": String(data), "mimeType": String(mime_type), .. } =>
-      Image(data~, mime_type~)
+      @agent_loop.sourced_image(data~, mime_type~)
     { "type": "audio", "mimeType": String(mime), .. } =>
-      Text("[audio \{mime} omitted]")
+      [Text("[audio \{mime} omitted]")]
     { "type": "resource_link", "name": String(name), "uri": String(uri), .. } =>
-      Text("\{name}: \{uri}")
-    { "type": "resource", "resource": { "text": String(text), .. }, .. } =>
-      Text(text)
+      match
+        @agent_loop.source_ref_text(
+          @agent_loop.ContentSource::Resource(uri~, name=Some(name)),
+        ) {
+        Some(reference) => [Text(reference)]
+        None => []
+      }
     {
       "type": "resource",
-      "resource": { "blob": String(data), "mimeType": String(mime_type), .. },
+      "resource": { "text": String(text), .. } as resource,
       ..
-    } if mime_type.has_prefix("image/") => Image(data~, mime_type~)
+    } =>
+      match @agent_loop.source_ref_text(resource_source(resource)) {
+        Some(reference) => [Text("\n[Embedded Context] \{reference}\n\{text}")]
+        None => [Text(text)]
+      }
+    {
+      "type": "resource",
+      "resource": { "blob": String(data), "mimeType": String(mime_type), .. } as resource,
+      ..
+    } if mime_type.has_prefix("image/") =>
+      @agent_loop.sourced_image(
+        source=Some(resource_source(resource)),
+        data~,
+        mime_type~,
+      )
     {
       "type": "resource",
       "resource": { "uri": String(uri), .. } as resource,
@@ -97,10 +128,10 @@ fn model_content_block(block : Json) -> @agent_loop.InputMessageContent {
         { "mimeType": String(m), .. } => m
         _ => "unknown type"
       }
-      Text("[binary resource \{uri} (\{mime}) omitted]")
+      [Text("[binary resource \{uri} (\{mime}) omitted]")]
     }
-    { "type": String(kind), .. } => Text("[unsupported MCP content \{kind}]")
-    _ => Text("[unsupported MCP content]")
+    { "type": String(kind), .. } => [Text("[unsupported MCP content \{kind}]")]
+    _ => [Text("[unsupported MCP content]")]
   }
 }
 
@@ -110,9 +141,12 @@ fn mcp_result_to_tool_result(
   tool : String,
   result : @mcp_sdk.CallToolResult,
 ) -> @agent_loop.ToolResult {
-  let content : Array[@agent_loop.InputMessageContent] = result.content.map(
-    model_content_block,
-  )
+  let content : Array[@agent_loop.InputMessageContent] = []
+  for block in result.content {
+    for item in model_content_blocks(block) {
+      content.push(item)
+    }
+  }
   if content.is_empty() {
     match result.structured_content {
       Some(value) =>
