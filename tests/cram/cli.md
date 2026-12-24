@@ -185,7 +185,7 @@ Error: tests/cram/testdata/auth-empty-key/auth.json: "deepseek" is not an api_ke
 ## @file 附件
 
 位置参数里以 `@` 开头的条目是文件附件(pi `fileArgs`):图片文件按魔数
-嗅探后 base64 内联成 image 块,文本文件展开为 `<file name="abs">` 文本块;
+嗅探后 base64 内联成 image 块并带 `Image <abs> [mime]` 标签,文本文件展开为 `<file name="abs">` 文本块;
 两者都只挂在首条消息上。不存在的路径是单行错误:
 
 ```mooncram {output_stream: stderr}
@@ -195,7 +195,7 @@ Error: File not found: */missing.png (glob)
 ```
 
 下面的离线桩断言整条约路:位置参数 `describe-this` 是提示词,
-`@pixel.png` 内联成 image 块并按 data-URL 编码进 `input_image`
+`@pixel.png` 先输出 `Image <abs> [image/png]` 标签,再内联成 image 块并按 data-URL 编码进 `input_image`
 (`deepseek-v4-flash` 即 v4.1,支持视觉输入;无视觉模型则降级为占位文本),
 `@note.txt` 展开成 `<file>` 文本块:
 

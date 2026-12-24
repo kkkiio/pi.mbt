@@ -18,6 +18,7 @@ pub extend ProcessedFiles with @debug.Debug::{to_repr}
 pub struct AttachedImage {
   data : String
   mime_type : String
+  path : String
 }
 
 ///|
@@ -56,10 +57,8 @@ pub fn process_file_arguments(
         text.write_string(
           "<file name=\"\{abs}\">[Image omitted: could not be converted to a supported inline image format.]</file>\n",
         )
-      Some(mime_type) => {
-        images.push({ data: @base64.encode(bytes[:]), mime_type, })
-        text.write_string("<file name=\"\{abs}\"></file>\n")
-      }
+      Some(mime_type) =>
+        images.push({ data: @base64.encode(bytes[:]), mime_type, path: abs, })
       None => {
         let decoded = @utf8.decode_lossy(bytes[:])
         let content = match decoded.strip_prefix("\u{feff}") {

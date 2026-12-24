@@ -41,14 +41,6 @@ impl @io.BinaryWriterImpl for BufferWriter with fn flush_partial_data(self) {
 impl @io.BinaryWriter for BufferWriter
 
 ///|
-#warnings("-unused_value")
-extend BufferWriter with @io.BinaryWriter::{
-  write,
-  write_reader,
-  flush_partial_data,
-}
-
-///|
 fn writer_text(writer : BufferWriter) -> String {
   @utf8.decode_lossy(writer.buf.to_bytes())
 }

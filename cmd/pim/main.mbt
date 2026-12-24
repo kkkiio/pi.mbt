@@ -510,19 +510,21 @@ async fn main {
   // 首条消息 = <file> 文本块 + 第一条提示词 + 图片附件;文件全部被跳过时
   // (空文件)没有可挂的消息,附件随之丢弃(同 pi 不发空 initial message)。
   let messages : Array[@agent_loop.UserMessage] = []
-  if prompts.length() > 0 || attached.text != "" {
+  if prompts.length() > 0 || attached.text != "" || !attached.images.is_empty() {
     let content : Array[@agent_loop.InputMessageContent] = [
       @agent_loop.InputMessageContent::Text(
         attached.text + prompts.get(0).unwrap_or(""),
       ),
     ]
     for image in attached.images {
-      content.push(
-        @agent_loop.InputMessageContent::Image(
+      for
+        block in @agent_loop.sourced_image(
+          source=Some(@agent_loop.ContentSource::File(path=image.path)),
           data=image.data,
           mime_type=image.mime_type,
-        ),
-      )
+        ) {
+        content.push(block)
+      }
     }
     messages.push({ content, timestamp: @env.now(), })
     // prompts 可能为空(纯 @file):切片走 clamped_view,越界返回空 view。
