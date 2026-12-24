@@ -15,9 +15,7 @@ pub fn decode(StringView) -> Array[@agent_session.SessionEntry] raise Failure
 // Errors
 
 // Types and methods
-pub struct JsonlSessionJournal[W] {
-  // private fields
-}
+type JsonlSessionJournal[W]
 pub fn[W] JsonlSessionJournal::JsonlSessionJournal(W, entries? : ArrayView[@agent_session.SessionEntry], rand? : @random.Rand, cwd? : String, now? : () -> UInt64, fresh? : Bool) -> Self[W]
 pub async fn[W : @io.BinaryWriter] JsonlSessionJournal::append(Self[W], ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
 pub async fn[W : @io.BinaryWriter] JsonlSessionJournal::flush(Self[W]) -> Unit

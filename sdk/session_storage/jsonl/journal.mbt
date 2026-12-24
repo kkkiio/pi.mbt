@@ -1,18 +1,18 @@
 ///|
 /// Pi v3 JSONL journal backed by a caller-owned writer.
-pub struct JsonlSessionJournal[W] {
-  priv writer : W
-  priv entries : Array[@agent_session.SessionEntry]
-  priv ids : Set[String]
-  priv rand : @random.Rand
-  priv cwd : String
-  priv header_id : String
-  priv created_at : UInt64
-  priv start_index : Int32
-  priv mut flushed : Bool
-  priv mut appending : Bool
-  priv mut failed : Bool
-  priv now : () -> UInt64
+struct JsonlSessionJournal[W] {
+  writer : W
+  entries : Array[@agent_session.SessionEntry]
+  ids : Set[String]
+  rand : @random.Rand
+  cwd : String
+  header_id : String
+  created_at : UInt64
+  start_index : Int32
+  mut flushed : Bool
+  mut appending : Bool
+  mut failed : Bool
+  now : () -> UInt64
 }
 
 ///|

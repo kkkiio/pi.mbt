@@ -13,11 +13,11 @@ priv struct ContextState {
 
 ///|
 /// Per-session context handed to agent handlers for updates and background work.
-pub struct SessionContext {
-  priv client : @jsonrpc.Client
-  priv session_id : String
-  priv group : @async.TaskGroup
-  priv state : ContextState
+struct SessionContext {
+  client : @jsonrpc.Client
+  session_id : String
+  group : @async.TaskGroup
+  state : ContextState
 }
 
 ///|

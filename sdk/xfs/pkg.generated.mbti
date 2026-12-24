@@ -61,9 +61,7 @@ pub struct CommandPreview {
   omitted_bytes : Int64
 }
 
-pub struct FsFile {
-  // private fields
-}
+type FsFile
 pub fn FsFile::close(Self) -> Unit
 pub async fn FsFile::flush_partial_data(Self) -> Unit
 pub async fn FsFile::write(Self, BytesView) -> Unit raise @io.WriterError

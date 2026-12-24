@@ -128,12 +128,16 @@ async fn spawn_codemode_sidecar(script : String) -> &@codemode.VmChannel {
 }
 
 ///|
+/// Creates the codemode tool backed by the local Node sidecar.
+/// `now` returns milliseconds from a monotonic clock and is used only to
+/// measure reported durations; execution deadlines still use async runtime timers.
 pub fn new_codemode_tool_definition(
   tools~ : ArrayView[@tools.ToolDefinition],
   journal~ : &@agent_session.SessionJournal? = None,
   sidecar_path~ : String = codemode_sidecar_path(),
   timeout_ms~ : Int32 = 0,
   vm_launcher~ : (async () -> &@codemode.VmChannel)? = None,
+  now~ : () -> Int64 = @async.now,
   declared~ : Ref[Array[String]] = Ref([]),
 ) -> @tools.ToolDefinition {
   let launcher : async () -> &@codemode.VmChannel = match vm_launcher {
@@ -156,6 +160,7 @@ pub fn new_codemode_tool_definition(
         error => Err(error.to_string())
       }
     }),
+    now~,
     declared~,
   )
 }

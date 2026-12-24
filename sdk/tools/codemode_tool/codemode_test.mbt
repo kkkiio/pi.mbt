@@ -373,6 +373,46 @@ async test "a nested call lands in details.calls and mirrors to on_update" {
 }
 
 ///|
+async test "injected clock controls wall time and nested durations" {
+  let current = Ref(0L)
+  let advance = stub_tool("advance", (_id, _args, _on_update) => {
+    current.val = 1400L
+    {
+      content: [@agent_loop.InputMessageContent::Text("done")],
+      details: {},
+      is_error: false,
+      structured_content: None,
+      usage: None,
+    }
+  })
+  let vm = ScriptedVm::{
+    sent: [],
+    inbox: @aqueue.Queue(kind=@aqueue.Unbounded),
+    results_left: 1,
+    closed: false,
+  }
+  vm.inbox.put(call_frame(1, "advance", "{}"))
+  let tool = @codemode_tool.new_codemode_tool_definition(
+    fn() -> &@codemode.VmChannel { vm },
+    tools=[advance],
+    now=() => current.val,
+  )
+  let result = run_codemode(tool, "work()")
+  assert_false(result.is_error)
+  assert_eq(
+    text_at(result, 0),
+    "Script completed\nWall time 1.4 seconds\nOutput:\n",
+  )
+  guard result.details is { "calls": [call], .. } else {
+    fail("expected one ledger row, details=\{result.details.stringify()}")
+  }
+  guard call is { "durationMs": Number(duration, ..), .. } else {
+    fail("expected a duration, call=\{call.stringify()}")
+  }
+  assert_eq(duration, 1400.0)
+}
+
+///|
 /// 两个并发 call 各自在台账留行:两个工具都被放行前都已启动(由 started 闸
 /// 门证明并发),结束后两行都是 ok。
 async test "two concurrent nested calls each get a ledger row" {

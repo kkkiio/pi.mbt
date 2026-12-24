@@ -191,9 +191,7 @@ pub(all) struct ResumeSessionResult {
   available_commands : Array[AvailableCommand]?
 }
 
-pub struct SessionContext {
-  // private fields
-}
+type SessionContext
 pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32) -> Self
 pub fn SessionContext::complete_cancelled(Self) -> Unit
 pub fn SessionContext::session_id(Self) -> String

@@ -43,11 +43,11 @@ pub fn JobSnapshot::status_label(self : JobSnapshot) -> String {
 
 ///|
 /// Execution callbacks a job producer hands to the registry.
-pub struct JobHandle {
-  priv wait_fn : async () -> Unit
-  priv stop_fn : () -> Unit
-  priv status_fn : () -> JobStatus
-  priv stop_reason_fn : () -> String?
+struct JobHandle {
+  wait_fn : async () -> Unit
+  stop_fn : () -> Unit
+  status_fn : () -> JobStatus
+  stop_reason_fn : () -> String?
 }
 
 ///|
@@ -117,22 +117,22 @@ fn BgJob::snapshot(self : BgJob) -> JobSnapshot {
 
 ///|
 /// Session-scoped registry of background jobs.
-pub struct BgJobs {
-  priv mut group : @async.TaskGroup?
-  priv log_dir_override : String?
-  priv mut resolved_log_dir : String?
-  priv jobs : Map[String, BgJob]
-  priv recent : Array[BgJob]
-  priv settled : @async.Cond
-  priv user_input : @async.Cond
-  priv mut steer : ((@agent_loop.UserMessage) -> Bool)?
-  priv mut idle_delivery : (async (@agent_loop.UserMessage) -> Unit)?
-  priv mut stopping : Bool
-  priv background_after_s : Int32
-  priv max_running : Int32
-  priv keep_recent : Int32
-  priv hard_output_cap : Int32
-  priv hard_timeout_ms : Int32
+struct BgJobs {
+  mut group : @async.TaskGroup?
+  log_dir_override : String?
+  mut resolved_log_dir : String?
+  jobs : Map[String, BgJob]
+  recent : Array[BgJob]
+  settled : @async.Cond
+  user_input : @async.Cond
+  mut steer : ((@agent_loop.UserMessage) -> Bool)?
+  mut idle_delivery : (async (@agent_loop.UserMessage) -> Unit)?
+  mut stopping : Bool
+  background_after_s : Int32
+  max_running : Int32
+  keep_recent : Int32
+  hard_output_cap : Int32
+  hard_timeout_ms : Int32
 }
 
 ///|

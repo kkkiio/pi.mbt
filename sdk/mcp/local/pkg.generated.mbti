@@ -12,9 +12,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct LocalMcpManager {
-  // private fields
-}
+type LocalMcpManager
 pub fn LocalMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
 pub async fn LocalMcpManager::close(Self) -> Unit
 pub async fn LocalMcpManager::connect(ArrayView[LocalMcpServerConfig], group~ : @async.TaskGroup) -> Self

@@ -11,7 +11,9 @@ pub type TempFileWriter = (String, Bytes) -> Result[String, String]
 /// `tools` are the registered tools scripts may call, `declared` names the
 /// tools declared to the model and is read at every execution so `direct`
 /// tools are callable only while active, and `journal` persists `store()`
-/// writes when present.
+/// writes when present. `now` returns milliseconds from a monotonic clock
+/// and is used only to measure reported durations; execution deadlines still
+/// use async runtime timers.
 /// The tool description is stable; callable tools are listed in the system
 /// prompt's `codemode` section.
 pub fn new_codemode_tool_definition(
@@ -20,6 +22,7 @@ pub fn new_codemode_tool_definition(
   journal~ : &@agent_session.SessionJournal? = None,
   timeout_ms~ : Int32 = 0,
   write_temp_file~ : TempFileWriter? = None,
+  now~ : () -> Int64 = @async.now,
   declared~ : Ref[Array[String]] = Ref([]),
 ) -> @tools.ToolDefinition {
   @tools.ToolDefinition::new(
@@ -45,6 +48,7 @@ pub fn new_codemode_tool_definition(
         journal,
         timeout_ms~,
         write_temp_file~,
+        now~,
         declared.val,
         id,
         input,
@@ -387,13 +391,14 @@ async fn execute_codemode_tool(
   journal : &@agent_session.SessionJournal?,
   timeout_ms~ : Int32,
   write_temp_file~ : TempFileWriter?,
+  now~ : () -> Int64,
   declared : ArrayView[String],
   tool_call_id : String,
   input : Json,
   on_update : @agent_loop.ToolExecUpdateCallback,
 ) -> @agent_loop.ToolResult {
   let params : CodemodeToolInput = @json.from_json(input)
-  let started_at = @async.now()
+  let started_at = now()
   let parsed = @codemode.parse_codemode_source(params.code) catch {
     error =>
       return {
@@ -420,9 +425,10 @@ async fn execute_codemode_tool(
   let codemode = @codemode.Codemode::Codemode(
     launcher,
     tools=nested_codemode_tools(
-      tools, tool_call_id, calls, publish, usage, declared,
+      tools, tool_call_id, calls, publish, usage, declared, now,
     ),
     timeout_ms~,
+    now~,
   )
   let store = match journal {
     Some(journal) => read_codemode_store(journal)
@@ -436,7 +442,7 @@ async fn execute_codemode_tool(
   if result is Ok(store_writes~, ..) && journal is Some(journal) {
     append_codemode_store(journal, store_writes)
   }
-  let wall_ms = @async.now() - started_at
+  let wall_ms = now() - started_at
   let tenths = (wall_ms + 50) / 100
   let wall_seconds = "\{tenths / 10}.\{tenths % 10}"
   let (ok, value) = match result {
@@ -505,6 +511,7 @@ fn nested_codemode_tools(
   publish : () -> Unit,
   usage : Ref[@agent_loop.Usage?],
   declared : ArrayView[String],
+  now : () -> Int64,
 ) -> Array[@codemode.CodemodeTool] {
   let nested : Array[@codemode.CodemodeTool] = []
   for tool in tools {
@@ -531,10 +538,10 @@ fn nested_codemode_tools(
         }
         calls.push(record)
         publish()
-        let started_at = @async.now()
+        let started_at = now()
         defer (if record.status == "running" {
           record.status = "cancelled"
-          record.duration_ms = Some((@async.now() - started_at).to_int())
+          record.duration_ms = Some((now() - started_at).to_int())
         })
         let result = (tool.execute)(
           record.id,
@@ -553,7 +560,7 @@ fn nested_codemode_tools(
               usage: None,
             }
         }
-        record.duration_ms = Some((@async.now() - started_at).to_int())
+        record.duration_ms = Some((now() - started_at).to_int())
         if result.usage is Some(u) {
           usage.val = Some(
             match usage.val {

@@ -1,14 +1,14 @@
 ///|
 /// Multiplexer for `{ "stream_id", "data" }` NDJSON frames over a byte stream.
-pub struct NdJsonStreams[R, W] {
-  priv reader : R
-  priv writer : W
-  priv mut next_id : Int32
-  priv send_queue : @aqueue.Queue[(Json, Bool)]
-  priv send_slots : @aqueue.Queue[Unit]
-  priv recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
-  priv mut closed : Bool
-  priv mut cancel_reader : (() -> Unit)?
+struct NdJsonStreams[R, W] {
+  reader : R
+  writer : W
+  mut next_id : Int32
+  send_queue : @aqueue.Queue[(Json, Bool)]
+  send_slots : @aqueue.Queue[Unit]
+  recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
+  mut closed : Bool
+  mut cancel_reader : (() -> Unit)?
 }
 
 ///|
@@ -169,13 +169,13 @@ pub fn[R, W] NdJsonStreams::close(self : NdJsonStreams[R, W]) -> Unit {
 /// One stream of an `NdJsonStreams` pump — a transparent `@codemode.VmChannel`:
 /// `send` wraps `data` in a `{ "stream_id", "data" }` frame; `recv` returns
 /// each `data` payload as-is and raises once the remote closes the stream.
-pub struct NdJsonStream {
-  priv id : Int32
-  priv send_queue : @aqueue.Queue[(Json, Bool)]
-  priv send_slots : @aqueue.Queue[Unit]
-  priv recv_queue : @aqueue.Queue[Json]
-  priv recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
-  priv mut closed : Bool
+struct NdJsonStream {
+  id : Int32
+  send_queue : @aqueue.Queue[(Json, Bool)]
+  send_slots : @aqueue.Queue[Unit]
+  recv_queue : @aqueue.Queue[Json]
+  recv_queue_map : Map[Int32, @aqueue.Queue[Json]]
+  mut closed : Bool
 }
 
 ///|

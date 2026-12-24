@@ -19,9 +19,7 @@ pub async fn read(String) -> Array[@agent_session.SessionEntry]
 // Errors
 
 // Types and methods
-pub struct FileJournal {
-  // private fields
-}
+type FileJournal
 pub async fn FileJournal::append(Self, ArrayView[@agent_session.NewSessionEntry]) -> Array[@agent_session.SessionEntry]
 pub fn FileJournal::close(Self) -> Unit
 pub fn FileJournal::generate_id(Self) -> String

@@ -66,6 +66,8 @@ let snapshot = @trajectory_snapshot.Snapshot::from_entries(
 println(snapshot.to_yaml())
 ```
 
+For real-sandbox codemode trajectories, construct the codemode tool factory with an injected measurement clock such as `now=() => 0L` (or a manually advanced `Ref[Int64]`). This makes the host-rendered `Wall time` header and codemode duration fields stable without normalizing the snapshot or replacing the `VmChannel` with a fake. The script and nested tools still have to be deterministic themselves: this clock does not control `Date.now`, `Math.random`, async sleeps, execution deadlines, or timing text produced inside another tool.
+
 ### 2. LLM Trajectory Demos
 
 Print the full trajectory of an example or benchmark run (see [`examples/github_issues_codemode`](../../examples/github_issues_codemode/main.mbt)):

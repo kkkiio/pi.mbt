@@ -39,13 +39,20 @@ async test "ask agent codemode tool runs a script over ws" {
       }
     })
     let result = @ask_agent.with_ws_streams(url="ws://127.0.0.1:\{port}", streams => {
-      let tool = @ask_agent.new_codemode_tool_definition(streams, tools=[])
+      let tool = @ask_agent.new_codemode_tool_definition(streams, tools=[], now=() => {
+        0L
+      })
       (tool.execute)("call-1", { "code": "return 42" }, (_, _) => ())
     })
     assert_false(result.is_error)
-    guard result.content is [_, @agent_loop.InputMessageContent::Text(text)] else {
+    guard result.content
+      is [
+        @agent_loop.InputMessageContent::Text(header),
+        @agent_loop.InputMessageContent::Text(text),
+      ] else {
       fail("unexpected content")
     }
+    assert_eq(header, "Script completed\nWall time 0.0 seconds\nOutput:\n")
     assert_eq(text, "42")
   })
 }
