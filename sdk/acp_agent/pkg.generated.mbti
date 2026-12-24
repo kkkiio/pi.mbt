@@ -16,9 +16,7 @@ pub async fn serve(AcpConfig) -> Unit
 // Errors
 
 // Types and methods
-pub struct AcpConfig {
-  // private fields
-}
+type AcpConfig
 pub fn AcpConfig::AcpConfig(llm_factory~ : (String) -> &@agent_loop.LLM raise, session_dir? : (String) -> String?, session_dirs? : () -> Array[String], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], tools? : ArrayView[@tools.ToolDefinition], tools_provider? : (async (String) -> Array[@tools.ToolDefinition])?, version? : String, prompt_image? : Bool, global_agents_path? : String?, bash_background_after_s? : Int32) -> Self
 pub fn AcpConfig::bash_background_after_s(Self) -> Int32
 pub fn AcpConfig::llm_factory(Self) -> (String) -> &@agent_loop.LLM raise

@@ -50,7 +50,7 @@ pub fn load_agents_files(String) -> Array[ProjectContextFile]
 
 pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExecParams) -> Int32, jobs? : @bgjobs.BgJobs?) -> @tools.ToolDefinition
 
-pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
+pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, now? : () -> Int64, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
 pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, jobs? : @bgjobs.BgJobs?, repeat_job_reminder? : Bool) -> CodingSession
 
@@ -90,9 +90,7 @@ pub fn AttachedImage::to_repr(Self) -> @debug.Repr
 type BashToolInput
 pub fn BashToolInput::from_json(@json.Json, @json.DecodeContext) -> Self raise @json.JsonDecodeError
 
-pub struct CodingSession {
-  // private fields
-}
+type CodingSession
 pub fn CodingSession::abort(Self) -> Unit
 pub fn CodingSession::active_tool_names(Self) -> ArrayView[String]
 pub fn CodingSession::follow_up(Self, @agent_loop.UserMessage) -> Bool
@@ -106,17 +104,13 @@ pub fn CodingSession::subscribe(Self, async (@agent_session.AgentSessionEvent) -
 pub fn CodingSession::system_prompt(Self) -> String
 pub fn CodingSession::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise
 
-pub struct NdJsonStream {
-  // private fields
-}
+type NdJsonStream
 pub fn NdJsonStream::close(Self) -> Unit
 pub async fn NdJsonStream::recv(Self) -> @json.Json
 pub async fn NdJsonStream::send(Self, @json.Json) -> Unit
 pub impl @codemode.VmChannel for NdJsonStream
 
-pub struct NdJsonStreams[R, W] {
-  // private fields
-}
+type NdJsonStreams[R, W]
 pub fn[R, W] NdJsonStreams::close(Self[R, W]) -> Unit
 pub fn[R, W] NdJsonStreams::new(R, W) -> Self[R, W]
 pub fn[R, W] NdJsonStreams::new_stream(Self[R, W]) -> NdJsonStream

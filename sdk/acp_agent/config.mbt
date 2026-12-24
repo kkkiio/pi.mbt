@@ -12,18 +12,18 @@ pub type LlmFactory = (String) -> &@agent_loop.LLM raise
 
 ///|
 /// Configuration injected by the CLI entry point.
-pub struct AcpConfig {
-  priv llm_factory : LlmFactory
-  priv session_dir : SessionDirResolver
-  priv session_dirs : () -> Array[String]
-  priv active_tools : Array[String]
-  priv hosted_tools : Array[@agent_loop.HostedTool]
-  priv tools : Array[@tools.ToolDefinition]
-  priv tools_provider : ToolsProvider?
-  priv version : String
-  priv prompt_image : Bool
-  priv global_agents_path : String?
-  priv bash_background_after_s : Int32
+struct AcpConfig {
+  llm_factory : LlmFactory
+  session_dir : SessionDirResolver
+  session_dirs : () -> Array[String]
+  active_tools : Array[String]
+  hosted_tools : Array[@agent_loop.HostedTool]
+  tools : Array[@tools.ToolDefinition]
+  tools_provider : ToolsProvider?
+  version : String
+  prompt_image : Bool
+  global_agents_path : String?
+  bash_background_after_s : Int32
 }
 
 ///|

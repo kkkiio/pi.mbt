@@ -10,9 +10,9 @@ pub(all) enum SteerInput {
 ///|
 /// Coding session wrapper around an `AgentSession` that coordinates background
 /// job wakeups with steering input.
-pub struct CodingSession {
-  priv session : @agent_session.AgentSession
-  priv jobs : @bgjobs.BgJobs?
+struct CodingSession {
+  session : @agent_session.AgentSession
+  jobs : @bgjobs.BgJobs?
 }
 
 ///|

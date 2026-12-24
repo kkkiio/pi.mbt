@@ -234,3 +234,54 @@ async test "nested tool images reach model content through the real pi sandbox" 
     }
   }
 }
+
+///|
+async test "real sandbox output is byte deterministic with an injected clock" {
+  let wait150 : @tools.ToolDefinition = {
+    name: "wait150",
+    label: "wait150",
+    prompt_guidelines: [],
+    description: "Wait and return done",
+    parameters: { "type": "object", "properties": {} },
+    output_schema: None,
+    exposure: @tools.ToolExposure::Codemode,
+    constrained_sampling: @agent_loop.ConstrainedSampling::JsonSchema(
+      strict=true,
+    ),
+    execution_mode: @agent_loop.ToolExecutionMode::Parallel,
+    execute: async fn(
+      _id : String,
+      _args : Json,
+      _on_update : @agent_loop.ToolExecUpdateCallback,
+    ) -> @agent_loop.ToolResult {
+      @async.sleep(150)
+      @agent_loop.ToolResult::{
+        content: [@agent_loop.InputMessageContent::Text("done")],
+        details: {},
+        is_error: false,
+        structured_content: None,
+        usage: None,
+      }
+    },
+  }
+  let tool = @coding_agent.new_codemode_tool_definition(tools=[wait150], now=() => {
+    0L
+  })
+  defer @coding_agent.close_codemode_sidecar()
+  let code =
+    #|const result = await tools.wait150({});
+    #|return result;
+  let first = run_codemode(tool, code)
+  let second = run_codemode(tool, code)
+  assert_false(first.is_error, msg=Json(first.content).stringify())
+  assert_false(second.is_error, msg=Json(second.content).stringify())
+  assert_eq(Json(first.content).stringify(), Json(second.content).stringify())
+  guard first.content
+    is [
+      @agent_loop.InputMessageContent::Text(header),
+      @agent_loop.InputMessageContent::Text("done"),
+    ] else {
+    fail("unexpected content \{Json(first.content).stringify()}")
+  }
+  assert_eq(header, "Script completed\nWall time 0.0 seconds\nOutput:\n")
+}

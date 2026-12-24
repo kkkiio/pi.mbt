@@ -13,9 +13,7 @@ pub fn brief_job_command(String) -> String
 // Errors
 
 // Types and methods
-pub struct BgJobs {
-  // private fields
-}
+type BgJobs
 pub fn BgJobs::allocate(Self) -> (String, String) raise @xfs.FsError
 pub fn BgJobs::background_after_s(Self) -> Int32
 pub fn BgJobs::bind(Self, @async.TaskGroup) -> Bool
@@ -40,9 +38,7 @@ pub async fn BgJobs::wait_any_terminal(Self, ArrayView[String]) -> Unit
 pub async fn BgJobs::wait_terminal(Self, String) -> Unit
 pub async fn BgJobs::wait_user_input(Self) -> Unit
 
-pub struct JobHandle {
-  // private fields
-}
+type JobHandle
 pub fn JobHandle::new(wait_terminal~ : async () -> Unit, request_stop~ : () -> Unit, status~ : () -> JobStatus, stop_reason? : () -> String?) -> Self
 pub fn JobHandle::request_stop(Self) -> Unit
 pub fn JobHandle::status(Self) -> JobStatus

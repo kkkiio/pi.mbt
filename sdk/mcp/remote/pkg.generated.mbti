@@ -13,9 +13,7 @@ import {
 // Errors
 
 // Types and methods
-pub struct RemoteMcpManager {
-  // private fields
-}
+type RemoteMcpManager
 pub fn RemoteMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
 pub fn RemoteMcpManager::close(Self) -> Unit
 pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig], group~ : @async.TaskGroup, requester_for? : (RemoteMcpServerConfig) -> (async (@http.RequestMethod, String, Map[@http.CaseInsensitiveString, String]) -> @http.ClientConnection)?) -> Self

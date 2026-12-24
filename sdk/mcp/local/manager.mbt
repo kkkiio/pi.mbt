@@ -24,12 +24,12 @@ fn LocalConnection::LocalConnection(
 
 ///|
 /// Connected local MCP servers and the tools they registered.
-pub struct LocalMcpManager {
-  priv connections : Array[LocalConnection]
-  priv tasks : Array[@async.Task[Unit]]
-  priv bindings : Array[@mcp.McpToolBinding]
-  priv tool_definitions : Array[@tools.ToolDefinition]
-  priv connection_errors : Array[String]
+struct LocalMcpManager {
+  connections : Array[LocalConnection]
+  tasks : Array[@async.Task[Unit]]
+  bindings : Array[@mcp.McpToolBinding]
+  tool_definitions : Array[@tools.ToolDefinition]
+  connection_errors : Array[String]
 }
 
 ///|

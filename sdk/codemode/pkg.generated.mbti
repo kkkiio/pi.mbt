@@ -54,7 +54,7 @@ pub impl @json.FromJson for CallResponse
 pub impl @json.ToJson for CallResponse
 
 type Codemode
-pub fn Codemode::Codemode(async () -> &VmChannel, tools? : Array[CodemodeTool], globals? : Array[CodemodeTool], timeout_ms? : Int32, memory_limit_bytes? : Double?) -> Self
+pub fn Codemode::Codemode(async () -> &VmChannel, tools? : Array[CodemodeTool], globals? : Array[CodemodeTool], timeout_ms? : Int32, memory_limit_bytes? : Double?, now? : () -> Int64) -> Self
 pub async fn Codemode::execute(Self, String, store? : Map[String, @json.Json], timeout_ms? : Int32?) -> CodemodeResult
 
 pub(all) struct CodemodeCall {
