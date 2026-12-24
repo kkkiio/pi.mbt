@@ -76,10 +76,6 @@ impl @codemode.VmChannel for SidecarStream with fn close(self : SidecarStream) {
 }
 
 ///|
-#warnings("-unused_value")
-extend SidecarStream with @codemode.VmChannel::{send, recv, close}
-
-///|
 fn default_codemode_sidecar_path() -> String {
   let candidates : Array[String] = []
   match @env.args() {
