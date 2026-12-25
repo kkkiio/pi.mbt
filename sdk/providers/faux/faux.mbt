@@ -10,6 +10,7 @@ pub struct FauxLLM {
   chunk_delay_ms : Int32
   /// Maximum UTF-16 code units per streamed chunk (at least `1`).
   chunk_size : Int32
+  context_window : Int32?
 }
 
 ///|
@@ -19,6 +20,7 @@ pub fn FauxLLM::FauxLLM(
   model~ : String = "faux-1",
   chunk_delay_ms~ : Int32 = 0,
   chunk_size~ : Int32 = 16,
+  context_window~ : Int32? = None,
 ) -> FauxLLM {
   let size = if chunk_size <= 0 { 1 } else { chunk_size }
   FauxLLM::{
@@ -29,6 +31,7 @@ pub fn FauxLLM::FauxLLM(
     cursor: 0,
     chunk_delay_ms,
     chunk_size: size,
+    context_window,
   }
 }
 
@@ -197,7 +200,16 @@ fn FauxLLM::snapshot(
 }
 
 ///|
-pub extend FauxLLM with @agent_loop.LLM::{generate}
+pub extend FauxLLM with @agent_loop.LLM::{generate, model_info}
+
+///|
+/// Reports the configured context window, or unknown when the fixture did not set one.
+pub impl @agent_loop.LLM for FauxLLM with fn model_info(self : FauxLLM) -> @agent_loop.ModelInfo {
+  match self.context_window {
+    Some(window) => @agent_loop.ModelInfo::ModelInfo(context_window=window)
+    None => @agent_loop.ModelInfo::ModelInfo()
+  }
+}
 
 ///|
 pub impl @agent_loop.LLM for FauxLLM with fn generate(

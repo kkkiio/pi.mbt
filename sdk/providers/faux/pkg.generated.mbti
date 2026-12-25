@@ -30,10 +30,12 @@ pub struct FauxLLM {
   mut cursor : Int32
   chunk_delay_ms : Int32
   chunk_size : Int32
+  context_window : Int32?
 }
-pub fn FauxLLM::FauxLLM(api? : String, provider? : String, model? : String, chunk_delay_ms? : Int32, chunk_size? : Int32) -> Self
+pub fn FauxLLM::FauxLLM(api? : String, provider? : String, model? : String, chunk_delay_ms? : Int32, chunk_size? : Int32, context_window? : Int32?) -> Self
 pub fn FauxLLM::append_responses(Self, ArrayView[@agent_loop.GenerationMessage]) -> Unit
 pub async fn FauxLLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
+pub fn FauxLLM::model_info(Self) -> @agent_loop.ModelInfo
 pub fn FauxLLM::pending_responses(Self) -> Int32
 pub fn FauxLLM::set_responses(Self, ArrayView[@agent_loop.GenerationMessage]) -> Unit
 pub impl @agent_loop.LLM for FauxLLM

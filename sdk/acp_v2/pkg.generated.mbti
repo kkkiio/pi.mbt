@@ -41,9 +41,13 @@ pub fn parse_protocol_version(@json.Json) -> Int32 raise AcpError
 
 pub fn parse_resume_session_params(@json.Json) -> ResumeSessionParams raise AcpError
 
+pub fn parse_v1_token_usage_capability(@json.Json) -> Bool
+
 pub fn prompt_result_json(PromptResult) -> @json.Json
 
-pub fn prompt_result_v1_json(StopReason) -> @json.Json
+pub fn prompt_result_v1_json(StopReason, usage~ : PromptUsage?, include_usage? : Bool) -> @json.Json
+
+pub fn prompt_usage_json(PromptUsage) -> @json.Json
 
 pub fn resume_session_result_json(ResumeSessionResult) -> @json.Json
 
@@ -175,6 +179,15 @@ pub(all) struct PromptResult {
   message_id : String
 }
 
+pub(all) struct PromptUsage {
+  total_tokens : Int32
+  input_tokens : Int32
+  cached_read_tokens : Int32?
+  cached_write_tokens : Int32?
+  output_tokens : Int32?
+  thought_tokens : Int32?
+}
+
 pub(all) enum ReplayFrom {
   ReplayFromStart
 }
@@ -192,10 +205,12 @@ pub(all) struct ResumeSessionResult {
 }
 
 type SessionContext
-pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32) -> Self
+pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32, token_usage? : Bool) -> Self
 pub fn SessionContext::complete_cancelled(Self) -> Unit
+pub fn SessionContext::prompt_usage(Self) -> PromptUsage?
 pub fn SessionContext::session_id(Self) -> String
 pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit
+pub fn SessionContext::set_prompt_usage(Self, PromptUsage?) -> Unit
 pub fn SessionContext::spawn(Self, async () -> Unit) -> Unit
 pub fn SessionContext::task_group(Self) -> @async.TaskGroup
 
@@ -219,6 +234,8 @@ pub(all) enum SessionUpdate {
   ToolCallUpdate(update~ : ToolCallUpdate)
   AvailableCommandsUpdate(commands~ : Array[AvailableCommand])
   PlanUpdate(plan_id~ : String, content~ : String, path~ : String?)
+  TokenUsage(usage~ : TokenUsage, model~ : String?)
+  UsageUpdate(used~ : Int32, size~ : Int32)
   ReplayComplete
 }
 
@@ -229,6 +246,15 @@ pub(all) enum StopReason {
   StopRefusal
   StopCancelled
   StopError
+}
+
+pub(all) struct TokenUsage {
+  total_tokens : Int32
+  input_tokens : Int32?
+  cached_read_tokens : Int32?
+  cached_write_tokens : Int32?
+  output_tokens : Int32?
+  thought_tokens : Int32?
 }
 
 pub(all) enum ToolCallStatus {

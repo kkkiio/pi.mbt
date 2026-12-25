@@ -122,3 +122,13 @@ pub impl @agent_loop.LLM for Chat with fn generate(self, ctx, sink~) {
   guard res.code == 200 else { fail("\{self.provider} HTTP \{res.code}") }
   self.read_stream(client, sink~)
 }
+
+///|
+/// Reports the 1M context window of GLM-5.3 served by OpenCode; other
+/// chat-completions models stay unknown instead of borrowing a default.
+pub impl @agent_loop.LLM for Chat with fn model_info(self : Chat) -> @agent_loop.ModelInfo {
+  match self.model {
+    "glm-5.3" => @agent_loop.ModelInfo::ModelInfo(context_window=1_000_000)
+    _ => @agent_loop.ModelInfo::ModelInfo()
+  }
+}

@@ -103,7 +103,20 @@ pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(
 }
 
 ///|
-pub extend DeepSeekResponsesAPILLM with @agent_loop.LLM::{generate}
+pub extend DeepSeekResponsesAPILLM with @agent_loop.LLM::{generate, model_info}
+
+///|
+/// Reports the 1M context window shared by the DeepSeek V4 family; unknown
+/// model ids stay empty rather than borrowing a default.
+pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn model_info(
+  self : DeepSeekResponsesAPILLM,
+) -> @agent_loop.ModelInfo {
+  match self.model_id {
+    "deepseek-flash" | "deepseek-v4-flash" | "deepseek-v4-pro" =>
+      @agent_loop.ModelInfo::ModelInfo(context_window=1_000_000)
+    _ => @agent_loop.ModelInfo::ModelInfo()
+  }
+}
 
 ///|
 pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
