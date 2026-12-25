@@ -4,13 +4,13 @@ pim is a small native coding agent harness built with the [pi.mbt SDK](../../REA
 
 ## Installation
 
-Install with the MoonBit toolchain.
+Install the latest release from the Mooncakes registry.
 
 ```bash
-moon install https://github.com/kkkiio/pi.mbt.git cmd/pim --branch main
+moon install KKKIIO/pi/cmd/pim
 ```
 
-From a local checkout, run `moon install ./cmd/pim` at the repository root. Make sure the install directory is on your `PATH`. It defaults to `~/.moon/bin` and can be changed with `--bin <dir>`.
+From a local checkout, run `moon install ./cmd/pim` at the repository root. Clone with submodules (`git clone --recursive ...` or `git submodule update --init`) because the embedded QuickJS backend vendors its sources as a submodule. Installing directly from a Git URL is not supported: `moon` clones Git sources without submodules, so the QuickJS sources would be missing. Make sure the install directory is on your `PATH`. It defaults to `~/.moon/bin` and can be changed with `--bin <dir>`.
 
 ## Usage
 
