@@ -117,7 +117,7 @@ GitHub PRs are gated by [Codex Review Check](.github/workflows/codex-review-chec
 
 When asked to open or update a PR (e.g. after aligning on a design/spec):
 
-1. **Write a high-signal PR description**: Fill out every section of [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) (`Goal`, `Unknown Unknowns & Plan Drifts`, `Visual Explanation & Live Evidence`) as an implementation report for the human — do not restate file-by-file diffs or routine CI test logs.
+1. **Write a high-signal PR description**: Read [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) and fill out every section following its inline guidance as an implementation report for the human.
 2. **Self-heal CI & Codex Review in the background**:
    - Wait for checks with `gh pr checks --watch`.
    - If CI or `Codex Review Gate` fails, inspect the failure with `gh run view <run-id> --log-failed`. Fix valid findings (or reply with reasoning and resolve the thread), push, and trigger `@codex review` as instructed until the current `HEAD` receives an LGTM.
