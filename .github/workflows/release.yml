@@ -30,6 +30,7 @@ jobs:
         with:
           ref: ${{ github.event.release.tag_name || github.ref }}
           persist-credentials: false
+          submodules: recursive
 
       - name: Check release version
         id: version
@@ -64,6 +65,7 @@ jobs:
         with:
           ref: ${{ needs.verify.outputs.commit }}
           persist-credentials: false
+          submodules: recursive
 
       - uses: ./.github/actions/setup
 

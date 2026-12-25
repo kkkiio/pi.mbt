@@ -22,6 +22,10 @@ test:
 install:
     moon install ./cmd/pim
 
+sync-codemode-prelude:
+    node scripts/extract-codemode-prelude.mjs
+    moon tool embed --text --name prelude_source -i sdk/codemode/embedded/prelude.js -o sdk/codemode/embedded/prelude_gen.mbt
+
 cram:
     moon build
     moon cram test --work-directory . tests/cram

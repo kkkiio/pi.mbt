@@ -1,0 +1,14 @@
+import {
+  "KKKIIO/pi/sdk/codemode",
+  "KKKIIO/pi/sdk/xfs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async/process" ],
+)

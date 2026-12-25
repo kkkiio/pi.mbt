@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-28
+- Note: `VmChannel` 远程协议与高隔离部署结论仍有效；pim 本地默认 embedded backend 见 [ADR 0006](0006-embedded-quickjs-codemode.md)
 
 ## Context
 

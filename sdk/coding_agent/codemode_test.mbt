@@ -215,7 +215,6 @@ async test "nested tool images reach model content through the real pi sandbox" 
     },
   }
   let tool = @coding_agent.new_codemode_tool_definition(tools=[view])
-  defer @coding_agent.close_codemode_sidecar()
   let result = run_codemode(
     tool,
     (
@@ -287,7 +286,6 @@ async test "real sandbox output is byte deterministic with an injected clock" {
   let tool = @coding_agent.new_codemode_tool_definition(tools=[wait150], now=() => {
     0L
   })
-  defer @coding_agent.close_codemode_sidecar()
   let code =
     #|const result = await tools.wait150({});
     #|return result;

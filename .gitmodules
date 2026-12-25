@@ -1,0 +1,3 @@
+[submodule "sdk/codemode/embedded/vendor/quickjs"]
+	path = sdk/codemode/embedded/vendor/quickjs
+	url = https://github.com/quickjs-ng/quickjs.git

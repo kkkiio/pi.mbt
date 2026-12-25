@@ -7,6 +7,8 @@ import {
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/tools",
   "KKKIIO/pi/sdk/codemode",
+  "KKKIIO/pi/sdk/codemode/embedded" @codemode_embedded,
+  "KKKIIO/pi/sdk/codemode/node_sidecar" @codemode_node_sidecar,
   "KKKIIO/pi/sdk/tools/codemode_tool",
   "moonbitlang/core/async",
   "moonbitlang/core/async/io",

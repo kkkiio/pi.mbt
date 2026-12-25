@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runPim, sseResponse } from "./cli-harness.mjs";
@@ -9,6 +9,19 @@ const configDir = join(dir, "config");
 const scriptPath = join(dir, "mock-mcp.cjs");
 const pidPath = join(dir, "pid");
 mkdirSync(configDir, { recursive: true });
+const binDir = join(dir, "bin");
+mkdirSync(binDir);
+const nodeShim = join(binDir, "node");
+const shellQuote = value => `'${value.replaceAll("'", "'\\''")}'`;
+writeFileSync(nodeShim, `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    *codemode-sidecar.mjs*) exit 42 ;;
+  esac
+done
+exec ${shellQuote(process.execPath)} "$@"
+`);
+chmodSync(nodeShim, 0o755);
 
 writeFileSync(scriptPath, `
 const readline = require("node:readline");
@@ -79,6 +92,8 @@ try {
       PIM_MCP_TAG: "from-env",
       DEEPSEEK_API_KEY: "offline-fixture-key",
       XDG_CONFIG_HOME: join(dir, "xdg"),
+      PATH: `${binDir}:${process.env.PATH ?? ""}`,
+      PIM_CODEMODE_SIDECAR: "",
     },
     handler(req, body) {
       assert.equal(req.url, "/v1/responses");

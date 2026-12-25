@@ -11,7 +11,6 @@ async fn main {
     tools=[list_issues],
     journal=Some(journal),
   )
-  defer @coding_agent.close_codemode_sidecar()
   let registry = @tools.ToolRegistry()
   registry.register_tool(list_issues)
   registry.register_tool(codemode)
