@@ -270,6 +270,36 @@ async test "embedded quickjs reports promises that can never settle" {
 }
 
 ///|
+/// 压小 heap 使 prelude 的参数序列化成功、bridge 的协议帧编码失败:
+/// 丢弃的 call 帧必须变成 terminal Sandbox 错误,而不是把回合悬挂在
+/// 永不到达的 tool 结果上。
+async test "embedded quickjs reports a failed frame delivery instead of hanging" {
+  let codemode = @codemode.Codemode::Codemode(
+    @embedded.launch_vm,
+    tools=[echo_tool()],
+    timeout_ms=10000,
+    memory_limit_bytes=Some(14_000_000.0),
+  )
+  let result = codemode.execute(
+    (
+      #|const big = 'x'.repeat(4_000_000);
+      #|return (await tools.echo(big)).length;
+    ),
+  )
+  guard result
+    is @codemode.CodemodeResult::Err(
+      error={
+        kind: @codemode.CodemodeErrorKind::Sandbox,
+        message: "Error: codemode transport failed to deliver a message",
+        ..
+      },
+      ..
+    ) else {
+    unexpected(result)
+  }
+}
+
+///|
 async test "embedded quickjs times out and cleans up an infinite loop" {
   let codemode = @codemode.Codemode::Codemode(
     @embedded.launch_vm,

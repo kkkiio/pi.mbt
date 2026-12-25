@@ -130,11 +130,11 @@ typedef struct pim_codemode_vm {
   int64_t mem_limit;
 } pim_codemode_vm_t;
 
-static void
+static int
 vm_out_push(pim_codemode_vm_t *vm, const char *data, size_t len) {
   pim_vm_msg_t *msg = malloc(sizeof(*msg) + len + 1);
   if (!msg) {
-    return;
+    return -1;
   }
   memcpy(msg->data, data, len);
   msg->data[len] = '\0';
@@ -149,7 +149,7 @@ vm_out_push(pim_codemode_vm_t *vm, const char *data, size_t len) {
   if (atomic_load(&vm->interrupted)) {
     pthread_mutex_unlock(&vm->mutex);
     free(msg);
-    return;
+    return 0;
   }
   if (vm->out_tail) {
     vm->out_tail->next = msg;
@@ -162,6 +162,7 @@ vm_out_push(pim_codemode_vm_t *vm, const char *data, size_t len) {
   pthread_mutex_unlock(&vm->mutex);
   int8_t byte = 0;
   (void)write(vm->wake_fd, &byte, 1);
+  return 1;
 }
 
 static char *
@@ -371,14 +372,29 @@ vm_post_done_error(pim_codemode_vm_t *vm, JSContext *ctx,
   JS_SetPropertyStr(ctx, msg, "error", JS_NewString(ctx, error_json));
   JSValue text = JS_JSONStringify(ctx, msg, JS_UNDEFINED, JS_UNDEFINED);
   JS_FreeValue(ctx, msg);
-  if (!JS_IsException(text)) {
+  int failed = 0;
+  if (JS_IsException(text)) {
+    failed = 1;
+  } else {
     size_t len;
     const char *s = JS_ToCStringLen(ctx, &len, text);
+    if (!s) {
+      failed = 1;
+    } else if (vm_out_push(vm, s, len) < 0) {
+      failed = 1;
+    }
     if (s) {
-      vm_out_push(vm, s, len);
       JS_FreeCString(ctx, s);
     }
     JS_FreeValue(ctx, text);
+  }
+  if (failed) {
+    JSValue exc = JS_GetException(ctx);
+    JS_FreeValue(ctx, exc);
+    if (!atomic_load(&vm->interrupted)) {
+      vm_post_crash(
+        vm, "Error: codemode transport failed to deliver a message");
+    }
   }
   atomic_store(&vm->finished, 1);
 }
@@ -461,14 +477,29 @@ pim_vm_bridge(JSContext *ctx, JSValueConst this_val, int argc,
   JS_FreeCString(ctx, kind);
   JSValue text = JS_JSONStringify(ctx, msg, JS_UNDEFINED, JS_UNDEFINED);
   JS_FreeValue(ctx, msg);
-  if (!JS_IsException(text)) {
+  int failed = 0;
+  if (JS_IsException(text)) {
+    failed = 1;
+  } else {
     size_t len;
     const char *s = JS_ToCStringLen(ctx, &len, text);
+    if (!s) {
+      failed = 1;
+    } else if (vm_out_push(vm, s, len) < 0) {
+      failed = 1;
+    }
     if (s) {
-      vm_out_push(vm, s, len);
       JS_FreeCString(ctx, s);
     }
     JS_FreeValue(ctx, text);
+  }
+  if (failed) {
+    JSValue exc = JS_GetException(ctx);
+    JS_FreeValue(ctx, exc);
+    if (!atomic_load(&vm->interrupted)) {
+      vm_post_crash(
+        vm, "Error: codemode transport failed to deliver a message");
+    }
   }
 
   if (is_done) {
