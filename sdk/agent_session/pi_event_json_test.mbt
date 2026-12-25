@@ -249,3 +249,8 @@ async fn json_update_bytes(characters : Int32) -> Int32 {
   session.prompt([user_message("go")])
   bytes
 }
+
+///|
+impl @agent_loop.LLM for BadSnapshotLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

@@ -125,3 +125,8 @@ async test "ask agent session installs the codemode system prompt section" {
     })
   })
 }
+
+///|
+impl @agent_loop.LLM for AskPromptCapturingLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

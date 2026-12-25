@@ -143,6 +143,12 @@ pub(all) enum InputMessageContent {
 pub fn InputMessageContent::to_json(Self) -> @json.Json
 pub impl @json.ToJson for InputMessageContent
 
+pub(all) struct ModelInfo {
+  context_window : Int32?
+  max_output_tokens : Int32?
+}
+pub fn ModelInfo::ModelInfo(context_window? : Int32, max_output_tokens? : Int32) -> Self
+
 #derive(@debug.Debug)
 pub(all) enum StopReason {
   Pending
@@ -250,4 +256,5 @@ pub using @json {type Json as ToolResultDetail}
 // Traits
 pub(open) trait LLM {
   async fn generate(Self, Context, sink~ : async (GenerationEvent) -> Unit) -> GenerationMessage
+  fn model_info(Self) -> ModelInfo
 }

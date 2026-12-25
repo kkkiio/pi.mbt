@@ -503,3 +503,8 @@ async test "hosted web fetch survives journal round trip with its page signature
   @xfs.remove_file(path)
   @xfs.remove_dir(dir)
 }
+
+///|
+impl @agent_loop.LLM for ContextCapturingLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

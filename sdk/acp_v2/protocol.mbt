@@ -193,6 +193,90 @@ pub(all) struct ToolCallUpdate {
 }
 
 ///|
+/// Token counts for one model call, in ACP's `Usage` shape.
+///
+/// `input_tokens` counts all input including cached input, so
+/// `cached_read_tokens` and `cached_write_tokens` are parts of it;
+/// `thought_tokens` is a part of `output_tokens`. `total_tokens` must equal
+/// `input_tokens + output_tokens` whenever both are reported.
+pub(all) struct TokenUsage {
+  total_tokens : Int32
+  input_tokens : Int32?
+  cached_read_tokens : Int32?
+  cached_write_tokens : Int32?
+  output_tokens : Int32?
+  thought_tokens : Int32?
+}
+
+///|
+/// Encodes token counts as the ACP `Usage` object.
+fn token_usage_json(usage : TokenUsage) -> Json {
+  let fields : Map[String, Json] = {
+    "totalTokens": Json::number(usage.total_tokens.to_double()),
+  }
+  match usage.input_tokens {
+    Some(value) => fields["inputTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.cached_read_tokens {
+    Some(value) => fields["cachedReadTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.cached_write_tokens {
+    Some(value) => fields["cachedWriteTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.output_tokens {
+    Some(value) => fields["outputTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.thought_tokens {
+    Some(value) => fields["thoughtTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  Json::object(fields)
+}
+
+///|
+/// Token counts for a prompt total in the legacy v1 `PromptResponse.usage`
+/// shape, where `input_tokens` counts fresh input only and the cache counts
+/// sit beside it.
+pub(all) struct PromptUsage {
+  total_tokens : Int32
+  input_tokens : Int32
+  cached_read_tokens : Int32?
+  cached_write_tokens : Int32?
+  output_tokens : Int32?
+  thought_tokens : Int32?
+}
+
+///|
+/// Encodes a legacy prompt total as the deprecated `PromptResponse.usage` object.
+pub fn prompt_usage_json(usage : PromptUsage) -> Json {
+  let fields : Map[String, Json] = {
+    "totalTokens": Json::number(usage.total_tokens.to_double()),
+    "inputTokens": Json::number(usage.input_tokens.to_double()),
+  }
+  match usage.cached_read_tokens {
+    Some(value) => fields["cachedReadTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.cached_write_tokens {
+    Some(value) => fields["cachedWriteTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.output_tokens {
+    Some(value) => fields["outputTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  match usage.thought_tokens {
+    Some(value) => fields["thoughtTokens"] = Json::number(value.to_double())
+    None => ()
+  }
+  Json::object(fields)
+}
+
+///|
 pub(all) enum SessionUpdate {
   UserMessage(message_id~ : String, content~ : Array[ContentBlock])
   AgentMessageChunk(message_id~ : String, content~ : ContentBlock)
@@ -205,6 +289,10 @@ pub(all) enum SessionUpdate {
   ToolCallUpdate(update~ : ToolCallUpdate)
   AvailableCommandsUpdate(commands~ : Array[AvailableCommand])
   PlanUpdate(plan_id~ : String, content~ : String, path~ : String?)
+  /// Experimental per-call token report; v1 clients must opt in.
+  TokenUsage(usage~ : TokenUsage, model~ : String?)
+  /// Context window occupancy from the last request.
+  UsageUpdate(used~ : Int32, size~ : Int32)
   ReplayComplete
 }
 
@@ -696,6 +784,19 @@ pub fn session_update_json(update : SessionUpdate) -> Json {
         None => ()
       }
       fields["plan"] = Json::object(plan)
+    }
+    TokenUsage(usage~, model~) => {
+      fields["sessionUpdate"] = Json::string("token_usage")
+      fields["usage"] = token_usage_json(usage)
+      match model {
+        Some(name) if !name.is_empty() => fields["model"] = Json::string(name)
+        _ => ()
+      }
+    }
+    UsageUpdate(used~, size~) => {
+      fields["sessionUpdate"] = Json::string("usage_update")
+      fields["used"] = Json::number(used.to_double())
+      fields["size"] = Json::number(size.to_double())
     }
     ReplayComplete => fields["sessionUpdate"] = Json::string("replay_complete")
   }

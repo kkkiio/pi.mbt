@@ -1777,3 +1777,33 @@ async test "a reloaded session projects the same context as the live one" {
 ///|
 #derive(Debug)
 suberror SessionExtensionFailure
+
+///|
+impl @agent_loop.LLM for StubLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+impl @agent_loop.LLM for ScriptedLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+impl @agent_loop.LLM for NoStartLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+impl @agent_loop.LLM for InterruptibleLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+impl @agent_loop.LLM for ToolCapturingLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+impl @agent_loop.LLM for ContextCapturingLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

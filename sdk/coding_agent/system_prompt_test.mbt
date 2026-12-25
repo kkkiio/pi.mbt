@@ -285,3 +285,8 @@ async test "system prompt lists active tool guidelines" {
     ),
   )
 }
+
+///|
+impl @agent_loop.LLM for PromptCapturingLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

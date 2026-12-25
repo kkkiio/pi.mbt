@@ -90,6 +90,7 @@ async fn ServerState::new_session(
     None => (@agent_session.InMemorySessionJournal(), () => ())
   }
   let llm = (self.config.llm_factory)(id)
+  let model_info = llm.model_info()
   let jobs = self.new_jobs(session_dir)
   let session = @coding_agent.new_coding_session(
     llm,
@@ -106,6 +107,7 @@ async fn ServerState::new_session(
     close_journal,
     plan_dir=plans_dir_path(session_dir, id),
     jobs=Some(jobs),
+    context_window=model_info.context_window,
   )
   self.sessions.set(id, acp_session)
   { session_id: id, available_commands: None, }
@@ -319,6 +321,7 @@ async fn ServerState::resume_session(
   let journal = file as &@agent_session.SessionJournal
   let tools = self.tools_for(cwd, session_id)
   let llm = (self.config.llm_factory)(session_id)
+  let model_info = llm.model_info()
   let jobs = self.new_jobs(Some(dir))
   let agent_session = @coding_agent.new_coding_session(
     llm,
@@ -335,6 +338,7 @@ async fn ServerState::resume_session(
     () => file.close(),
     plan_dir=plans_dir_path(Some(dir), session_id),
     jobs=Some(jobs),
+    context_window=model_info.context_window,
   )
   errdefer file.close()
   if params.replay_from is Some(@acp_v2.ReplayFrom::ReplayFromStart) {

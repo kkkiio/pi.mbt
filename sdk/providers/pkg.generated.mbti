@@ -23,6 +23,7 @@ pub impl LLMProvider for DeepSeekProvider
 type DeepSeekResponsesAPILLM
 pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(String, model_id? : String, thinking? : String, supports_images? : Bool) -> Self
 pub async fn DeepSeekResponsesAPILLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
+pub fn DeepSeekResponsesAPILLM::model_info(Self) -> @agent_loop.ModelInfo
 pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM
 
 #derive(@json.FromJson)

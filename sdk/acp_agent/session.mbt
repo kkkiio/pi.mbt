@@ -27,6 +27,82 @@ priv struct PendingPrompt {
 }
 
 ///|
+/// Accumulates token usage over the model calls of one prompt, keeping fresh
+/// input separate from cache reads and writes for the legacy v1 prompt total.
+priv struct PromptUsageTotals {
+  mut measured : Bool
+  mut total : Int32
+  mut fresh_input : Int32
+  mut cache_read : Int32
+  mut cache_write : Int32
+  mut output : Int32
+  mut thought : Int32?
+}
+
+///|
+fn PromptUsageTotals::PromptUsageTotals() -> PromptUsageTotals {
+  {
+    measured: false,
+    total: 0,
+    fresh_input: 0,
+    cache_read: 0,
+    cache_write: 0,
+    output: 0,
+    thought: None,
+  }
+}
+
+///|
+fn PromptUsageTotals::reset(self : PromptUsageTotals) -> Unit {
+  self.measured = false
+  self.total = 0
+  self.fresh_input = 0
+  self.cache_read = 0
+  self.cache_write = 0
+  self.output = 0
+  self.thought = None
+}
+
+///|
+/// Adds one measured call. Calls that report no tokens at all are ignored so
+/// an empty report never marks the prompt as measured.
+fn PromptUsageTotals::add(
+  self : PromptUsageTotals,
+  usage : @agent_loop.Usage,
+) -> Unit {
+  let total = usage.input + usage.cache_read + usage.cache_write + usage.output
+  guard total > 0 else { return }
+  self.measured = true
+  self.total += total
+  self.fresh_input += usage.input
+  self.cache_read += usage.cache_read
+  self.cache_write += usage.cache_write
+  self.output += usage.output
+  self.thought = match (self.thought, usage.reasoning) {
+    (None, None) => None
+    (seen, next) => Some(seen.unwrap_or(0) + next.unwrap_or(0))
+  }
+}
+
+///|
+/// Returns the legacy v1 prompt total, or `None` when no call was measured.
+fn PromptUsageTotals::prompt_usage(
+  self : PromptUsageTotals,
+) -> @acp_v2.PromptUsage? {
+  if !self.measured {
+    return None
+  }
+  Some({
+    total_tokens: self.total,
+    input_tokens: self.fresh_input,
+    cached_read_tokens: Some(self.cache_read),
+    cached_write_tokens: Some(self.cache_write),
+    output_tokens: Some(self.output),
+    thought_tokens: self.thought,
+  })
+}
+
+///|
 priv struct AcpSession {
   session : @coding_agent.CodingSession
   close_journal : () -> Unit
@@ -46,6 +122,8 @@ priv struct AcpSession {
   idempotency : Map[String, String]
   jobs : @bgjobs.BgJobs?
   mut last_context : @acp_v2.SessionContext?
+  context_window : Int32?
+  prompt_usage : PromptUsageTotals
 }
 
 ///|
@@ -54,6 +132,7 @@ fn AcpSession::AcpSession(
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
   jobs~ : @bgjobs.BgJobs? = None,
+  context_window~ : Int32? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
@@ -74,6 +153,8 @@ fn AcpSession::AcpSession(
     idempotency: Map([]),
     jobs,
     last_context: None,
+    context_window,
+    prompt_usage: PromptUsageTotals::PromptUsageTotals(),
   }
   match jobs {
     Some(jobs) =>
@@ -540,6 +621,44 @@ async fn AcpSession::handle_assistant_end(
       _ => ()
     }
   }
+  self.record_usage(context, message)
+}
+
+///|
+/// Reports one measured model call as a `token_usage` update, and the context
+/// window occupancy as a `usage_update` when the model window is known.
+async fn AcpSession::record_usage(
+  self : AcpSession,
+  context : @acp_v2.SessionContext,
+  message : @agent_loop.GenerationMessage,
+) -> Unit {
+  guard message.usage is Some(usage) else { return }
+  self.prompt_usage.add(usage)
+  let input_tokens = usage.input + usage.cache_read + usage.cache_write
+  let output_tokens = usage.output
+  let total_tokens = input_tokens + output_tokens
+  guard total_tokens > 0 else { return }
+  let acp_usage : @acp_v2.TokenUsage = {
+    total_tokens,
+    input_tokens: Some(input_tokens),
+    cached_read_tokens: Some(usage.cache_read),
+    cached_write_tokens: Some(usage.cache_write),
+    output_tokens: Some(output_tokens),
+    thought_tokens: usage.reasoning,
+  }
+  let model = if message.model.is_empty() { None } else { Some(message.model) }
+  self.send_update(
+    context,
+    @acp_v2.SessionUpdate::TokenUsage(usage=acp_usage, model~),
+  )
+  match self.context_window {
+    Some(size) if size > 0 =>
+      self.send_update(
+        context,
+        @acp_v2.SessionUpdate::UsageUpdate(used=total_tokens, size~),
+      )
+    _ => ()
+  }
 }
 
 ///|
@@ -754,6 +873,8 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
     self.translation = TranslationState::TranslationState()
     self.thought_message_id = None
     self.text_message_id = None
+    self.prompt_usage.reset()
+    context.set_prompt_usage(None)
     context.session_update(
       @acp_v2.SessionUpdate::StateUpdate(
         state=@acp_v2.SessionState::StateRunning,
@@ -813,6 +934,7 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
           }
       }
     }
+    context.set_prompt_usage(self.prompt_usage.prompt_usage())
     context.session_update(
       @acp_v2.SessionUpdate::StateUpdate(
         state=@acp_v2.SessionState::StateIdle,

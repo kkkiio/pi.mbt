@@ -659,3 +659,8 @@ async test "journal errors escape without retrying the provider" {
   assert_eq(llm.pending_responses(), 1)
   assert_eq(journal.inner.get_entries().length(), 1)
 }
+
+///|
+impl @agent_loop.LLM for BeforeStartLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

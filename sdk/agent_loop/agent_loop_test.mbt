@@ -886,3 +886,8 @@ async test "a sequential tool forces the whole batch to run serially" {
     "tool-1:start", "tool-1:end", "tool-2:start", "tool-2:end",
   ])
 }
+
+///|
+impl @agent_loop.LLM for EndHookLLM with fn model_info(_) {
+  @agent_loop.ModelInfo::ModelInfo()
+}

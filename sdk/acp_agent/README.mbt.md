@@ -33,9 +33,15 @@ let config = @acp_agent.AcpConfig::AcpConfig(
 
 ## Prompt lifecycle
 
-A `session/prompt` request immediately creates a user `messageId` and returns `PromptResult { message_id }`. Accepted prompts are queued per session and executed in FIFO order. Each turn emits `state_update running`, streamed message/thought chunks, tool-call patch updates, and a final `state_update idle` with `stopReason` (`end_turn`, `max_tokens`, `cancelled`, or `error`). `session/cancel` aborts the active turn and drops queued prompts; `session/close` and `session/resume` cancel active work before releasing or replacing the session.
+A `session/prompt` request immediately creates a user `messageId` and returns `PromptResult { message_id }`. Accepted prompts are queued per session and executed in FIFO order. Each turn emits `state_update running`, streamed message/thought chunks, tool-call patch updates, per-call `token_usage` and context-window `usage_update` reports, and a final `state_update idle` with `stopReason` (`end_turn`, `max_tokens`, `cancelled`, or `error`). `session/cancel` aborts the active turn and drops queued prompts; `session/close` and `session/resume` cancel active work before releasing or replacing the session.
 
 Model/provider selection is fixed per agent process; session configuration options are not advertised, so models do not change inside a session.
+
+## Token usage
+
+Every measured model call emits one `token_usage` update carrying ACP `Usage` counts: `inputTokens` includes cached input (`cachedReadTokens` and `cachedWriteTokens` are parts of it), `outputTokens` includes reasoning (`thoughtTokens`), `totalTokens` equals `inputTokens + outputTokens`, and `model` is the provider's model id. When the model's context window is known, a `usage_update` with `used` (the call's total tokens) and `size` (the window) follows it; unknown models omit `usage_update` but still report `token_usage`. History replay does not repeat model calls.
+
+ACP v2 clients always receive per-call `token_usage`; v1 clients must opt in with `clientCapabilities.session.tokenUsage: {}`. Without opt-in, the blocking v1 prompt response carries the deprecated `usage` prompt total (fresh `inputTokens`, cache counts beside it, `null` when nothing was measured).
 
 ## Plan tool
 

@@ -3,11 +3,12 @@ priv struct ServerState {
   spec : AgentSpec
   mut initialized : Bool
   mut protocol_version : Int32
+  mut v1_token_usage : Bool
 }
 
 ///|
 fn ServerState::ServerState(spec : AgentSpec) -> ServerState {
-  { spec, initialized: false, protocol_version: 0, }
+  { spec, initialized: false, protocol_version: 0, v1_token_usage: false, }
 }
 
 ///|
@@ -16,8 +17,15 @@ fn session_context(
   session_id : String,
   group : @async.TaskGroup,
   protocol_version : Int32,
+  v1_token_usage~ : Bool = false,
 ) -> SessionContext {
-  SessionContext::SessionContext(client, session_id, group, protocol_version)
+  SessionContext::SessionContext(
+    client,
+    session_id,
+    group,
+    protocol_version,
+    token_usage=v1_token_usage,
+  )
 }
 
 ///|
@@ -72,6 +80,7 @@ async fn handle_request(
         let version = parse_protocol_version(params)
         if version == 1 {
           state.protocol_version = 1
+          state.v1_token_usage = parse_v1_token_usage_capability(params)
           state.initialized = true
           Ok(
             initialize_result_v1_json(
@@ -83,6 +92,7 @@ async fn handle_request(
         } else if version == 2 {
           let _parsed = parse_initialize_params(params)
           state.protocol_version = 2
+          state.v1_token_usage = false
           state.initialized = true
           let result : InitializeResult = {
             protocol_version: 2,
@@ -109,7 +119,13 @@ async fn handle_request(
           raise AcpError::MethodNotFound(method_name~)
         }
         let parsed = parse_load_session_params(params)
-        let context = session_context(client, parsed.session_id, group, 1)
+        let context = session_context(
+          client,
+          parsed.session_id,
+          group,
+          1,
+          v1_token_usage=state.v1_token_usage,
+        )
         let resume_params : ResumeSessionParams = {
           session_id: parsed.session_id,
           cwd: parsed.cwd,
@@ -128,6 +144,7 @@ async fn handle_request(
           parsed.session_id,
           group,
           state.protocol_version,
+          v1_token_usage=state.v1_token_usage,
         )
         let result = (state.spec.resume_session)(context, parsed)
         Ok(resume_session_result_json(result))
@@ -146,6 +163,7 @@ async fn handle_request(
           parsed.session_id,
           group,
           state.protocol_version,
+          v1_token_usage=state.v1_token_usage,
         )
         (state.spec.close_session)(context, parsed)
         Ok(Json::empty_object())
@@ -159,6 +177,7 @@ async fn handle_request(
           parsed.session_id,
           group,
           state.protocol_version,
+          v1_token_usage=state.v1_token_usage,
         )
         let result = (state.spec.prompt)(context, parsed)
         if state.protocol_version == 1 {
@@ -166,7 +185,13 @@ async fn handle_request(
           match done.error {
             Some(error) => raise AcpError::Internal(message=error.message)
             None =>
-              Ok(prompt_result_v1_json(done.stop_reason.unwrap_or(StopEndTurn)))
+              Ok(
+                prompt_result_v1_json(
+                  done.stop_reason.unwrap_or(StopEndTurn),
+                  usage=context.prompt_usage(),
+                  include_usage=!state.v1_token_usage,
+                ),
+              )
           }
         } else {
           Ok(prompt_result_json(result))

@@ -1,11 +1,34 @@
 ///|
+/// Static metadata about the model an LLM serves.
+pub(all) struct ModelInfo {
+  /// Total context window in tokens (prompt plus completion); `None` when unknown.
+  context_window : Int32?
+  /// Maximum output tokens for one response; `None` when unknown.
+  max_output_tokens : Int32?
+}
+
+///|
+/// Builds model metadata with unknown fields omitted.
+pub fn ModelInfo::ModelInfo(
+  context_window? : Int32,
+  max_output_tokens? : Int32,
+) -> ModelInfo {
+  { context_window, max_output_tokens, }
+}
+
+///|
 /// The LLM interface. `generate` runs one model turn to completion,
 /// delivering streaming deltas through `sink` as they arrive and returning the
 /// final `GenerationMessage` as the terminal outcome. Providers run their
 /// response stream inline in the calling task (no background task), following
 /// the callback/sink model. Cancellation unwinds without a terminal result.
+///
+/// `model_info` reports model limits for callers that size their own budget
+/// (ACP usage reporting, compaction). Fields the provider does not know are
+/// left empty instead of guessed.
 pub(open) trait LLM {
   async fn generate(Self, Context, sink~ : async (GenerationEvent) -> Unit) -> GenerationMessage
+  fn model_info(Self) -> ModelInfo
 }
 
 ///|

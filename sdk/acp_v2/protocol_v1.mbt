@@ -64,8 +64,28 @@ pub fn parse_load_session_params(
 }
 
 ///|
-pub fn prompt_result_v1_json(reason : StopReason) -> Json {
-  Json::object({
+/// Reports whether a v1 `initialize` request opted into per-call `token_usage`
+/// updates by advertising `clientCapabilities.session.tokenUsage` as an object.
+pub fn parse_v1_token_usage_capability(json : Json) -> Bool {
+  match json {
+    {
+      "clientCapabilities": { "session": { "tokenUsage": Object(_), .. }, .. },
+      ..
+    } => true
+    _ => false
+  }
+}
+
+///|
+/// Encodes a v1 prompt response. `usage` is the deprecated prompt total, sent
+/// only to clients that did not opt in to per-call `token_usage` updates; it
+/// is `null` when no call was measured.
+pub fn prompt_result_v1_json(
+  reason : StopReason,
+  usage~ : PromptUsage?,
+  include_usage~ : Bool = true,
+) -> Json {
+  let fields : Map[String, Json] = {
     "stopReason": Json::string(
       match reason {
         StopEndTurn => "end_turn"
@@ -76,7 +96,14 @@ pub fn prompt_result_v1_json(reason : StopReason) -> Json {
         StopError => "end_turn"
       },
     ),
-  })
+  }
+  if include_usage {
+    fields["usage"] = match usage {
+      Some(value) => prompt_usage_json(value)
+      None => Json::null()
+    }
+  }
+  Json::object(fields)
 }
 
 ///|
@@ -123,6 +150,8 @@ pub fn v1_session_updates(
         }),
       )
     StateUpdate(..) | ReplayComplete | AvailableCommandsUpdate(..) => ()
+    TokenUsage(..) | UsageUpdate(..) =>
+      out.push(v1_update_params(session_id, session_update_json(update)))
     ToolCallUpdate(update~) => {
       let fields = tool_call_update_json(update)
       if seen_tools.contains(update.tool_call_id) {
