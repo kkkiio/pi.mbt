@@ -110,6 +110,14 @@ pub fn close_codemode_sidecar() -> Unit {
 }
 
 ///|
+/// Returns a launcher that runs each codemode execution in the Node sidecar.
+pub fn codemode_sidecar_launcher(
+  script~ : String = codemode_sidecar_path(),
+) -> async () -> &@codemode.VmChannel {
+  async fn() -> &@codemode.VmChannel { spawn_codemode_sidecar(script) }
+}
+
+///|
 async fn spawn_codemode_sidecar(script : String) -> &@codemode.VmChannel {
   let proc = @process.spawn_orphan(
     "node",
@@ -124,13 +132,17 @@ async fn spawn_codemode_sidecar(script : String) -> &@codemode.VmChannel {
 }
 
 ///|
-/// Creates the codemode tool backed by the local Node sidecar.
+/// Creates the codemode tool backed by the embedded QuickJS VM.
+/// Setting `PIM_CODEMODE_SIDECAR` or passing a non-empty `sidecar_path`
+/// switches the default launcher to the local Node sidecar for protocol
+/// comparison and debugging. Pass `vm_launcher` to use another VM endpoint
+/// explicitly.
 /// `now` returns milliseconds from a monotonic clock and is used only to
 /// measure reported durations; execution deadlines still use async runtime timers.
 pub fn new_codemode_tool_definition(
   tools~ : ArrayView[@tools.ToolDefinition],
   journal~ : &@agent_session.SessionJournal? = None,
-  sidecar_path~ : String = codemode_sidecar_path(),
+  sidecar_path~ : String = "",
   timeout_ms~ : Int32 = 0,
   vm_launcher~ : (async () -> &@codemode.VmChannel)? = None,
   now~ : () -> Int64 = @async.now,
@@ -139,8 +151,14 @@ pub fn new_codemode_tool_definition(
   let launcher : async () -> &@codemode.VmChannel = match vm_launcher {
     Some(launcher) => launcher
     None =>
-      async fn() -> &@codemode.VmChannel {
-        spawn_codemode_sidecar(sidecar_path)
+      if !sidecar_path.is_empty() {
+        codemode_sidecar_launcher(script=sidecar_path)
+      } else {
+        match @env.get_env_var("PIM_CODEMODE_SIDECAR") {
+          Some(script) if !script.is_empty() =>
+            codemode_sidecar_launcher(script~)
+          _ => @codemode_embedded.launch_vm
+        }
       }
   }
   @codemode_tool.new_codemode_tool_definition(

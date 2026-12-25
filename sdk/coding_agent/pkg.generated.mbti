@@ -22,6 +22,8 @@ pub const CODEMODE_TOOL_NAME : String = "codemode"
 
 pub fn close_codemode_sidecar() -> Unit
 
+pub fn codemode_sidecar_launcher(script? : String) -> async () -> &@codemode.VmChannel
+
 pub fn codemode_sidecar_path() -> String
 
 pub fn coding_assistant_system_prompt_contributor() -> (ArrayView[String]) -> String

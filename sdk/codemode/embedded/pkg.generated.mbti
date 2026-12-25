@@ -1,0 +1,17 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/codemode/embedded"
+
+import {
+  "KKKIIO/pi/sdk/codemode",
+}
+
+// Values
+pub async fn launch_vm() -> &@codemode.VmChannel
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits

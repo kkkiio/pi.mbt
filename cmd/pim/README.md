@@ -115,7 +115,7 @@ By default, pim can run shell commands in the working directory, search the web,
 
 OpenCode Go uses OpenAI Chat Completions and supports local tools only: hosted tools (`web_search`, `web_fetch`) are disabled and image prompts are not advertised for `opencode` / `opencode-go`.
 
-To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. This requires Node.js and the [codemode sidecar](../../scripts/codemode-sidecar.mjs) with `@earendil-works/pi-codemode` installed.
+To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. Native pim runs codemode in an embedded QuickJS VM, so Node.js is not required. Set `PIM_CODEMODE_SIDECAR` to a [codemode sidecar](../../scripts/codemode-sidecar.mjs) path to use the Node/Wasm sandbox instead for debugging or stronger isolation; that mode requires Node.js and `@earendil-works/pi-codemode`.
 
 ### MCP servers
 
@@ -145,6 +145,7 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | `PIM_MODEL` | Model id (default `deepseek-v4-flash` or `glm-5.3`). |
 | `PIM_THINKING` | Thinking effort: `low`, `high` (default), or `max`. |
 | `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search,web_fetch`. |
+| `PIM_CODEMODE_SIDECAR` | Optional codemode sidecar script path. When set, codemode uses the Node/Wasm sidecar instead of embedded QuickJS. |
 | `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
 | `DEEPSEEK_API_KEY` | API key used when no `deepseek` key is configured in `auth.json`. |
 | `DEEPSEEK_BASE_URL` | Base URL for a DeepSeek-compatible API. |
