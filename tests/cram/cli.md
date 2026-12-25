@@ -337,6 +337,23 @@ $ node tests/cram/testdata/acp-v1-cancel-cli.mjs
 acp-v1-cancel-contract-ok
 ```
 
+## ACP token usage
+
+ACP v2 客户端自动收到每次模型调用的 `token_usage` update（`totalTokens` = 含缓存的
+input + output，`model` 为 provider 的 model id），并在模型上下文窗口已知时收到
+`usage_update`（`used` 取最后一次调用的总量，`size` 为窗口大小）；未知模型只发
+`token_usage`，不发 `usage_update`。历史 replay 不重复上报调用。
+
+ACP v1 客户端默认只在 `session/prompt` 响应的 deprecated `usage` 字段拿到 prompt
+总计（`inputTokens` 只算净输入，缓存读写单列；未测得 usage 时为 `null`）；在
+initialize 声明 `clientCapabilities.session.tokenUsage: {}` 后改为逐次
+`token_usage` update 且响应省略 `usage`。
+
+```mooncram
+$ node tests/cram/testdata/acp-usage-cli.mjs
+acp-usage-contract-ok
+```
+
 ## ACP prompt 队列与取消
 
 同一 session 上并发 `session/prompt` 返回各自的 messageId 并按 FIFO 串行执行；

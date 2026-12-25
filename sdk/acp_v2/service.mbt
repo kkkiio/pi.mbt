@@ -9,6 +9,8 @@ priv struct ContextState {
   protocol_version : Int32
   seen_tools : Set[String]
   completion : @aqueue.Queue[TurnCompletion]?
+  token_usage : Bool
+  prompt_usage : Ref[PromptUsage?]
 }
 
 ///|
@@ -22,11 +24,15 @@ struct SessionContext {
 
 ///|
 /// Builds a session context bound to one connection and session id.
+///
+/// `token_usage` is the v1 client's opt-in to per-call `token_usage` updates;
+/// v2 clients receive them without opting in.
 pub fn SessionContext::SessionContext(
   client : @jsonrpc.Client,
   session_id : String,
   group : @async.TaskGroup,
   protocol_version : Int32,
+  token_usage~ : Bool = false,
 ) -> SessionContext {
   {
     client,
@@ -40,6 +46,8 @@ pub fn SessionContext::SessionContext(
       } else {
         None
       },
+      token_usage,
+      prompt_usage: Ref(None),
     },
   }
 }
@@ -59,12 +67,31 @@ pub fn SessionContext::task_group(self : SessionContext) -> @async.TaskGroup {
 }
 
 ///|
+/// Records the measured prompt total reported on the legacy v1 prompt
+/// response. Passing `None` clears a previous value.
+pub fn SessionContext::set_prompt_usage(
+  self : SessionContext,
+  usage : PromptUsage?,
+) -> Unit {
+  self.state.prompt_usage.val = usage
+}
+
+///|
+/// Returns the prompt total recorded for the turn that just finished.
+pub fn SessionContext::prompt_usage(self : SessionContext) -> PromptUsage? {
+  self.state.prompt_usage.val
+}
+
+///|
 /// Sends one `session/update` notification for this session, translating to v1 when needed.
 pub async fn SessionContext::session_update(
   self : SessionContext,
   update : SessionUpdate,
 ) -> Unit {
   if self.state.protocol_version == 1 {
+    if !self.state.token_usage && update is TokenUsage(..) {
+      return
+    }
     let completion = match update {
       StateUpdate(state=StateIdle, stop_reason~, error~) =>
         Some({ stop_reason, error, })
