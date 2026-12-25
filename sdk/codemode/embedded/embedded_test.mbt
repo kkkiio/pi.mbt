@@ -427,7 +427,10 @@ async test "embedded quickjs runs concurrent executions independently" {
       if active.val > max_active.val {
         max_active.val = active.val
       }
-      @async.sleep(30)
+      let deadline = @async.now() + 500L
+      while active.val < 2 && @async.now() < deadline {
+        @async.sleep(5)
+      }
       active.val -= 1
       args.unwrap_or(Json::null())
     },
@@ -435,7 +438,7 @@ async test "embedded quickjs runs concurrent executions independently" {
   let codemode = @codemode.Codemode::Codemode(
     @embedded.launch_vm,
     tools=[delayed_echo],
-    timeout_ms=1000,
+    timeout_ms=3000,
   )
   let first : Ref[@codemode.CodemodeResult?] = Ref(None)
   let second : Ref[@codemode.CodemodeResult?] = Ref(None)
