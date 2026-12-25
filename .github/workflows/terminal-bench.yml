@@ -38,6 +38,8 @@ jobs:
         task: ${{ fromJSON(inputs.tasks_json) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Free runner disk space
         run: |

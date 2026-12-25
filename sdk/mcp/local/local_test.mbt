@@ -392,7 +392,6 @@ async test "mcp codemode resolves error CallToolResult instead of rejecting" {
     let manager = @local.LocalMcpManager::connect([config], group~)
     let tools = manager.tools()
     let codemode = @coding_agent.new_codemode_tool_definition(tools~)
-    defer @coding_agent.close_codemode_sidecar()
     let fail_tool = find_tool(tools, "mock/fail")
     let code = "const r = await tools.\{fail_tool.name}({}); text(JSON.stringify(r));"
     let result = (codemode.execute)("call-codemode", { "code": code }, (_, _) => {

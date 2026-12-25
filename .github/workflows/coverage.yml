@@ -32,6 +32,8 @@ jobs:
       MOON_COVE_REPORT_ENABLED: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - uses: ./.github/actions/setup
 

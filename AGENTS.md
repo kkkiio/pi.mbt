@@ -12,7 +12,8 @@
 ├── moon.mod
 ├── package.json              # dev/test deps for codemode sidecar + README screenshot
 ├── scripts/
-│   └── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
+│   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
+│   └── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
@@ -26,6 +27,8 @@
 │   ├── bgjobs/               # 后台 job registry: id/状态/日志/watcher/等待与停止
 │   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、后台 job 会话接线(通知/提醒)
 │   ├── codemode/             # JS sandbox 协议与执行
+│   │   ├── embedded/         # native embedded QuickJS VM backend
+│   │   └── node_sidecar/     # Node/Wasm sidecar VM backend
 │   ├── providers/            # LLM provider
 │   │   └── faux/             # 脚本化假 provider(测试基建)
 │   ├── session_storage/      # JSONL journal 与 session files
@@ -54,7 +57,7 @@
 - **pi** — 上游 TypeScript coding agent(https://github.com/earendil-works/pi),pim 的行为对齐目标。
 - **pim** — 本项目的 native CLI 产物,通过 `pim acp` 提供 ACP agent,也保留 `-p` print 模式。
 - **ACP** — Agent Client Protocol;第三方 UI（Zed、Devin、Toad 等）通过 stdio JSON-RPC 驱动 pim。
-- **codemode** — 在 sandbox 中运行 js 代码的机制;CLI 默认不启用 codemode 工具,主要作为 SDK 能力保留。
+- **codemode** — 在 sandbox 中运行 js 代码的机制;CLI 默认不启用 codemode 工具。启用后 native 默认使用 `sdk/codemode/embedded` 的 embedded QuickJS，`PIM_CODEMODE_SIDECAR` 可切回 Node/Wasm sidecar。
 
 ## Policies & Mandatory Rules
 

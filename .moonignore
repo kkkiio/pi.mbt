@@ -20,3 +20,4 @@ justfile
 package.json
 package-lock.json
 scripts/filter-coverage.mjs
+scripts/extract-codemode-prelude.mjs

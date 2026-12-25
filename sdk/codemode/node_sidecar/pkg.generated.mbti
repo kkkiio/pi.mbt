@@ -1,0 +1,19 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "KKKIIO/pi/sdk/codemode/node_sidecar"
+
+import {
+  "KKKIIO/pi/sdk/codemode",
+}
+
+// Values
+pub fn launcher(script? : String) -> async () -> &@codemode.VmChannel
+
+pub fn script_path() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+
+// Traits
