@@ -322,7 +322,6 @@ async fn run_acp(args : Array[String]) -> Unit {
         None => ()
       }
     }
-    @coding_agent.close_codemode_sidecar()
     match outcome {
       Ok(_) => ()
       Err(err) => fatal("Error: \{clean_error_message(err.to_string())}")
@@ -678,7 +677,6 @@ async fn main {
     }
     jobs.shutdown()
     managers.close()
-    @coding_agent.close_codemode_sidecar()
   })
   match failure {
     Some(err) => raise err

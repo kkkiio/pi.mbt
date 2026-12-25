@@ -19,11 +19,12 @@
 `sdk/codemode` 继续保持纯 MoonBit 协议包，不内嵌 C 代码；`sdk/codemode/embedded` 依赖它并提供 `launch_vm() -> &VmChannel`。包边界为：
 
 ```text
-sdk/codemode           # 协议、宿主状态机、VmChannel seam
+sdk/codemode              # 协议、宿主状态机、VmChannel seam
     ↑
-sdk/codemode/embedded  # native-only QuickJS backend
+sdk/codemode/embedded     # native-only QuickJS backend
+sdk/codemode/node_sidecar # Node/Wasm sidecar backend（启动 node codemode-sidecar.mjs）
     ↑
-sdk/coding_agent       # 默认 launcher 选择
+sdk/coding_agent          # 默认 launcher 选择
 ```
 
 embedded 实现接收与 Node sidecar 相同的 `StartVmRequest` / `HostToVmMessage` JSON，并发出相同的非 deterministic `VmToHostMessage` JSON。它不绕过协议，也不要求宿主状态机了解 QuickJS。

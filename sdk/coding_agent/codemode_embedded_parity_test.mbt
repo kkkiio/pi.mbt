@@ -80,7 +80,7 @@ async test "embedded quickjs matches the node sidecar for successful and failing
       @codemode_embedded.launch_vm, tools, case_code,
     )
     let sidecar = parity_execute(
-      @coding_agent.codemode_sidecar_launcher(),
+      @codemode_node_sidecar.launcher(),
       tools,
       case_code,
     )

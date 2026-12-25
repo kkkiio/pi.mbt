@@ -27,7 +27,8 @@
 │   ├── bgjobs/               # 后台 job registry: id/状态/日志/watcher/等待与停止
 │   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、后台 job 会话接线(通知/提醒)
 │   ├── codemode/             # JS sandbox 协议与执行
-│   │   └── embedded/         # native embedded QuickJS VM backend
+│   │   ├── embedded/         # native embedded QuickJS VM backend
+│   │   └── node_sidecar/     # Node/Wasm sidecar VM backend
 │   ├── providers/            # LLM provider
 │   │   └── faux/             # 脚本化假 provider(测试基建)
 │   ├── session_storage/      # JSONL journal 与 session files
