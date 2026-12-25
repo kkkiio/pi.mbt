@@ -273,14 +273,14 @@ async test "embedded quickjs reports promises that can never settle" {
 async test "embedded quickjs times out and cleans up an infinite loop" {
   let codemode = @codemode.Codemode::Codemode(
     @embedded.launch_vm,
-    timeout_ms=1000,
+    timeout_ms=100,
   )
   let result = codemode.execute("while (true) {}")
   guard result
     is @codemode.CodemodeResult::Err(
       error={
         kind: @codemode.CodemodeErrorKind::Timeout,
-        message: "Execution timed out after 1000 ms",
+        message: "Execution timed out after 100 ms",
         ..
       },
       ..
@@ -482,4 +482,22 @@ async test "embedded quickjs preserves large unicode output frames" {
   guard vm.recv() is { "type": "done", "ok": True, .. } else {
     fail("expected a successful done frame")
   }
+}
+
+///|
+async test "embedded quickjs close interrupts a running loop promptly" {
+  let vm = @embedded.launch_vm()
+  vm.send({
+    "data": {
+      "code": "while (true) {}",
+      "tools": [],
+      "globals": [],
+      "store": {},
+    },
+  })
+  @async.sleep(50)
+  let started = @async.now()
+  vm.close()
+  let elapsed = @async.now() - started
+  assert_true(elapsed < 500, msg="close took \{elapsed}ms")
 }

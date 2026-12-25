@@ -127,7 +127,7 @@ typedef struct pim_codemode_vm {
 
   char *code, *prelude, *tools, *globals, *store;
   size_t code_len, prelude_len, tools_len, globals_len, store_len;
-  size_t mem_limit;
+  int64_t mem_limit;
 } pim_codemode_vm_t;
 
 static void
@@ -247,7 +247,8 @@ vm_post_crash(pim_codemode_vm_t *vm, const char *message) {
 
 static int
 vm_should_interrupt(pim_codemode_vm_t *vm) {
-  if (atomic_load(&vm->interrupted) || atomic_load(&vm->finished)) {
+  if (atomic_load(&vm->interrupted) || atomic_load(&vm->finished) ||
+      atomic_load(&vm->exhausted)) {
     return 1;
   }
   int polls = atomic_fetch_add(&vm->interrupt_polls, 1) + 1;
@@ -552,8 +553,8 @@ pim_vm_main(void *opaque) {
     vm_post_crash(vm, "Error: quickjs: failed to create runtime");
     goto done;
   }
-  if (vm->mem_limit) {
-    JS_SetMemoryLimit(rt, vm->mem_limit);
+  if (vm->mem_limit >= 0) {
+    JS_SetMemoryLimit(rt, (size_t)vm->mem_limit);
   }
   JS_SetMaxStackSize(rt, PIM_VM_STACK_LIMIT);
   JS_SetInterruptHandler(rt, pim_vm_interrupt, vm);
@@ -776,7 +777,7 @@ pim_codemode_vm_spawn(
   vm->tools = vm_dup_bytes(tools, &vm->tools_len);
   vm->globals = vm_dup_bytes(globals, &vm->globals_len);
   vm->store = vm_dup_bytes(store, &vm->store_len);
-  vm->mem_limit = mem_limit > 0 ? (size_t)mem_limit : 0;
+  vm->mem_limit = mem_limit;
   int fds[2];
   if (vm_open_pipe(fds) < 0) {
     *rescode = errno;
