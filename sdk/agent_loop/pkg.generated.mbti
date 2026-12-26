@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "KKKIIO/pi/sdk/agent_loop"
 
 import {
@@ -7,6 +7,8 @@ import {
 }
 
 // Values
+pub fn aborted_tool_result(ToolCall) -> ToolResultMessage
+
 pub fn append_sourced_image(Array[InputMessageContent], data~ : String, mime_type~ : String, source? : ContentSource?) -> Unit
 
 pub fn image_label(ContentSource, mime_type~ : String) -> String?

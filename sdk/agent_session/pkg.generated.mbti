@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "KKKIIO/pi/sdk/agent_session"
 
 import {
@@ -14,6 +14,8 @@ pub fn agent_event_to_pi_json(@agent_loop.AgentEvent) -> @json.Json raise
 pub fn format_journal_timestamp(UInt64) -> String
 
 pub fn is_retryable_error_message(String) -> Bool
+
+pub async fn seal_interrupted(&SessionJournal) -> SealReport
 
 pub fn to_pi_json(AgentSessionEvent) -> @json.Json raise
 
@@ -100,6 +102,16 @@ pub(all) struct RetrySettings {
 }
 pub fn RetrySettings::default() -> Self
 pub fn RetrySettings::delay_ms(Self, Int32) -> Int32
+
+pub(all) struct SealReport {
+  calls : Array[SealedCall]
+  unsealable : Bool
+}
+
+pub(all) struct SealedCall {
+  tool_call_id : String
+  tool_name : String
+}
 
 pub(all) struct SessionEntry {
   id : String
