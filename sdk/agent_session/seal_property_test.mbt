@@ -17,6 +17,9 @@ struct GenTurn {
 struct GenScript {
   turns : Array[GenTurn]
   compaction : Array[Bool]
+  /// Emit an older compaction entry just before the newest one; the
+  /// projection replaces it, so the model is unchanged.
+  stale_compaction : Array[Bool]
   noise : Array[Bool]
   crash_sel : Int32?
   re_prompt : Bool
@@ -72,6 +75,18 @@ async fn gen_build_journal(
   for t = 0; t < turn_count; t = t + 1 {
     let turn = script.turns[t]
     if script.compaction[t] {
+      if script.stale_compaction[t] {
+        entries.push({
+          id: "j\{t}",
+          content: Compaction(
+            summary="stale \{t}",
+            first_kept_entry_id="u\{t}",
+            tokens_before=10,
+            details=None,
+            usage=None,
+          ),
+        })
+      }
       entries.push({
         id: "k\{t}",
         content: Compaction(
@@ -320,12 +335,14 @@ fn gen_shrink_candidates(script : GenScript) -> Array[GenScript] {
       turns.push(script.turns[i])
     }
     let compaction : Array[Bool] = []
+    let stale_compaction : Array[Bool] = []
     let noise : Array[Bool] = []
     for i = 1; i < script.turns.length(); i = i + 1 {
       compaction.push(script.compaction[i])
+      stale_compaction.push(script.stale_compaction[i])
       noise.push(script.noise[i])
     }
-    out.push({ ..script, turns, compaction, noise, })
+    out.push({ ..script, turns, compaction, stale_compaction, noise, })
   }
   if script.crash_sel is Some(_) {
     out.push({ ..script, crash_sel: None, })
@@ -335,6 +352,12 @@ fn gen_shrink_candidates(script : GenScript) -> Array[GenScript] {
   }
   if script.compaction.contains(true) {
     out.push({ ..script, compaction: script.compaction.map(_ => false), })
+  }
+  if script.stale_compaction.contains(true) {
+    out.push({
+      ..script,
+      stale_compaction: script.stale_compaction.map(_ => false),
+    })
   }
   if script.noise.contains(true) {
     out.push({ ..script, noise: script.noise.map(_ => false), })
@@ -372,7 +395,7 @@ fn gen_repr(script : GenScript) -> String {
   let parts : Array[String] = []
   for t, turn in script.turns {
     parts.push(
-      "turn\{t}(calls=\{turn.names.join(",")},final=\{turn.final_text},compact=\{script.compaction[t]},noise=\{script.noise[t]})",
+      "turn\{t}(calls=\{turn.names.join(",")},final=\{turn.final_text},compact=\{script.compaction[t]},stale=\{script.stale_compaction[t]},noise=\{script.noise[t]})",
     )
   }
   let crash = match script.crash_sel {
@@ -415,14 +438,19 @@ async test "seal property: crash-cut journals seal to provider-valid tails" {
       .flat_map(compaction => {
         gen_bool
         .array_with_size(count)
-        .flat_map(noise => {
-          gen_cut.flat_map(crash_sel => {
-            gen_bool.map(re_prompt => {
-              turns,
-              compaction,
-              noise,
-              crash_sel,
-              re_prompt,
+        .flat_map(stale_compaction => {
+          gen_bool
+          .array_with_size(count)
+          .flat_map(noise => {
+            gen_cut.flat_map(crash_sel => {
+              gen_bool.map(re_prompt => {
+                turns,
+                compaction,
+                stale_compaction,
+                noise,
+                crash_sel,
+                re_prompt,
+              })
             })
           })
         })

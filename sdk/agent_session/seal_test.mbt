@@ -298,6 +298,42 @@ async test "seal reaches a dangling assistant kept by compaction" {
 }
 
 ///|
+async test "seal ignores an older compaction the projection replaces" {
+  let journal = sealed_journal([
+    sealed_entry("u1", User(sealed_user("hi"))),
+    sealed_entry(
+      "a1",
+      Assistant(sealed_assistant([sealed_call("c1", "bash")], None)),
+    ),
+    {
+      id: "k1",
+      content: Compaction(
+        summary="older",
+        first_kept_entry_id="a1",
+        tokens_before=10,
+        details=None,
+        usage=None,
+      ),
+    },
+    {
+      id: "k2",
+      content: Compaction(
+        summary="newest",
+        first_kept_entry_id="a1",
+        tokens_before=10,
+        details=None,
+        usage=None,
+      ),
+    },
+  ])
+  let report = @agent_session.seal_interrupted(journal)
+  assert_eq(report.calls.length(), 1)
+  assert_eq(report.calls[0].tool_call_id, "c1")
+  assert_false(report.unsealable)
+  assert_eq(sealed_snapshot(journal).length(), 5)
+}
+
+///|
 async test "seal ignores a dangling assistant dropped by compaction" {
   let journal = sealed_journal([
     sealed_entry("u1", User(sealed_user("hi"))),

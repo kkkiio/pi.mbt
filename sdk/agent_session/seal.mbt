@@ -70,8 +70,6 @@ pub async fn seal_interrupted(journal : &SessionJournal) -> SealReport {
             Some(f) => Some(f)
             None => Some(i)
           }
-        } else {
-          saw_user = true
         }
       _ => ()
     }
