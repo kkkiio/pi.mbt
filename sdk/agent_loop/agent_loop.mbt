@@ -507,7 +507,15 @@ async fn run_tool_call(
 }
 
 ///|
-fn aborted_tool_result(call : ToolCall) -> ToolResultMessage {
+/// Build the error result the agent loop records for a tool call that
+/// never ran to completion, whether the turn was cancelled or the
+/// process died before the result was journaled. The message reuses the
+/// call's own id and name, is flagged as an error, and carries the
+/// constant text "Operation aborted" so a model sees both paths alike.
+/// `call` supplies the identity fields; the timestamp is the current
+/// time. Hosted calls must not be sealed this way: their results are
+/// provider-side and never travel as a client `ToolResultMessage`.
+pub fn aborted_tool_result(call : ToolCall) -> ToolResultMessage {
   {
     tool_call_id: call.id,
     tool_name: call.name,
