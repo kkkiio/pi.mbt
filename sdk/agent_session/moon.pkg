@@ -12,6 +12,8 @@ import {
 
 import {
   "KKKIIO/pi/sdk/providers/faux",
+  "moonbitlang/core/quickcheck",
+  "moonbitlang/core/quickcheck/splitmix",
 } for "test"
 
 options(
