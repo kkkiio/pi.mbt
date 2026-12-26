@@ -6,6 +6,10 @@
 struct GenTurn {
   names : Array[String]
   final_text : Bool
+  /// The assistant aborts mid-stream: `Aborted` stop reason, calls kept,
+  /// nothing executed, no closing text. Request building drops it, so
+  /// sealing must leave its calls alone whatever the crash position.
+  failed : Bool
 }
 
 ///|
@@ -31,7 +35,11 @@ struct GenScript {
 fn gen_cut(script : GenScript) -> Int32? {
   guard script.crash_sel is Some(sel) else { return None }
   let last = script.turns[script.turns.length() - 1]
-  let total = 1 + last.names.length() + (if last.final_text { 1 } else { 0 })
+  let total = if last.failed {
+    1
+  } else {
+    1 + last.names.length() + (if last.final_text { 1 } else { 0 })
+  }
   if sel >= total {
     None
   } else {
@@ -42,6 +50,10 @@ fn gen_cut(script : GenScript) -> Int32? {
 ///|
 /// The call ids `@agent_session.seal_interrupted` must seal, from the script alone.
 fn gen_expected_sealed(script : GenScript) -> Array[String] {
+  let last = script.turns[script.turns.length() - 1]
+  if last.failed {
+    return []
+  }
   match gen_cut(script) {
     None => []
     Some(k) => {
@@ -116,6 +128,11 @@ async fn gen_build_journal(
         provider_executed: false,
       })
     }
+    let stop_reason = if turn.failed {
+      @agent_loop.StopReason::Aborted
+    } else {
+      @agent_loop.StopReason::ToolUse
+    }
     let post : Array[@agent_session.NewSessionEntry] = [
       {
         id: "a\{t}",
@@ -129,7 +146,7 @@ async fn gen_build_journal(
             api: "test",
             provider: "test",
             model: "test",
-            stop_reason: @agent_loop.StopReason::ToolUse,
+            stop_reason,
             error_message: None,
             usage: None,
             timestamp: 1,
@@ -137,7 +154,7 @@ async fn gen_build_journal(
         ),
       },
     ]
-    for j = 0; j < turn.names.length(); j = j + 1 {
+    for j = 0; j < turn.names.length() && !turn.failed; j = j + 1 {
       post.push({
         id: "r\{t}c\{j}",
         content: Message(
@@ -153,7 +170,7 @@ async fn gen_build_journal(
         ),
       })
     }
-    if turn.final_text {
+    if turn.final_text && !turn.failed {
       post.push({
         id: "f\{t}",
         content: Message(
@@ -208,13 +225,19 @@ async fn gen_build_journal(
 }
 
 ///|
-/// Every client tool call of any assistant is covered by the tool results
-/// that immediately follow it, before any other message kind: the shape
-/// providers accept.
+/// Every client tool call of any kept assistant is covered by the tool
+/// results that immediately follow it, before any other message kind:
+/// the shape providers accept. Failed assistants (`Aborted` or `Error`)
+/// are dropped by request building, so their calls need no results.
 fn gen_well_formed(messages : Array[@agent_loop.AgentMessage]) -> Bool {
   let mut i = 0
   while i < messages.length() {
     guard messages[i] is Assistant(message) else {
+      i = i + 1
+      continue
+    }
+    if message.stop_reason is @agent_loop.StopReason::Aborted ||
+      message.stop_reason is @agent_loop.StopReason::Error {
       i = i + 1
       continue
     }
@@ -321,12 +344,21 @@ fn gen_shrink_candidates(script : GenScript) -> Array[GenScript] {
     let names = last.names.copy()
     ignore(names.pop())
     let turns = script.turns.copy()
-    turns[turns.length() - 1] = GenTurn::{ names, final_text: last.final_text, }
+    turns[turns.length() - 1] = GenTurn::{
+      names,
+      final_text: last.final_text,
+      failed: last.failed,
+    }
     out.push({ ..script, turns, })
   }
   if last.final_text {
     let turns = script.turns.copy()
     turns[turns.length() - 1] = GenTurn::{ ..last, final_text: false, }
+    out.push({ ..script, turns, })
+  }
+  if last.failed {
+    let turns = script.turns.copy()
+    turns[turns.length() - 1] = GenTurn::{ ..last, failed: false, }
     out.push({ ..script, turns, })
   }
   if script.turns.length() > 1 {
@@ -395,7 +427,7 @@ fn gen_repr(script : GenScript) -> String {
   let parts : Array[String] = []
   for t, turn in script.turns {
     parts.push(
-      "turn\{t}(calls=\{turn.names.join(",")},final=\{turn.final_text},compact=\{script.compaction[t]},stale=\{script.stale_compaction[t]},noise=\{script.noise[t]})",
+      "turn\{t}(calls=\{turn.names.join(",")},final=\{turn.final_text},failed=\{turn.failed},compact=\{script.compaction[t]},stale=\{script.stale_compaction[t]},noise=\{script.noise[t]})",
     )
   }
   let crash = match script.crash_sel {
@@ -423,7 +455,9 @@ async test "seal property: crash-cut journals seal to provider-valid tails" {
     @quickcheck.int_range(0, 8, inclusive=true).map(sel => Some(sel)),
   ])
   let gen_turn : @quickcheck.Generator[GenTurn] = gen_names.flat_map(names => {
-    gen_bool.map(final_text => GenTurn::{ names, final_text, })
+    gen_bool.flat_map(final_text => {
+      gen_bool.map(failed => GenTurn::{ names, final_text, failed, })
+    })
   })
   let gen_script : @quickcheck.Generator[GenScript] = @quickcheck.int_range(
     1,

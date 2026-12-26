@@ -27,7 +27,9 @@ pub(all) struct SealReport {
 /// its result. Hosted calls are skipped: their results are provider-side
 /// and never travel as client results. Entries the projection drops are
 /// ignored, whether omitted by `ContextEdit` or cut by a `Compaction`
-/// boundary, as if they were never written. A clean or already-sealed
+/// boundary, as if they were never written. A failed assistant
+/// (`Aborted` or `Error`) is left alone: request building drops it, so
+/// sealing its calls would orphan the results. A clean or already-sealed
 /// tail returns an empty report without writing. When projected messages
 /// follow the dangling assistant, returns `unsealable` without writing;
 /// the caller decides how to surface that state. Never rewrites or
@@ -50,6 +52,15 @@ pub async fn seal_interrupted(journal : &SessionJournal) -> SealReport {
   let mut candidate : @agent_loop.GenerationMessage? = None
   for i = entries.length() - 1; i >= 0; i = i - 1 {
     let entry = entries[i]
+    if entry.content is Compaction(first_kept_entry_id~, ..) {
+      if floor is None {
+        floor = match index_of.get(first_kept_entry_id) {
+          Some(f) => Some(f)
+          None => Some(i)
+        }
+      }
+      continue
+    }
     if omitted.contains(entry.id) {
       continue
     }
@@ -64,17 +75,14 @@ pub async fn seal_interrupted(journal : &SessionJournal) -> SealReport {
         candidate = Some(message)
         break
       }
-      Compaction(first_kept_entry_id~, ..) =>
-        if floor is None {
-          floor = match index_of.get(first_kept_entry_id) {
-            Some(f) => Some(f)
-            None => Some(i)
-          }
-        }
       _ => ()
     }
   }
   guard candidate is Some(message) else {
+    return { calls: [], unsealable: false, }
+  }
+  if message.stop_reason is @agent_loop.StopReason::Aborted ||
+    message.stop_reason is @agent_loop.StopReason::Error {
     return { calls: [], unsealable: false, }
   }
   let pending : Array[@agent_loop.ToolCall] = message.content

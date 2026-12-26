@@ -225,6 +225,40 @@ async test "seal leaves a text-only assistant alone" {
 }
 
 ///|
+async test "seal leaves a failed assistant alone" {
+  for reason in [@agent_loop.StopReason::Aborted, @agent_loop.StopReason::Error] {
+    let journal = sealed_journal([
+      sealed_entry("u1", User(sealed_user("hi"))),
+      {
+        id: "a1",
+        content: Message(
+          Assistant({
+            content: [
+              @agent_loop.GenerationMessageContent::ToolCall(
+                sealed_call("c1", "bash"),
+                signature={ "type": "tool_call" },
+              ),
+            ],
+            api: "test",
+            provider: "test",
+            model: "test",
+            stop_reason: reason,
+            error_message: None,
+            usage: None,
+            timestamp: 1,
+          }),
+        ),
+      },
+    ])
+    let before = sealed_snapshot(journal)
+    let report = @agent_session.seal_interrupted(journal)
+    assert_true(report.calls.is_empty())
+    assert_false(report.unsealable)
+    assert_eq(sealed_snapshot(journal), before)
+  }
+}
+
+///|
 async test "seal leaves hosted calls alone" {
   let journal = sealed_journal([
     sealed_entry("u1", User(sealed_user("hi"))),
@@ -357,6 +391,34 @@ async test "seal ignores a dangling assistant dropped by compaction" {
   let before = sealed_snapshot(journal)
   let report = @agent_session.seal_interrupted(journal)
   assert_true(report.calls.is_empty())
+  assert_eq(sealed_snapshot(journal), before)
+}
+
+///|
+async test "seal preserves a compaction boundary when its summary is omitted" {
+  let journal = sealed_journal([
+    sealed_entry("u1", User(sealed_user("hi"))),
+    sealed_entry(
+      "a1",
+      Assistant(sealed_assistant([sealed_call("c1", "bash")], None)),
+    ),
+    { id: "m1", content: Custom(custom_type="marker", data=None), },
+    {
+      id: "k1",
+      content: Compaction(
+        summary="summary",
+        first_kept_entry_id="m1",
+        tokens_before=10,
+        details=None,
+        usage=None,
+      ),
+    },
+    { id: "e1", content: ContextEdit(target_id="k1"), },
+  ])
+  let before = sealed_snapshot(journal)
+  let report = @agent_session.seal_interrupted(journal)
+  assert_true(report.calls.is_empty())
+  assert_false(report.unsealable)
   assert_eq(sealed_snapshot(journal), before)
 }
 
