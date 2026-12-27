@@ -37,7 +37,7 @@ try {
   });
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), "2:FAIL middle");
-  console.log(result.stdout.trim());
+  console.log("command-preview-contract-ok");
 } finally {
   rmSync(dir, { recursive: true, force: true });
 }

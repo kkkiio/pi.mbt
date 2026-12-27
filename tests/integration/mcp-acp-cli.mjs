@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { sseResponse } from "./cli-harness.mjs";
+import { pimBin, sseResponse } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-mcp-acp-"));
 const startDir = join(dir, "start");
@@ -133,7 +133,7 @@ class AcpClient {
     this.notifications = [];
     this.buffer = "";
     this.proc = spawn(
-      resolve("_build/native/debug/build/cmd/pim/pim.exe"),
+      pimBin,
       ["acp"],
       {
         cwd: startDir,

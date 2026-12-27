@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pimBin } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-opencode-acp-"));
 let calls = 0;
@@ -50,8 +51,8 @@ class AcpClient {
     this.notifications = [];
     this.buffer = "";
     this.proc = spawn(
-      process.env.MOON_BIN || "moon",
-      ["run", "--target", "native", "cmd/pim", "--", "acp"],
+      pimBin,
+      ["acp"],
       {
         env: {
           ...process.env,

@@ -10,11 +10,11 @@ const result = await runPim({
   args: [
     "--no-session",
     "describe-this",
-    "@tests/cram/testdata/pixel.png",
-    "@tests/cram/testdata/note.txt",
+    "@tests/integration/fixtures/pixel.png",
+    "@tests/integration/fixtures/note.txt",
   ],
   env: {
-    PIM_CONFIG_DIR: "tests/cram/testdata/auth-absent",
+    PIM_CONFIG_DIR: "tests/integration/fixtures/auth-absent",
     DEEPSEEK_API_KEY: "offline-fixture-key",
   },
   handler(req, body, call) {
@@ -53,7 +53,6 @@ const result = await runPim({
     };
   },
 });
-assert.ifError(result.error);
 assert.equal(result.status, 0, result.stderr);
 assert.equal(result.calls, 1);
 process.stdout.write(result.stdout);

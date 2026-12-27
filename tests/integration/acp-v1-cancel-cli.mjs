@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pimBin } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-acp-v1-cancel-cli-"));
 let firstRequest;
@@ -32,8 +33,8 @@ await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address();
 
 const proc = spawn(
-  process.env.MOON_BIN || "moon",
-  ["run", "--target", "native", "cmd/pim", "--", "acp"],
+  pimBin,
+  ["acp"],
   {
     env: {
       ...process.env,

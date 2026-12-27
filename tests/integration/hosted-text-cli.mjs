@@ -17,9 +17,9 @@ const message = {
 const result = await runPim({
   args: ["--no-session", "-p", "search offline"],
   env: {
-    PIM_CONFIG_DIR: "tests/cram/testdata/auth-absent",
+    PIM_CONFIG_DIR: "tests/integration/fixtures/auth-absent",
     DEEPSEEK_API_KEY: "offline-fixture-key",
-    XDG_CONFIG_HOME: resolve("tests/cram/testdata/xdg-config"),
+    XDG_CONFIG_HOME: resolve("tests/integration/fixtures/xdg-config"),
   },
   handler(req, body) {
     assert.equal(req.url, "/v1/responses");

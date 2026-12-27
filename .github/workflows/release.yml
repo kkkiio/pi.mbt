@@ -50,8 +50,8 @@ jobs:
       - uses: ./.github/actions/setup
 
       # The gate itself is shared with `check.yml`: formatting, type-checking,
-      # the offline suites, the CLI/ACP contract tests, the Mooncakes listing,
-      # and the native install smoke test.
+      # the offline suites, the CLI usage transcripts and integration contracts,
+      # the Mooncakes listing, and the native install smoke test.
       - uses: ./.github/actions/verify
 
   publish-mooncakes:
