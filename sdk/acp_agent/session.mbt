@@ -925,10 +925,7 @@ async fn AcpSession::submit_prompt(
   match params.idempotency_key {
     Some(key) =>
       match self.idempotency.get(key) {
-        Some(message_id) => {
-          context.complete_end_turn()
-          return { message_id, }
-        }
+        Some(message_id) => return { message_id, }
         None => ()
       }
     None => ()

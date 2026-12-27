@@ -35,7 +35,7 @@ pub fn parse_load_session_params(@json.Json) -> LoadSessionParamsV1 raise AcpErr
 
 pub fn parse_new_session_params(@json.Json) -> NewSessionParams raise AcpError
 
-pub fn parse_prompt_params(@json.Json) -> PromptParams raise AcpError
+pub fn parse_prompt_params(@json.Json, support_idempotency_key? : Bool) -> PromptParams raise AcpError
 
 pub fn parse_protocol_version(@json.Json) -> Int32 raise AcpError
 
@@ -207,7 +207,6 @@ pub(all) struct ResumeSessionResult {
 type SessionContext
 pub fn SessionContext::SessionContext(@jsonrpc.Client, String, @async.TaskGroup, Int32, token_usage? : Bool) -> Self
 pub fn SessionContext::complete_cancelled(Self) -> Unit
-pub fn SessionContext::complete_end_turn(Self) -> Unit
 pub fn SessionContext::prompt_usage(Self) -> PromptUsage?
 pub fn SessionContext::session_id(Self) -> String
 pub async fn SessionContext::session_update(Self, SessionUpdate) -> Unit

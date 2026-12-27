@@ -57,6 +57,7 @@ struct Client {
   pending : Map[Int32, @async.Queue[Result[Json, ResponseError]]]
   outbox : @async.Queue[Outgoing]
   cancellations : Map[Int32, Unit]
+  reject_batches : Bool
   mut next_id : Int32
   mut closed : Bool
   mut on_notification : (String, Json) -> Unit
@@ -69,13 +70,19 @@ struct Client {
 /// Build a client over `transport`. Pure setup — no I/O and no background task.
 /// The caller must spawn `run_message_pump` and `run_writer` before issuing
 /// requests (see the module comment). Closing the transport makes in-flight and
-/// later requests fail with `Closed`.
-pub fn[T : Transport] Client::Client(transport : T) -> Client {
+/// later requests fail with `Closed`. `reject_batches` rejects JSON-RPC batch
+/// arrays with one invalid-request reply; by default they are dispatched
+/// element-by-element for legacy peers.
+pub fn[T : Transport] Client::Client(
+  transport : T,
+  reject_batches~ : Bool = false,
+) -> Client {
   {
     transport: transport as &Transport,
     pending: Map([]),
     outbox: Queue(kind=Blocking(OutboxCapacity)),
     cancellations: Map([]),
+    reject_batches,
     next_id: 1,
     closed: false,
     on_notification: (_, _) => (),
@@ -246,10 +253,21 @@ async fn Client::route_next(self : Client) -> Bool {
   guard message is Some(message) else { return true }
 
   match message {
-    Array(_) =>
-      self.try_enqueue(
-        build_error_reply(Json::null(), InvalidRequest, "Invalid request", None),
-      )
+    Array(items) =>
+      if self.reject_batches {
+        self.try_enqueue(
+          build_error_reply(
+            Json::null(),
+            InvalidRequest,
+            "Invalid request",
+            None,
+          ),
+        )
+      } else {
+        for item in items {
+          self.dispatch(item)
+        }
+      }
     _ => self.dispatch(message)
   }
   false

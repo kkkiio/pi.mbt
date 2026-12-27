@@ -120,22 +120,6 @@ pub async fn SessionContext::session_update(
 }
 
 ///|
-/// Completes a deduplicated prompt as finished for ACP v1 clients without emitting an update.
-pub fn SessionContext::complete_end_turn(self : SessionContext) -> Unit {
-  if self.state.protocol_version == 1 {
-    match self.state.completion {
-      Some(queue) =>
-        ignore(
-          queue.try_put({ stop_reason: Some(StopEndTurn), error: None, }) catch {
-            _ => false
-          },
-        )
-      None => ()
-    }
-  }
-}
-
-///|
 /// Completes a queued prompt as cancelled for ACP v1 clients without emitting an update.
 pub fn SessionContext::complete_cancelled(self : SessionContext) -> Unit {
   if self.state.protocol_version == 1 {

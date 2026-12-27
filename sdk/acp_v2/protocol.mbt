@@ -525,7 +525,10 @@ pub fn parse_close_session_params(
 }
 
 ///|
-pub fn parse_prompt_params(json : Json) -> PromptParams raise AcpError {
+pub fn parse_prompt_params(
+  json : Json,
+  support_idempotency_key~ : Bool = true,
+) -> PromptParams raise AcpError {
   guard json is { "sessionId": String(session_id), "prompt": Array(blocks), .. } &&
     !session_id.is_empty() else {
     raise AcpError::InvalidParams(
@@ -536,21 +539,25 @@ pub fn parse_prompt_params(json : Json) -> PromptParams raise AcpError {
   for block in blocks {
     prompt.push(parse_content_block(block))
   }
-  let idempotency_key = match json {
-    { "idempotencyKey": Null, .. } => None
-    { "idempotencyKey": String(key), .. } =>
-      if key.is_empty() || key.length() > 255 {
+  let idempotency_key = if !support_idempotency_key {
+    None
+  } else {
+    match json {
+      { "idempotencyKey": Null, .. } => None
+      { "idempotencyKey": String(key), .. } =>
+        if key.is_empty() || key.length() > 255 {
+          raise AcpError::InvalidParams(
+            message="session/prompt.idempotencyKey must have 1 to 255 characters",
+          )
+        } else {
+          Some(key)
+        }
+      { "idempotencyKey": _, .. } =>
         raise AcpError::InvalidParams(
-          message="session/prompt.idempotencyKey must have 1 to 255 characters",
+          message="session/prompt.idempotencyKey must be a string",
         )
-      } else {
-        Some(key)
-      }
-    { "idempotencyKey": _, .. } =>
-      raise AcpError::InvalidParams(
-        message="session/prompt.idempotencyKey must be a string",
-      )
-    _ => None
+      _ => None
+    }
   }
   { session_id, prompt, idempotency_key, }
 }

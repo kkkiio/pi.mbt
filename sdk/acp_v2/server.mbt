@@ -187,7 +187,10 @@ async fn handle_request(
       }
       "session/prompt" => {
         ensure_initialized(state, method_name)
-        let parsed = parse_prompt_params(params)
+        let parsed = parse_prompt_params(
+          params,
+          support_idempotency_key=state.protocol_version == 2,
+        )
         check_prompt_capabilities(state.spec, parsed.prompt)
         let context = session_context(
           client,
@@ -297,7 +300,7 @@ fn handle_notification(
 pub async fn serve(spec : AgentSpec) -> Unit {
   let transport = stdio_transport()
   @async.with_task_group(group => {
-    let client = @jsonrpc.Client(transport)
+    let client = @jsonrpc.Client(transport, reject_batches=true)
     let state = ServerState::ServerState(spec)
     client.set_request_handler(request => {
       group.spawn_bg(no_wait=true, allow_failure=true, () => {
