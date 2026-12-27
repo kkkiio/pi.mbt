@@ -55,12 +55,21 @@ const MethodNotFound : Int32 = -32601
 
 ///|
 /// Build an error reply echoing a peer request's id.
-fn build_error_reply(id : Json, code : Int32, message : String) -> Json {
-  {
-    "jsonrpc": "2.0",
-    "id": id,
-    "error": { "code": Json(code.to_double()), "message": message },
+fn build_error_reply(
+  id : Json,
+  code : Int32,
+  message : String,
+  data : Json?,
+) -> Json {
+  let error : Map[String, Json] = {
+    "code": Json(code.to_double()),
+    "message": message,
   }
+  match data {
+    Some(value) => error["data"] = value
+    None => ()
+  }
+  { "jsonrpc": "2.0", "id": id, "error": Json::object(error) }
 }
 
 ///|

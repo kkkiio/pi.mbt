@@ -228,6 +228,7 @@ try {
   assert.ok(replayed.some(u => u.sessionUpdate === "replay_complete"));
   const replayUsers = replayed.filter(u => u.sessionUpdate === "user_message");
   assert.equal(replayUsers.length, 1);
+  assert.equal(replayUsers[0].messageId, accepted.messageId);
   assert.ok(replayUsers[0].content[0].text === promptText);
   assert.ok(replayed.some(u =>
     u.sessionUpdate === "agent_message_chunk" && u.content?.text === "acp-offline"));
@@ -313,11 +314,12 @@ try {
   await resumed.close();
 
   const v3client = new AcpClient();
-  await assert.rejects(v3client.request("initialize", {
+  const v3init = await v3client.request("initialize", {
     protocolVersion: 3,
     info: { name: "future", version: "1.0" },
     capabilities: {},
-  }), /unsupported protocol version/);
+  });
+  assert.equal(v3init.protocolVersion, 2);
   await v3client.close();
   assert.equal(calls, 2);
   console.log("acp-contract-ok");

@@ -18,6 +18,7 @@ test:
     moon test
     just cram
     just integration
+    just acp-tck
 
 # Install the native pim binary from this checkout.
 install:
@@ -34,6 +35,10 @@ cram:
 integration:
     moon build
     node scripts/test-integration.mjs
+
+acp-tck:
+    moon build
+    node scripts/test-acp-tck.mjs
 
 eval:
     moon build && moon cram test tests/live

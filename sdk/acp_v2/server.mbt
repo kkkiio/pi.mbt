@@ -4,11 +4,18 @@ priv struct ServerState {
   mut initialized : Bool
   mut protocol_version : Int32
   mut v1_token_usage : Bool
+  mut non_initialize_request_seen : Bool
 }
 
 ///|
 fn ServerState::ServerState(spec : AgentSpec) -> ServerState {
-  { spec, initialized: false, protocol_version: 0, v1_token_usage: false, }
+  {
+    spec,
+    initialized: false,
+    protocol_version: 0,
+    v1_token_usage: false,
+    non_initialize_request_seen: false,
+  }
 }
 
 ///|
@@ -74,10 +81,22 @@ async fn handle_request(
 ) -> Unit {
   let method_name = request.method_name()
   let params = request.params()
+  if method_name != "initialize" {
+    state.non_initialize_request_seen = true
+  }
   let result : Result[Json, Error] = try {
     match method_name {
       "initialize" => {
-        let version = parse_protocol_version(params)
+        if state.non_initialize_request_seen {
+          raise AcpError::InvalidRequest(
+            message="initialize must not be repeated after another request",
+          )
+        }
+        let requested_version = parse_protocol_version(params)
+        if requested_version == 0 {
+          raise AcpError::UnsupportedProtocolVersion(version=requested_version)
+        }
+        let version = if requested_version >= 2 { 2 } else { 1 }
         if version == 1 {
           state.protocol_version = 1
           state.v1_token_usage = parse_v1_token_usage_capability(params)
@@ -89,7 +108,7 @@ async fn handle_request(
               state.spec.prompt_embedded_context,
             ),
           )
-        } else if version == 2 {
+        } else {
           let _parsed = parse_initialize_params(params)
           state.protocol_version = 2
           state.v1_token_usage = false
@@ -103,8 +122,6 @@ async fn handle_request(
             },
           }
           Ok(initialize_result_json(result))
-        } else {
-          raise AcpError::UnsupportedProtocolVersion(version~)
         }
       }
       "session/new" => {
@@ -170,7 +187,10 @@ async fn handle_request(
       }
       "session/prompt" => {
         ensure_initialized(state, method_name)
-        let parsed = parse_prompt_params(params)
+        let parsed = parse_prompt_params(
+          params,
+          support_idempotency_key=state.protocol_version == 2,
+        )
         check_prompt_capabilities(state.spec, parsed.prompt)
         let context = session_context(
           client,
@@ -221,12 +241,17 @@ async fn handle_request(
             request,
             code=-32022,
             message="unsupported protocol version: " + version.to_string(),
+            data={
+              "requested": Json::number(version.to_double()),
+              "supported": Json::array([Json::number(1.0), Json::number(2.0)]),
+            },
           )
         AcpError::SessionNotFound(session_id~) =>
           client.respond_error(
             request,
             code=-32002,
             message="unknown sessionId: " + session_id,
+            data={ "sessionId": Json::string(session_id) },
           )
         AcpError::SessionBusy(session_id~) =>
           client.respond_error(
@@ -275,7 +300,7 @@ fn handle_notification(
 pub async fn serve(spec : AgentSpec) -> Unit {
   let transport = stdio_transport()
   @async.with_task_group(group => {
-    let client = @jsonrpc.Client(transport)
+    let client = @jsonrpc.Client(transport, reject_batches=true)
     let state = ServerState::ServerState(spec)
     client.set_request_handler(request => {
       group.spawn_bg(no_wait=true, allow_failure=true, () => {
