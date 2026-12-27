@@ -23,6 +23,8 @@ fn TranslationState::TranslationState() -> TranslationState {
 priv struct PendingPrompt {
   context : @acp_v2.SessionContext
   content : Array[@agent_loop.InputMessageContent]
+  message_id : String
+  idempotency_key : String?
   mut cancelled : Bool
 }
 
@@ -105,6 +107,7 @@ fn PromptUsageTotals::prompt_usage(
 ///|
 priv struct AcpSession {
   session : @coding_agent.CodingSession
+  journal : &@agent_session.SessionJournal
   close_journal : () -> Unit
   pending : Array[PendingPrompt]
   mut next_message_seq : Int32
@@ -118,6 +121,8 @@ priv struct AcpSession {
   plan_dir : String?
   mut thought_message_id : String?
   mut text_message_id : String?
+  mut active_user_message_id : String?
+  mut active_user_message_key : String?
   message_nonce : String
   idempotency : Map[String, String]
   jobs : @bgjobs.BgJobs?
@@ -129,6 +134,7 @@ priv struct AcpSession {
 ///|
 fn AcpSession::AcpSession(
   session : @coding_agent.CodingSession,
+  journal~ : &@agent_session.SessionJournal,
   close_journal : () -> Unit,
   plan_dir~ : String? = None,
   jobs~ : @bgjobs.BgJobs? = None,
@@ -136,6 +142,7 @@ fn AcpSession::AcpSession(
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
+    journal,
     close_journal,
     pending: [],
     next_message_seq: 0,
@@ -149,12 +156,20 @@ fn AcpSession::AcpSession(
     plan_dir,
     thought_message_id: None,
     text_message_id: None,
+    active_user_message_id: None,
+    active_user_message_key: None,
     message_nonce: "\{@env.now()}-\{@random.Rand().uint64()}",
     idempotency: Map([]),
     jobs,
     last_context: None,
     context_window,
     prompt_usage: PromptUsageTotals::PromptUsageTotals(),
+  }
+  for entry in journal.get_entries() {
+    if acp_user_message_binding(entry) is Some(binding) &&
+      binding.idempotency_key is Some(key) {
+      acp_session.idempotency.set(key, binding.message_id)
+    }
   }
   match jobs {
     Some(jobs) =>
@@ -173,23 +188,23 @@ async fn AcpSession::deliver_job_notice(
   message : @agent_loop.UserMessage,
 ) -> Unit {
   guard self.last_context is Some(context) else { return }
+  let message_id = self.new_message_id("msg_job")
   self.pending.push({
     context,
     content: message.content.copy(),
+    message_id,
+    idempotency_key: None,
     cancelled: false,
   })
   context.session_update(
-    @acp_v2.SessionUpdate::UserMessage(
-      message_id=self.new_message_id("msg_job"),
-      content=[
-        text_block(
-          match message.content {
-            [@agent_loop.InputMessageContent::Text(text), ..] => text
-            _ => ""
-          },
-        ),
-      ],
-    ),
+    @acp_v2.SessionUpdate::UserMessage(message_id~, content=[
+      text_block(
+        match message.content {
+          [@agent_loop.InputMessageContent::Text(text), ..] => text
+          _ => ""
+        },
+      ),
+    ]),
   )
   if !self.active {
     self.active = true
@@ -249,6 +264,91 @@ fn AcpSession::ensure_text_message_id(self : AcpSession) -> String {
       id
     }
   }
+}
+
+///|
+const ACP_USER_BINDING_TYPE = "pim-acp-user-message"
+
+///|
+priv struct AcpUserMessageBinding {
+  target_entry_id : String
+  message_id : String
+  idempotency_key : String?
+}
+
+///|
+fn acp_user_message_binding(
+  entry : @agent_session.SessionEntry,
+) -> AcpUserMessageBinding? {
+  guard entry.content
+    is @agent_session.SessionEntryContent::Custom(custom_type~, data~) &&
+    custom_type == ACP_USER_BINDING_TYPE else {
+    return None
+  }
+  guard data
+    is Some(
+      {
+        "messageId": String(message_id),
+        "targetEntryId": String(target_entry_id),
+        ..
+      } as fields,
+    ) else {
+    return None
+  }
+  let idempotency_key = match fields {
+    { "idempotencyKey": String(key), .. } => Some(key)
+    _ => None
+  }
+  Some({ target_entry_id, message_id, idempotency_key, })
+}
+
+///|
+fn acp_user_message_bindings(
+  entries : ArrayView[@agent_session.SessionEntry],
+) -> Map[String, AcpUserMessageBinding] {
+  let bindings = Map([])
+  for entry in entries {
+    if acp_user_message_binding(entry) is Some(binding) {
+      bindings.set(binding.target_entry_id, binding)
+    }
+  }
+  bindings
+}
+
+///|
+async fn AcpSession::record_user_message_binding(self : AcpSession) -> Unit {
+  guard self.active_user_message_id is Some(message_id) else { return }
+  let entries = self.journal.get_entries()
+  guard entries.length() > 0 else { return }
+  let entry = entries[entries.length() - 1]
+  guard entry.content
+    is @agent_session.SessionEntryContent::Message(
+      @agent_loop.AgentMessage::User(_),
+    ) else {
+    return
+  }
+  let fields : Map[String, Json] = {
+    "messageId": Json::string(message_id),
+    "targetEntryId": Json::string(entry.id),
+  }
+  if self.active_user_message_key is Some(key) {
+    fields["idempotencyKey"] = Json::string(key)
+  }
+  self.active_user_message_id = None
+  self.active_user_message_key = None
+  @async.protect_from_cancel(() => {
+    ignore(
+      self.journal.append([
+        {
+          id: self.journal.generate_id(),
+          content: @agent_session.SessionEntryContent::Custom(
+            custom_type=ACP_USER_BINDING_TYPE,
+            data=Some(Json::object(fields)),
+          ),
+        },
+      ]),
+    )
+  })
 }
 
 ///|
@@ -342,6 +442,8 @@ async fn AcpSession::handle_loop_event(
   match event {
     @agent_loop.AgentEvent::MessageUpdate(update) =>
       self.handle_generation_event(context, update)
+    @agent_loop.AgentEvent::MessageEnd(@agent_loop.AgentMessage::User(_)) =>
+      self.record_user_message_binding()
     @agent_loop.AgentEvent::MessageEnd(
       @agent_loop.AgentMessage::Assistant(message),
     ) => self.handle_assistant_end(context, message)
@@ -836,6 +938,8 @@ async fn AcpSession::submit_prompt(
   let pending = PendingPrompt::{
     context,
     content: content_blocks_from_prompt(params.prompt),
+    message_id,
+    idempotency_key: params.idempotency_key,
     cancelled: false,
   }
   match self.jobs {
@@ -896,6 +1000,8 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
       content: pending.content,
       timestamp: @env.now(),
     }
+    self.active_user_message_id = Some(pending.message_id)
+    self.active_user_message_key = pending.idempotency_key
     let outcome : Result[Unit, Error] = try {
       @async.with_task_group(group => {
         let stream = DeltaStream::new(group, context)
@@ -908,6 +1014,8 @@ async fn AcpSession::run_queue(self : AcpSession) -> Unit {
       err => Err(err)
     }
     self.stream = None
+    self.active_user_message_id = None
+    self.active_user_message_key = None
     self.finish_prompt_updates(context)
     match outcome {
       Err(err) => self.last_error = Some(err.to_string())

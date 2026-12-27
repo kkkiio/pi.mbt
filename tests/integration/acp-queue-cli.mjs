@@ -229,7 +229,9 @@ try {
     } else {
       await prompt("after-" + action);
       await waitUntil(
-        () => client.updates(sessionId).filter(u => u.sessionUpdate === "state_update" && u.state === "idle").length >= 2,
+        () => client.updates(sessionId).some(u =>
+          u.sessionUpdate === "state_update" && u.state === "idle" && u.stopReason === "end_turn"
+        ),
         action + " follow-up idle",
       );
       const followIdle = client.updates(sessionId)

@@ -11,7 +11,18 @@ pub fn parse_protocol_version(json : Json) -> Int32 raise AcpError {
       message="initialize.protocolVersion is required",
     )
   }
-  version.to_int()
+  if version < 0.0 || version > 65535.0 {
+    raise AcpError::InvalidParams(
+      message="initialize.protocolVersion must be in range 0..65535",
+    )
+  }
+  let int_version = version.to_int()
+  if int_version.to_double() != version {
+    raise AcpError::InvalidParams(
+      message="initialize.protocolVersion must be an integer",
+    )
+  }
+  int_version
 }
 
 ///|
@@ -42,6 +53,7 @@ pub fn initialize_result_v1_json(
       }),
       "sessionCapabilities": Json::object({
         "list": Json::empty_object(),
+        "resume": Json::empty_object(),
         "close": Json::empty_object(),
       }),
     }),
@@ -128,6 +140,24 @@ pub fn v1_session_updates(
           }),
         )
       }
+    AgentMessage(content~, ..) =>
+      for block in content {
+        out.push(
+          v1_update_params(session_id, {
+            "sessionUpdate": Json::string("agent_message_chunk"),
+            "content": content_block_json(block),
+          }),
+        )
+      }
+    AgentThought(content~, ..) =>
+      for block in content {
+        out.push(
+          v1_update_params(session_id, {
+            "sessionUpdate": Json::string("agent_thought_chunk"),
+            "content": content_block_json(block),
+          }),
+        )
+      }
     AgentMessageChunk(content~, ..) =>
       out.push(
         v1_update_params(session_id, {
@@ -149,7 +179,10 @@ pub fn v1_session_updates(
           "content": content_block_json(ContentBlock::TextBlock(text=content)),
         }),
       )
-    StateUpdate(..) | ReplayComplete | AvailableCommandsUpdate(..) => ()
+    StateUpdate(..)
+    | ReplayComplete
+    | AvailableCommandsUpdate(..)
+    | SessionInfoUpdate(..) => ()
     TokenUsage(..) | UsageUpdate(..) =>
       out.push(v1_update_params(session_id, session_update_json(update)))
     ToolCallUpdate(update~) => {

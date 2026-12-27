@@ -14,7 +14,8 @@
 ├── scripts/
 │   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
 │   ├── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
-│   └── test-integration.mjs  # tests/integration 离线契约 runner
+│   ├── test-integration.mjs  # tests/integration 离线契约 runner
+│   └── test-acp-tck.mjs      # pinned uvx ACP TCK v2 conformance runner
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
@@ -77,6 +78,7 @@ CLI 的使用方式与本地参数契约由 `tests/cram/` 下的 `mooncram` 转�
 - 需要 mock provider、ACP client、MCP 子进程或异步协议编排的离线契约放在 `tests/integration/`,由 `node scripts/test-integration.mjs` 运行;不要把它们伪装成 cram 使用示例.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
 - 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
+- ACP v2 conformance 由 `just acp-tck` 持续验证;runner 用 pinned `uvx` acp-tck 和本地 mock provider. v1 暂不 gate,因为 pim 未实现 client-supplied stdio MCP servers(v1 mandatory). TCK v0.6.0 的 v2 schema 早于 `token_usage` 成为 defined update,所以暂时只 deselect 单个 open-enum sweep.
 
 ### Live Provider Test Policy
 

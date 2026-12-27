@@ -29,6 +29,10 @@ runs:
       shell: bash
       run: npm ci
 
+    - uses: astral-sh/setup-uv@v5
+      with:
+        enable-cache: true
+
     - name: Check and test SDK and CLI
       shell: bash
       run: |
@@ -38,6 +42,7 @@ runs:
         moon build
         moon cram test tests/cram
         node scripts/test-integration.mjs
+        node scripts/test-acp-tck.mjs
 
     - name: Inspect Mooncakes package contents
       shell: bash
