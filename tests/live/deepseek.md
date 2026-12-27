@@ -15,7 +15,7 @@ moon cram test tests/live
 full stdout content.
 
 ```mooncram
-$ moon run --target native cmd/pim -- -p "What's the capital of France? Respond with only the city name."
+$ pim.exe -p "What's the capital of France? Respond with only the city name."
 Paris
 ```
 
@@ -24,7 +24,7 @@ Paris
 `--mode json` streams one event per line, so we can verify the agent really _acts_: the task forces the `bash` tool, and the `tool_execution_start` / `tool_execution_end` records join the stream.
 
 ```mooncram
-$ moon run --target native cmd/pim -- --mode json -p "Use the bash tool to run exactly: echo pim-cram. Then respond with only the command output." 2>/dev/null \
+$ pim.exe --mode json -p "Use the bash tool to run exactly: echo pim-cram. Then respond with only the command output." 2>/dev/null \
 >   | moon run --target native -e='----
 >   import {
 >   "moonbitlang/jsonl@0.2.1",
@@ -72,7 +72,7 @@ assertions are content-independent: the execution bracket and the verbatim
 result item shape.
 
 ```mooncram
-$ moon run --target native cmd/pim -- --tools web_search --mode json -p "What is the MoonBit programming language? Use the web_search tool to check, then answer in one sentence." 2>/dev/null \
+$ pim.exe --tools web_search --mode json -p "What is the MoonBit programming language? Use the web_search tool to check, then answer in one sentence." 2>/dev/null \
 >   | moon run --target native -e='----
 >   import {
 >   "moonbitlang/jsonl@0.2.1",

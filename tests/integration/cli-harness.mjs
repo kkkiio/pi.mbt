@@ -1,5 +1,10 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = fileURLToPath(new URL("../..", import.meta.url));
+export const pimBin = process.env.PIM_BIN ?? resolve(repoRoot, "_build/native/debug/build/cmd/pim/pim.exe");
 
 export function sseResponse(events) {
   return events
@@ -35,15 +40,19 @@ export async function runPim({ args, env = {}, handler }) {
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address();
+  const childEnv = { ...process.env };
+  for (const [key, value] of Object.entries({
+    DEEPSEEK_BASE_URL: `http://127.0.0.1:${port}`,
+    ...env,
+  })) {
+    if (value === undefined) delete childEnv[key];
+    else childEnv[key] = value;
+  }
   const child = spawn(
-    process.env.MOON_BIN || "moon",
-    ["run", "--target", "native", "cmd/pim", "--", ...args],
+    pimBin,
+    args,
     {
-      env: {
-        ...process.env,
-        DEEPSEEK_BASE_URL: `http://127.0.0.1:${port}`,
-        ...env,
-      },
+      env: childEnv,
       stdio: ["ignore", "pipe", "pipe"],
     },
   );
@@ -122,8 +131,8 @@ export class AcpClient {
     this.buffer = "";
     this.stderr = "";
     this.proc = spawn(
-      process.env.MOON_BIN || "moon",
-      ["run", "--target", "native", "cmd/pim", "--", "acp"],
+      pimBin,
+      ["acp"],
       { env: { ...process.env, ...env }, stdio: ["pipe", "pipe", "pipe"] },
     );
     this.proc.stderr.on("data", chunk => { this.stderr += chunk; });

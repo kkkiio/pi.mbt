@@ -17,6 +17,7 @@ build:
 test:
     moon test
     just cram
+    just integration
 
 # Install the native pim binary from this checkout.
 install:
@@ -28,7 +29,11 @@ sync-codemode-prelude:
 
 cram:
     moon build
-    moon cram test --work-directory . tests/cram
+    moon cram test tests/cram
+
+integration:
+    moon build
+    node scripts/test-integration.mjs
 
 eval:
-    moon build && moon cram test --work-directory . tests/live
+    moon build && moon cram test tests/live

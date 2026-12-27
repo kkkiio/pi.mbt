@@ -111,17 +111,17 @@ pim loads `$XDG_CONFIG_HOME/agents/AGENTS.md` as global context, falling back to
 
 ### Tools and sessions
 
-By default, pim can run shell commands in the working directory, search the web, and read the URLs in the prompt. `web_search` and `web_fetch` are hosted tools: the provider runs them, and `web_fetch` reads links from the last user message. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
+By default, pim can run shell commands in the working directory, execute JavaScript in the codemode sandbox, search the web, and read the URLs in the prompt. `web_search` and `web_fetch` are hosted tools: the provider runs them, and `web_fetch` reads links from the last user message. To enable only web search, use `--tools web_search` in print mode or set `PIM_TOOLS=web_search` in the ACP client's environment.
 
 OpenCode Go uses OpenAI Chat Completions and supports local tools only: hosted tools (`web_search`, `web_fetch`) are disabled and image prompts are not advertised for `opencode` / `opencode-go`.
 
-To add the optional JavaScript sandbox, set `PIM_TOOLS=bash,codemode,web_search`. Native pim runs codemode in an embedded QuickJS VM, so Node.js is not required. Set `PIM_CODEMODE_SIDECAR` to a [codemode sidecar](../../scripts/codemode-sidecar.mjs) path to use the Node/Wasm sandbox instead for debugging or stronger isolation; that mode requires Node.js and `@earendil-works/pi-codemode`.
+Native pim runs codemode in an embedded QuickJS VM, so Node.js is not required. To disable it, override the tool list, for example with `PIM_TOOLS=bash,web_search,web_fetch`. Set `PIM_CODEMODE_SIDECAR` to a [codemode sidecar](../../scripts/codemode-sidecar.mjs) path to use the Node/Wasm sandbox instead for debugging or stronger isolation; that mode requires Node.js and `@earendil-works/pi-codemode`.
 
 ### MCP servers
 
 pim loads MCP servers from `$PIM_CONFIG_DIR/mcp.json` (default `~/.pim/mcp.json`) and then `<cwd>/.pim/mcp.json`; a project entry replaces the user entry with the same name. In `pim acp`, each session uses its own `cwd` for the project file and connections are reused per cwd. The `mcpServers` object accepts stdio entries (`command`, `args`, `env`, `cwd`) and streamable HTTP entries (`url`, `headers`), plus `enabled`, `timeout` (seconds, default 60), and `description`. `env` and `headers` values expand `${VAR}` from the environment. Invalid or unreachable servers are reported on stderr and skipped.
 
-MCP tools are registered as `mcp__<server>__<tool>` with `codemode` exposure, so enable `codemode` (for example `PIM_TOOLS=bash,codemode,web_search`) to call them from scripts. Failed MCP results (`isError`) resolve to the full `CallToolResult` in scripts and are reported as errors for direct calls.
+MCP tools are registered as `mcp__<server>__<tool>` with `codemode` exposure, so codemode scripts can call them while `codemode` is enabled (the default). Failed MCP results (`isError`) resolve to the full `CallToolResult` in scripts and are reported as errors for direct calls.
 
 ```json
 {
@@ -144,7 +144,7 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | `PIM_PROVIDER` | Provider: `deepseek` (default), `opencode`, or `opencode-go`. |
 | `PIM_MODEL` | Model id (default `deepseek-v4-flash` or `glm-5.3`). |
 | `PIM_THINKING` | Thinking effort: `low`, `high` (default), or `max`. |
-| `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,web_search,web_fetch`. |
+| `PIM_TOOLS` | Comma-separated tool names. Defaults to `bash,codemode,web_search,web_fetch`. |
 | `PIM_CODEMODE_SIDECAR` | Optional codemode sidecar script path. When set, codemode uses the Node/Wasm sidecar instead of embedded QuickJS. |
 | `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
 | `DEEPSEEK_API_KEY` | API key used when no `deepseek` key is configured in `auth.json`. |

@@ -10,23 +10,24 @@
 ├── README.md
 ├── justfile
 ├── moon.mod
-├── package.json              # dev/test deps for codemode sidecar + README screenshot
+├── package.json
 ├── scripts/
 │   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
-│   └── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
+│   ├── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
+│   └── test-integration.mjs  # tests/integration 离线契约 runner
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
 │       ├── config.mbt        # 用户配置目录、config.json、环境变量与凭证读取
 │       └── io.mbt            # native stdout/stderr
-├── sdk/                      # 库代码(agent 组装与 provider 集成)
+├── sdk/
 │   ├── acp_agent/            # pim ACP v2 adapter: session/prompt 队列、事件翻译、持久化
-│   ├── acp_v2/               # 原生 ACP v2 protocol 类型/编解码、server 状态机、NDJSON transport
+│   ├── acp_v2/               # 原生 ACP v2 protocol 类型/编解码
 │   ├── agent_loop/           # agent 事件循环与消息类型
 │   ├── agent_session/        # 会话、journal、listener、tool registry
 │   ├── bgjobs/               # 后台 job registry: id/状态/日志/watcher/等待与停止
-│   ├── coding_agent/         # agent 组装、system prompt、bash 工具、@file 附件、后台 job 会话接线(通知/提醒)
-│   ├── codemode/             # JS sandbox 协议与执行
+│   ├── coding_agent/
+│   ├── codemode/             # sandbox 协议与执行
 │   │   ├── embedded/         # native embedded QuickJS VM backend
 │   │   └── node_sidecar/     # Node/Wasm sidecar VM backend
 │   ├── providers/            # LLM provider
@@ -39,9 +40,11 @@
 │   ├── xfs/                  # 文件系统 API 与输出累加/spill 文件
 │   └── trajectory_snapshot/  # 轨迹快照渲染(YAML)
 └── tests/
-    ├── cram/                 # CLI/ACP 契约离线测试转录(由 moon cram test 执行)
-    │   ├── cli.md
-    │   └── testdata/         # 隔离配置目录 + 本地 mock HTTP 桩
+    ├── cram/                 # 直接调用 pim.exe 的 CLI 使用/参数契约转录
+    │   └── cli.md
+    ├── integration/          # 需要 mock provider/ACP client/MCP 子进程的离线契约
+    │   ├── fixtures/         # 隔离配置、XDG 与附件 fixture
+    │   └── cli-harness.mjs   # native pim 进程与 mock Responses API harness
     └── live/                 # 真实 provider 测试转录(opt-in,需 DEEPSEEK_API_KEY)
         └── deepseek.md
 ```
@@ -50,14 +53,13 @@
 
 - [Pi](https://github.com/earendil-works/pi)
 - [openseek](https://github.com/moonbitlang/openseek)
-- [ACP SDK](https://github.com/colmugx/acp.mbt)
 
 ## Domain Language
 
 - **pi** — 上游 TypeScript coding agent(https://github.com/earendil-works/pi),pim 的行为对齐目标。
 - **pim** — 本项目的 native CLI 产物,通过 `pim acp` 提供 ACP agent,也保留 `-p` print 模式。
 - **ACP** — Agent Client Protocol;第三方 UI（Zed、Devin、Toad 等）通过 stdio JSON-RPC 驱动 pim。
-- **codemode** — 在 sandbox 中运行 js 代码的机制;CLI 默认不启用 codemode 工具。启用后 native 默认使用 `sdk/codemode/embedded` 的 embedded QuickJS，`PIM_CODEMODE_SIDECAR` 可切回 Node/Wasm sidecar。
+- **codemode** — 在 sandbox 中运行 js 代码的机制。
 
 ## Policies & Mandatory Rules
 
@@ -68,9 +70,11 @@
 
 ### CLI Contract Test Policy
 
-CLI 契约由 `tests/cram/` 下的 `mooncram` 转录持续验证.
+CLI 的使用方式与本地参数契约由 `tests/cram/` 下的 `mooncram` 转录持续验证.
 
+- 转录是面向使用者的示例,必须直接调用 `pim.exe`(`moon cram test` 会把 native 产物目录放入 `PATH`),不要包一层 `moon run` 或测试驱动程序.
 - 在对应的转录文件(`tests/cram/cli.md` 等)中同步行为.
+- 需要 mock provider、ACP client、MCP 子进程或异步协议编排的离线契约放在 `tests/integration/`,由 `node scripts/test-integration.mjs` 运行;不要把它们伪装成 cram 使用示例.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
 - 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
 
@@ -111,7 +115,7 @@ just build
 # 若本地存在 `.env` 会自动加载(just 内建 dotenv)
 just eval
 # 或者手动设置 key
-DEEPSEEK_API_KEY=sk-... moon cram test --work-directory . tests/live
+DEEPSEEK_API_KEY=sk-... moon cram test tests/live
 ```
 
 ### PR Workflow
