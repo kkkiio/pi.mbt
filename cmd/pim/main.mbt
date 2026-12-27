@@ -1,6 +1,6 @@
 ///|
 /// The default tool list, shared by print mode and the ACP server.
-const DEFAULT_TOOLS : String = "bash,web_search,web_fetch"
+const DEFAULT_TOOLS : String = "bash,codemode,web_search,web_fetch"
 
 ///|
 /// Parse a comma-separated tool list into trimmed, non-empty names.
@@ -344,7 +344,7 @@ fn acp_usage() -> String {
     #|  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
     #|  --thinking, PIM_THINKING   thinking effort: low, high, or max
     #|  PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
-    #|  PIM_TOOLS                  comma-separated tools (default bash,web_search,web_fetch)
+    #|  PIM_TOOLS                  comma-separated tools (default bash,codemode,web_search,web_fetch)
     #|  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
     #|  XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
     #|  DEEPSEEK_API_KEY           API key used when auth.json has none
@@ -418,7 +418,7 @@ async fn main {
           "tools",
           long="tools",
           env="PIM_TOOLS",
-          about="comma-separated tools to enable (default: bash,web_search,web_fetch)",
+          about="comma-separated tools to enable (default: bash,codemode,web_search,web_fetch)",
         ),
       ],
       positionals=[

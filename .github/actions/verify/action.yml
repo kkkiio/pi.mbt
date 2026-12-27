@@ -1,6 +1,7 @@
 # The gate shared by pull-request CI (`check.yml`) and the release workflow:
-# formatting, type-checking, the offline suites, the CLI/ACP contract tests,
-# the Mooncakes package listing, and a `moon install` smoke test.
+# formatting, type-checking, the offline suites, the CLI usage transcripts and
+# integration contract tests, the Mooncakes package listing, and a `moon install`
+# smoke test.
 #
 # One copy on purpose. `release.yml` runs this on the tagged commit before
 # publishing, so whatever a pull request exercises here is exactly what the
@@ -35,7 +36,8 @@ runs:
         moon check --deny-warn
         moon test
         moon build
-        moon cram test --work-directory . tests/cram
+        moon cram test tests/cram
+        node scripts/test-integration.mjs
 
     - name: Inspect Mooncakes package contents
       shell: bash

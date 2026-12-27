@@ -4,7 +4,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sseResponse } from "./cli-harness.mjs";
+import { pimBin, sseResponse } from "./cli-harness.mjs";
 
 const dir = mkdtempSync(join(tmpdir(), "pim-acp-cli-"));
 const xdg = join(dir, "xdg");
@@ -80,8 +80,8 @@ class AcpClient {
     this.errors = [];
     this.buffer = "";
     this.proc = spawn(
-      process.env.MOON_BIN || "moon",
-      ["run", "--target", "native", "cmd/pim", "--", "acp"],
+      pimBin,
+      ["acp"],
       {
         env: {
           ...process.env,

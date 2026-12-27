@@ -1,13 +1,13 @@
 # Pull-request gate: formatting, type-checking on both targets, the offline
-# suites, the CLI contract tests, and the package checks — the same steps the
-# release workflow runs before publishing.
+# suites, the CLI usage transcripts and integration contract tests, and the
+# package checks — the same steps the release workflow runs before publishing.
 #
 # `coverage.yml` runs on these same events, but it is explicitly a report
 # (`continue-on-error`), and it neither checks formatting nor runs `moon check`,
-# the native suite, `moon build`, `moon cram`, or the package checks — so a
-# formatting break or a native-target failure could reach main. This job is the
-# gate; its steps live in `.github/actions/verify` so the release workflow and
-# this one cannot drift apart.
+# the native suite, `moon build`, `moon cram`, the integration contracts, or the
+# package checks — so a formatting break or a native-target failure could reach
+# main. This job is the gate; its steps live in `.github/actions/verify` so the
+# release workflow and this one cannot drift apart.
 
 name: check
 
