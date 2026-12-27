@@ -268,19 +268,19 @@ fn list_persisted_sessions(
 }
 
 ///|
-fn parse_cursor_offset(cursor : String) -> Int32 {
+fn parse_cursor_offset(cursor : String) -> Int32? {
   if cursor.is_empty() {
-    return 0
+    return Some(0)
   }
   let mut value = 0
   for ch in cursor {
     if !ch.is_ascii_digit() {
-      return 0
+      return None
     }
     if value > 1_000_000 {
-      return 0
+      return None
     }
     value = value * 10 + (ch.to_int() - 48)
   }
-  value
+  Some(value)
 }

@@ -29,13 +29,13 @@ pub fn parse_close_session_params(@json.Json) -> CloseSessionParams raise AcpErr
 
 pub fn parse_initialize_params(@json.Json) -> InitializeParams raise AcpError
 
-pub fn parse_list_sessions_params(@json.Json) -> ListSessionsParams
+pub fn parse_list_sessions_params(@json.Json) -> ListSessionsParams raise AcpError
 
 pub fn parse_load_session_params(@json.Json) -> LoadSessionParamsV1 raise AcpError
 
 pub fn parse_new_session_params(@json.Json) -> NewSessionParams raise AcpError
 
-pub fn parse_prompt_params(@json.Json) -> PromptParams raise AcpError
+pub fn parse_prompt_params(@json.Json, support_idempotency_key? : Bool) -> PromptParams raise AcpError
 
 pub fn parse_protocol_version(@json.Json) -> Int32 raise AcpError
 
@@ -228,6 +228,8 @@ pub(all) enum SessionState {
 
 pub(all) enum SessionUpdate {
   UserMessage(message_id~ : String, content~ : Array[ContentBlock])
+  AgentMessage(message_id~ : String, content~ : Array[ContentBlock])
+  AgentThought(message_id~ : String, content~ : Array[ContentBlock])
   AgentMessageChunk(message_id~ : String, content~ : ContentBlock)
   AgentThoughtChunk(message_id~ : String, content~ : ContentBlock)
   StateUpdate(state~ : SessionState, stop_reason~ : StopReason?, error~ : ErrorInfo?)
@@ -236,6 +238,7 @@ pub(all) enum SessionUpdate {
   PlanUpdate(plan_id~ : String, content~ : String, path~ : String?)
   TokenUsage(usage~ : TokenUsage, model~ : String?)
   UsageUpdate(used~ : Int32, size~ : Int32)
+  SessionInfoUpdate(title~ : String?, updated_at~ : String?)
   ReplayComplete
 }
 

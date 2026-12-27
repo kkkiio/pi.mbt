@@ -279,6 +279,8 @@ pub fn prompt_usage_json(usage : PromptUsage) -> Json {
 ///|
 pub(all) enum SessionUpdate {
   UserMessage(message_id~ : String, content~ : Array[ContentBlock])
+  AgentMessage(message_id~ : String, content~ : Array[ContentBlock])
+  AgentThought(message_id~ : String, content~ : Array[ContentBlock])
   AgentMessageChunk(message_id~ : String, content~ : ContentBlock)
   AgentThoughtChunk(message_id~ : String, content~ : ContentBlock)
   StateUpdate(
@@ -293,6 +295,7 @@ pub(all) enum SessionUpdate {
   TokenUsage(usage~ : TokenUsage, model~ : String?)
   /// Context window occupancy from the last request.
   UsageUpdate(used~ : Int32, size~ : Int32)
+  SessionInfoUpdate(title~ : String?, updated_at~ : String?)
   ReplayComplete
 }
 
@@ -312,9 +315,6 @@ pub fn parse_initialize_params(json : Json) -> InitializeParams raise AcpError {
     )
   }
   let protocol_version = version.to_int()
-  if protocol_version != 2 {
-    raise AcpError::UnsupportedProtocolVersion(version=protocol_version)
-  }
   let info = match json {
     {
       "info": { "name": String(name), "version": String(version), .. } as info,
@@ -364,6 +364,26 @@ pub fn initialize_result_json(result : InitializeResult) -> Json {
 }
 
 ///|
+fn parse_client_mcp_servers(
+  json : Json,
+  method_ : String,
+) -> Json? raise AcpError {
+  match json {
+    { "mcpServers": Null, .. } => None
+    { "mcpServers": Array([]), .. } => Some(Json::array([]))
+    { "mcpServers": Array(_), .. } =>
+      raise AcpError::InvalidParams(
+        message="\{method_}.mcpServers uses an unsupported MCP transport",
+      )
+    { "mcpServers": _, .. } =>
+      raise AcpError::InvalidParams(
+        message="\{method_}.mcpServers must be an array",
+      )
+    _ => None
+  }
+}
+
+///|
 pub fn parse_new_session_params(json : Json) -> NewSessionParams raise AcpError {
   guard json is { "cwd": String(cwd), .. } else {
     raise AcpError::InvalidParams(message="session/new.cwd is required")
@@ -380,10 +400,7 @@ pub fn parse_new_session_params(json : Json) -> NewSessionParams raise AcpError 
       }
     _ => ()
   }
-  let mcp_servers = match json {
-    { "mcpServers": value, .. } if !(value is Null) => Some(value)
-    _ => None
-  }
+  let mcp_servers = parse_client_mcp_servers(json, "session/new")
   { cwd, additional_directories: dirs, mcp_servers, }
 }
 
@@ -412,9 +429,12 @@ pub fn parse_resume_session_params(
   }
   let cwd = parse_absolute_path(cwd, "session/resume.cwd")
   let replay_from = match json {
+    { "replayFrom": Null, .. } => None
     { "replayFrom": { "type": "start", .. }, .. } => Some(ReplayFromStart)
     { "replayFrom": { "type": String(kind), .. }, .. } =>
       raise AcpError::InvalidParams(message="unsupported replayFrom: " + kind)
+    { "replayFrom": _, .. } =>
+      raise AcpError::InvalidParams(message="malformed replayFrom")
     _ => None
   }
   let dirs : Array[String] = []
@@ -428,10 +448,7 @@ pub fn parse_resume_session_params(
       }
     _ => ()
   }
-  let mcp_servers = match json {
-    { "mcpServers": value, .. } if !(value is Null) => Some(value)
-    _ => None
-  }
+  let mcp_servers = parse_client_mcp_servers(json, "session/resume")
   { session_id, cwd, replay_from, additional_directories: dirs, mcp_servers, }
 }
 
@@ -447,13 +464,24 @@ pub fn resume_session_result_json(result : ResumeSessionResult) -> Json {
 }
 
 ///|
-pub fn parse_list_sessions_params(json : Json) -> ListSessionsParams {
+pub fn parse_list_sessions_params(
+  json : Json,
+) -> ListSessionsParams raise AcpError {
   let cwd = match json {
-    { "cwd": String(cwd), .. } if !cwd.is_empty() => Some(cwd)
+    { "cwd": Null, .. } => None
+    { "cwd": String(cwd), .. } =>
+      Some(parse_absolute_path(cwd, "session/list.cwd"))
+    { "cwd": _, .. } =>
+      raise AcpError::InvalidParams(message="session/list.cwd must be a string")
     _ => None
   }
   let cursor = match json {
+    { "cursor": Null, .. } => None
     { "cursor": String(cursor), .. } => Some(cursor)
+    { "cursor": _, .. } =>
+      raise AcpError::InvalidParams(
+        message="session/list.cursor must be a string",
+      )
     _ => None
   }
   { cwd, cursor, }
@@ -497,7 +525,10 @@ pub fn parse_close_session_params(
 }
 
 ///|
-pub fn parse_prompt_params(json : Json) -> PromptParams raise AcpError {
+pub fn parse_prompt_params(
+  json : Json,
+  support_idempotency_key~ : Bool = true,
+) -> PromptParams raise AcpError {
   guard json is { "sessionId": String(session_id), "prompt": Array(blocks), .. } &&
     !session_id.is_empty() else {
     raise AcpError::InvalidParams(
@@ -508,9 +539,25 @@ pub fn parse_prompt_params(json : Json) -> PromptParams raise AcpError {
   for block in blocks {
     prompt.push(parse_content_block(block))
   }
-  let idempotency_key = match json {
-    { "idempotencyKey": String(key), .. } if !key.is_empty() => Some(key)
-    _ => None
+  let idempotency_key = if !support_idempotency_key {
+    None
+  } else {
+    match json {
+      { "idempotencyKey": Null, .. } => None
+      { "idempotencyKey": String(key), .. } =>
+        if key.is_empty() || key.length() > 255 {
+          raise AcpError::InvalidParams(
+            message="session/prompt.idempotencyKey must have 1 to 255 characters",
+          )
+        } else {
+          Some(key)
+        }
+      { "idempotencyKey": _, .. } =>
+        raise AcpError::InvalidParams(
+          message="session/prompt.idempotencyKey must be a string",
+        )
+      _ => None
+    }
   }
   { session_id, prompt, idempotency_key, }
 }
@@ -730,6 +777,16 @@ pub fn session_update_json(update : SessionUpdate) -> Json {
       fields["messageId"] = Json::string(message_id)
       fields["content"] = content_blocks_json(content)
     }
+    AgentMessage(message_id~, content~) => {
+      fields["sessionUpdate"] = Json::string("agent_message")
+      fields["messageId"] = Json::string(message_id)
+      fields["content"] = content_blocks_json(content)
+    }
+    AgentThought(message_id~, content~) => {
+      fields["sessionUpdate"] = Json::string("agent_thought")
+      fields["messageId"] = Json::string(message_id)
+      fields["content"] = content_blocks_json(content)
+    }
     AgentMessageChunk(message_id~, content~) => {
       fields["sessionUpdate"] = Json::string("agent_message_chunk")
       fields["messageId"] = Json::string(message_id)
@@ -797,6 +854,17 @@ pub fn session_update_json(update : SessionUpdate) -> Json {
       fields["sessionUpdate"] = Json::string("usage_update")
       fields["used"] = Json::number(used.to_double())
       fields["size"] = Json::number(size.to_double())
+    }
+    SessionInfoUpdate(title~, updated_at~) => {
+      fields["sessionUpdate"] = Json::string("session_info_update")
+      match title {
+        Some(value) => fields["title"] = Json::string(value)
+        None => ()
+      }
+      match updated_at {
+        Some(value) => fields["updatedAt"] = Json::string(value)
+        None => ()
+      }
     }
     ReplayComplete => fields["sessionUpdate"] = Json::string("replay_complete")
   }

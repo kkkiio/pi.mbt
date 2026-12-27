@@ -32,6 +32,10 @@ const ServerBusy : Int32 = -32000
 const InternalError : Int32 = -32603
 
 ///|
+/// JSON-RPC standard error for a message the receiver must not dispatch.
+const InvalidRequest : Int32 = -32600
+
+///|
 priv struct RequestDelivery {
   mut started : Bool
   mut cancelled : Bool
@@ -53,6 +57,7 @@ struct Client {
   pending : Map[Int32, @async.Queue[Result[Json, ResponseError]]]
   outbox : @async.Queue[Outgoing]
   cancellations : Map[Int32, Unit]
+  reject_batches : Bool
   mut next_id : Int32
   mut closed : Bool
   mut on_notification : (String, Json) -> Unit
@@ -65,13 +70,19 @@ struct Client {
 /// Build a client over `transport`. Pure setup — no I/O and no background task.
 /// The caller must spawn `run_message_pump` and `run_writer` before issuing
 /// requests (see the module comment). Closing the transport makes in-flight and
-/// later requests fail with `Closed`.
-pub fn[T : Transport] Client::Client(transport : T) -> Client {
+/// later requests fail with `Closed`. `reject_batches` rejects JSON-RPC batch
+/// arrays with one invalid-request reply; by default they are dispatched
+/// element-by-element for legacy peers.
+pub fn[T : Transport] Client::Client(
+  transport : T,
+  reject_batches~ : Bool = false,
+) -> Client {
   {
     transport: transport as &Transport,
     pending: Map([]),
     outbox: Queue(kind=Blocking(OutboxCapacity)),
     cancellations: Map([]),
+    reject_batches,
     next_id: 1,
     closed: false,
     on_notification: (_, _) => (),
@@ -152,9 +163,10 @@ pub async fn Client::respond_error(
   request : PeerRequest,
   code~ : Int32,
   message~ : String,
+  data? : Json,
 ) -> Unit {
   guard !self.closed else { return }
-  self.enqueue(build_error_reply(request.id, code, message))
+  self.enqueue(build_error_reply(request.id, code, message, data))
 }
 
 ///|
@@ -234,16 +246,27 @@ pub async fn Client::run_message_pump(self : Client) -> Unit {
 }
 
 ///|
-/// Read and route one inbound message (or, for a batch, each element). Returns
-/// `true` once the transport has ended. Cancellation propagates.
+/// Read and route one inbound message. Returns `true` once the transport has
+/// ended. Cancellation propagates.
 async fn Client::route_next(self : Client) -> Bool {
   let message = self.transport.recv() catch { _ => return true }
   guard message is Some(message) else { return true }
 
   match message {
     Array(items) =>
-      for item in items {
-        self.dispatch(item)
+      if self.reject_batches {
+        self.try_enqueue(
+          build_error_reply(
+            Json::null(),
+            InvalidRequest,
+            "Invalid request",
+            None,
+          ),
+        )
+      } else {
+        for item in items {
+          self.dispatch(item)
+        }
       }
     _ => self.dispatch(message)
   }
@@ -261,18 +284,36 @@ async fn Client::dispatch(self : Client, message : Json) -> Unit {
         target.put(outcome)
       }
     PeerRequest(request) => {
-      let reply = if request.method_ == "ping" {
+      let reply = if request.id is Null {
+        Some(
+          build_error_reply(request.id, InvalidRequest, "Invalid request", None),
+        )
+      } else if request.method_ == "ping" {
         Some(build_success_reply(request.id, Json::empty_object()))
       } else if !self.accepts_requests {
-        Some(build_error_reply(request.id, MethodNotFound, "Method not found"))
+        Some(
+          build_error_reply(
+            request.id,
+            MethodNotFound,
+            "Method not found",
+            None,
+          ),
+        )
       } else {
         try (self.on_request)(request) catch {
           _ =>
-            Some(build_error_reply(request.id, InternalError, "Internal error"))
+            Some(
+              build_error_reply(
+                request.id,
+                InternalError,
+                "Internal error",
+                None,
+              ),
+            )
         } noraise {
           true => None
           false =>
-            Some(build_error_reply(request.id, ServerBusy, "Server busy"))
+            Some(build_error_reply(request.id, ServerBusy, "Server busy", None))
         }
       }
 

@@ -104,6 +104,7 @@ async fn ServerState::new_session(
   )
   let acp_session = AcpSession::AcpSession(
     session,
+    journal~,
     close_journal,
     plan_dir=plans_dir_path(session_dir, id),
     jobs=Some(jobs),
@@ -144,6 +145,7 @@ async fn replay_history(
   plans_dir : String?,
 ) -> Unit {
   let open_tools : Map[String, @agent_loop.ToolCall] = Map([])
+  let user_bindings = acp_user_message_bindings(entries)
   for entry in entries {
     match entry.content {
       @agent_session.SessionEntryContent::Message(
@@ -158,32 +160,55 @@ async fn replay_history(
               blocks.push(image_block(data, mime_type))
           }
         }
+        let message_id = match user_bindings.get(entry.id) {
+          Some(binding) => binding.message_id
+          None => "replay-user-\{entry.id}"
+        }
         context.session_update(
-          @acp_v2.SessionUpdate::UserMessage(
-            message_id="replay-user-\{entry.id}",
-            content=blocks,
-          ),
+          @acp_v2.SessionUpdate::UserMessage(message_id~, content=blocks),
         )
       }
       @agent_session.SessionEntryContent::Message(
         @agent_loop.AgentMessage::Assistant(message),
-      ) =>
+      ) => {
+        let agent_message_id = "replay-agent-\{entry.id}"
+        let thought_message_id = "replay-thought-\{entry.id}"
+        let mut agent_primed = false
+        let mut thought_primed = false
         for block in message.content {
           match block {
             @agent_loop.GenerationMessageContent::Text(text, ..) =>
               if !text.is_empty() {
+                if !agent_primed {
+                  context.session_update(
+                    @acp_v2.SessionUpdate::AgentMessage(
+                      message_id=agent_message_id,
+                      content=[],
+                    ),
+                  )
+                  agent_primed = true
+                }
                 context.session_update(
                   @acp_v2.SessionUpdate::AgentMessageChunk(
-                    message_id="replay-agent-\{entry.id}",
+                    message_id=agent_message_id,
                     content=text_block(text),
                   ),
                 )
               }
             @agent_loop.GenerationMessageContent::Thinking(text, ..) =>
               if !text.is_empty() {
+                if !thought_primed {
+                  context.session_update(
+                    @acp_v2.SessionUpdate::AgentThought(
+                      message_id=thought_message_id,
+                      content=[],
+                    ),
+                  )
+                  thought_primed = true
+                }
                 context.session_update(
                   @acp_v2.SessionUpdate::AgentThoughtChunk(
-                    message_id="replay-thought-\{entry.id}",
+                    message_id=thought_message_id,
                     content=text_block(text),
                   ),
                 )
@@ -229,6 +254,7 @@ async fn replay_history(
             }
           }
         }
+      }
       @agent_session.SessionEntryContent::Message(
         @agent_loop.AgentMessage::ToolResult(result),
       ) => {
@@ -279,6 +305,42 @@ async fn replay_history(
       ),
     )
   }
+}
+
+///|
+fn session_info_snapshot(
+  entries : ArrayView[@agent_session.SessionEntry],
+) -> (String?, String?) {
+  let mut title : String? = None
+  for entry in entries {
+    if title is Some(_) {
+      break
+    }
+    if entry.content
+      is @agent_session.SessionEntryContent::Message(
+        @agent_loop.AgentMessage::User(message),
+      ) {
+      let texts : Array[String] = []
+      for content in message.content {
+        if content is @agent_loop.InputMessageContent::Text(text) {
+          texts.push(text)
+        }
+      }
+      if !texts.is_empty() {
+        title = title_from_text(texts.join(" "))
+      }
+    }
+  }
+  let updated_at = if entries.length() == 0 {
+    None
+  } else {
+    Some(
+      @agent_session.format_journal_timestamp(
+        entries[entries.length() - 1].timestamp,
+      ),
+    )
+  }
+  (title, updated_at)
 }
 
 ///|
@@ -335,20 +397,29 @@ async fn ServerState::resume_session(
   )
   let acp_session = AcpSession::AcpSession(
     agent_session,
+    journal~,
     () => file.close(),
     plan_dir=plans_dir_path(Some(dir), session_id),
     jobs=Some(jobs),
     context_window=model_info.context_window,
   )
   errdefer file.close()
+  let entries = file.get_entries()
   if params.replay_from is Some(@acp_v2.ReplayFrom::ReplayFromStart) {
-    replay_history(
-      file.get_entries(),
-      context,
-      plans_dir_path(Some(dir), session_id),
-    )
+    replay_history(entries, context, plans_dir_path(Some(dir), session_id))
     context.session_update(@acp_v2.SessionUpdate::ReplayComplete)
   }
+  let (title, updated_at) = session_info_snapshot(entries)
+  context.session_update(
+    @acp_v2.SessionUpdate::SessionInfoUpdate(title~, updated_at~),
+  )
+  context.session_update(
+    @acp_v2.SessionUpdate::StateUpdate(
+      state=@acp_v2.SessionState::StateIdle,
+      stop_reason=None,
+      error=None,
+    ),
+  )
   self.sessions.set(session_id, acp_session)
   { available_commands: None, }
 }
@@ -408,7 +479,14 @@ async fn ServerState::list_sessions(
   }
   let sessions = list_persisted_sessions(dirs, cwd_filter)
   let offset = match params.cursor {
-    Some(cursor) => parse_cursor_offset(cursor)
+    Some(cursor) =>
+      match parse_cursor_offset(cursor) {
+        Some(offset) => offset
+        None =>
+          raise @acp_v2.AcpError::InvalidParams(
+            message="unknown session/list cursor",
+          )
+      }
     None => 0
   }
   let total = sessions.length()

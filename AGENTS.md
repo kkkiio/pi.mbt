@@ -14,7 +14,8 @@
 ├── scripts/
 │   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
 │   ├── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
-│   └── test-integration.mjs  # tests/integration 离线契约 runner
+│   ├── test-integration.mjs  # tests/integration 离线契约 runner
+│   └── test-acp-tck.mjs      # pinned uvx ACP TCK v2 conformance runner
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
