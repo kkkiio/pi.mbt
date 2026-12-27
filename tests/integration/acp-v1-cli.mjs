@@ -119,6 +119,20 @@ class AcpClient {
   }
 }
 
+async function withTimeout(promise, label) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out waiting for ${label}`)), 5000);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 try {
   const client = new AcpClient();
   const init = await client.request("initialize", {
@@ -136,6 +150,7 @@ try {
   assert.ok(session.sessionId);
   const result = await client.request("session/prompt", {
     sessionId: session.sessionId,
+    idempotencyKey: "v1-retry-key",
     prompt: [{ type: "text", text: "hello v1 tool" }],
   });
   assert.equal(result.stopReason, "end_turn");
@@ -163,10 +178,17 @@ try {
   assert.ok(replayed.some(u => u.sessionUpdate === "user_message_chunk" && u.content.text === "hello v1 tool"));
   assert.ok(replayed.some(u => u.sessionUpdate === "agent_message_chunk" && u.content?.text === "v1-reply"));
   assert.ok(!replayed.some(u => u.sessionUpdate === "replay_complete"));
+  const retry = await withTimeout(resumed.request("session/prompt", {
+    sessionId: session.sessionId,
+    idempotencyKey: "v1-retry-key",
+    prompt: [{ type: "text", text: "hello v1 tool" }],
+  }), "deduplicated v1 prompt");
+  assert.equal(retry.stopReason, "end_turn");
+  assert.equal(calls, 2);
   const list = await resumed.request("session/list", { cwd: dir });
   assert.ok(list.sessions.some(s => s.sessionId === session.sessionId));
   await resumed.close();
-  assert.ok(calls >= 2);
+  assert.equal(calls, 2);
   console.log("acp-v1-contract-ok");
 } finally {
   await new Promise(resolve => server.close(resolve));
