@@ -66,29 +66,6 @@ async fn respond_sse(
 }
 
 ///|
-/// Last user message text in a Responses API request body.
-fn user_text(body : Json) -> String {
-  match body {
-    { "input": Array(items), .. } => {
-      let mut found = ""
-      for item in items {
-        if item is { "role": "user", "content": Array(parts), .. } {
-          let buf = StringBuilder()
-          for part in parts {
-            if part is { "text": String(text), .. } {
-              buf.write_string(text)
-            }
-          }
-          found = buf.to_string()
-        }
-      }
-      found
-    }
-    _ => ""
-  }
-}
-
-///|
 /// True when the last input item of a request is a function_call_output.
 fn has_tool_output(body : Json) -> Bool {
   match body {
@@ -146,17 +123,6 @@ fn user_texts(body : Json) -> Array[String] {
     _ => ()
   }
   out
-}
-
-///|
-/// True when some request body stringifies to text containing needle.
-fn any_request_contains(requests : Array[MockRequest], needle : String) -> Bool {
-  for request in requests {
-    if request.body.stringify().contains(needle) {
-      return true
-    }
-  }
-  false
 }
 
 ///|

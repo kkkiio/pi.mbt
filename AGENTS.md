@@ -67,7 +67,6 @@
 ### Black-Box Test Policy
 
 只写黑盒测试: 通过公共 API 或 CLI 行为验证.
-不要为了可测性, 添加 `_for_test` 公开符号、暴露私有类型、扩大 facade .
 
 ### CLI Contract Test Policy
 
@@ -75,7 +74,8 @@ CLI 的使用方式与本地参数契约由 `tests/cram/` 下的 `mooncram` 转�
 
 - 转录是面向使用者的示例,必须直接调用 `pim.exe`(`moon cram test` 会把 native 产物目录放入 `PATH`),不要包一层 `moon run` 或测试驱动程序.
 - 在对应的转录文件(`tests/cram/cli.md` 等)中同步行为.
-- 需要 mock provider、ACP client、MCP 子进程或异步协议编排的离线契约放在 `tests/integration/`(MoonBit 测试包),由 `PIM_E2E=1 moon test tests/integration` 运行(`just integration` 会先 `moon build`);不要把它们伪装成 cram 使用示例.
+- ACP agent 的协议语义(版本矩阵、usage、队列/取消、hosted 翻译、job 提醒、会话列表与回放)在 `sdk/acp_agent` 的测试里进程内覆盖: `serve(config, transport=...)` 注入内存 transport 和脚本化 LLM,不启动进程.
+- `tests/integration/` 只放必须跨进程的离线契约(print 模式与 `--mode json`、provider 路由、MCP 子进程生命周期、ACP over stdio 冒烟),由 `PIM_E2E=1 moon test tests/integration` 运行(`just integration` 会先 `moon build`);不要把它们伪装成 cram 使用示例.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
 - 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
 

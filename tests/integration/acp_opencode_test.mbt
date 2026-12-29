@@ -55,25 +55,6 @@ async test "opencode provider routing and prompt idempotency" {
       assert_eq(json_get(request.body, "model"), Json::string("glm-5.3"))
       assert_eq(json_get(request.body, "reasoning_effort"), Json::string("low"))
       assert_eq(json_get(request.body, "stream"), Json::boolean(true))
-      let idem_accepted = client.request("session/prompt", {
-        "sessionId": session_id,
-        "idempotencyKey": "idem-1",
-        "prompt": [{ "type": "text", "text": "hello glm" }],
-      })
-      let idem_retry = client.request("session/prompt", {
-        "sessionId": session_id,
-        "idempotencyKey": "idem-1",
-        "prompt": [{ "type": "text", "text": "hello glm" }],
-      })
-      assert_eq(
-        json_str(idem_retry, "messageId"),
-        json_str(idem_accepted, "messageId"),
-      )
-      wait_until(
-        () => idle_count(client.updates(session_id)) >= 2,
-        "second idle state update",
-      )
-      assert_eq(mock.requests.length(), 2)
       ignore(client.shutdown())
     })
   })

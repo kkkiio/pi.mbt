@@ -51,7 +51,7 @@ pub fn prompt_usage_json(PromptUsage) -> @json.Json
 
 pub fn resume_session_result_json(ResumeSessionResult) -> @json.Json
 
-pub async fn serve(AgentSpec) -> Unit
+pub async fn serve(AgentSpec, transport? : &@jsonrpc.Transport) -> Unit
 
 pub fn session_update_json(SessionUpdate) -> @json.Json
 

@@ -158,19 +158,3 @@ fn tool_call_events(
   events.push(ev_completed([item], usage~))
   events
 }
-
-///|
-/// SSE events for one assistant text turn with no usage object.
-fn text_events_without_usage(
-  id : String,
-  text : String,
-) -> Array[(String, Json)] {
-  let events : Array[(String, Json)] = [ev_created()]
-  events.push(ev_item_added(0, text_item_in_progress(id)))
-  for ch in text {
-    events.push(ev_text_delta(0, ch.to_string()))
-  }
-  events.push(ev_item_done(0, text_item(id, text)))
-  events.push(ev_completed([text_item(id, text)]))
-  events
-}

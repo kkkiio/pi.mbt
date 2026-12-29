@@ -511,10 +511,10 @@ async fn ServerState::close_all(self : ServerState) -> Unit {
 }
 
 ///|
-/// Serves one ACP v2 agent connection over this process's stdio.
-pub async fn serve(config : AcpConfig) -> Unit {
-  let state = ServerState::ServerState(config)
-  let spec = @acp_v2.agent_spec(
+/// Builds the ACP agent spec bound to this server state.
+fn ServerState::spec(self : ServerState) -> @acp_v2.AgentSpec {
+  let state = self
+  @acp_v2.agent_spec(
     info={ name: "pim", title: Some("pim"), version: state.config.version, },
     prompt_image=state.config.prompt_image,
     prompt_embedded_context=true,
@@ -536,5 +536,15 @@ pub async fn serve(config : AcpConfig) -> Unit {
     cancel=fn(context, params) { state.cancel(context, params) },
     on_close=async fn() { state.close_all() },
   )
-  @acp_v2.serve(spec)
+}
+
+///|
+/// Serves one ACP agent connection over transport, or over this process's
+/// stdio when transport is omitted. A supplied transport is owned by the caller.
+pub async fn serve(
+  config : AcpConfig,
+  transport? : &@jsonrpc.Transport,
+) -> Unit {
+  let state = ServerState::ServerState(config)
+  @acp_v2.serve(state.spec(), transport?)
 }

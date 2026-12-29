@@ -47,16 +47,15 @@ fn repeated_x(count : Int32) -> String {
 
 ///|
 async test "session list paginates filters by cwd and normalizes titles" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-list-")
-      defer sandbox.drop()
-      let dir = sandbox.session_dir
+      let dir = @xfs.create_temp_dir("pim-acp-list-")
+      defer remove_temp_dir(dir)
+      let workspace = "/workspace"
       write_session_file(
         dir,
         "titled.jsonl",
-        session_header(sandbox.workspace) +
+        session_header(workspace) +
         "\n" +
         session_user_entry("  hello \n  world  ") +
         "\n",
@@ -73,40 +72,39 @@ async test "session list paginates filters by cwd and normalizes titles" {
       write_session_file(
         dir,
         "header-only.jsonl",
-        session_header(sandbox.workspace) + "\n",
+        session_header(workspace) + "\n",
       )
       write_session_file(
         dir,
         "large.jsonl",
-        session_header(sandbox.workspace) +
+        session_header(workspace) +
         "\n" +
         session_user_entry("LargePrompt " + repeated_x(70 * 1024)) +
         "\n",
       )
       for i in 0..<52 {
-        let name = "page-\{i}.jsonl"
         write_session_file(
           dir,
-          name,
-          session_header(sandbox.workspace) +
+          "page-\{i}.jsonl",
+          session_header(workspace) +
           "\n" +
           session_user_entry("page \{i}") +
           "\n",
         )
       }
-      let client = start_acp(
+      let client = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env("http://127.0.0.1:1"),
-        sandbox.workspace,
+        test_config(ScriptedLLM::new([]), session_dir=Some(dir), session_dirs=[
+          dir,
+        ]),
       )
       ignore(client.initialize_v2())
-      let listed = client.request("session/list", { "cwd": sandbox.workspace })
+      let listed = client.request("session/list", { "cwd": workspace })
       let sessions = json_get(listed, "sessions")
       assert_eq(json_array_length(sessions), 50)
       assert_eq(json_str(listed, "nextCursor"), "50")
       let page2 = client.request("session/list", {
-        "cwd": sandbox.workspace,
+        "cwd": workspace,
         "cursor": "50",
       })
       assert_eq(json_array_length(json_get(page2, "sessions")), 5)
@@ -136,7 +134,7 @@ async test "session list paginates filters by cwd and normalizes titles" {
       assert_false(ids.contains("other-cwd"))
       assert_false(ids.contains("broken"))
       guard titled is [titled_session] else { fail("expected titled session") }
-      assert_eq(json_str(titled_session, "cwd"), sandbox.workspace)
+      assert_eq(json_str(titled_session, "cwd"), workspace)
       assert_eq(json_str(titled_session, "title"), "hello world")
       assert_true(header_only_title_missing)
       assert_true(large_title.has_prefix("LargePrompt"))
@@ -171,45 +169,32 @@ async test "session list paginates filters by cwd and normalizes titles" {
         json_str(json_array_get(other_sessions, 0), "sessionId"),
         "other-cwd",
       )
-      ignore(client.shutdown())
     })
   })
 }
 
 ///|
 async test "session resume replay filters orphaned journal entries" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-replay-")
-      defer sandbox.drop()
-      let mock = start_mock_provider(group, async fn(req, conn) {
-        if has_tool_output(req.body) {
-          respond_sse(conn, text_events("replay", "acp-offline"))
-        } else {
-          respond_sse(
-            conn,
-            tool_call_events("call_replay", "bash", {
-              "command": "echo acp-offline",
-            }),
-          )
-        }
-      })
-      let client = start_acp(
+      let dir = @xfs.create_temp_dir("pim-acp-replay-")
+      defer remove_temp_dir(dir)
+      let llm = ScriptedLLM::new([
+        reply_tool("call_replay", "bash", { "command": "echo acp-offline" }),
+        reply_text("acp-offline"),
+      ])
+      let client = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
+        test_config(llm, session_dir=Some(dir), session_dirs=[dir]),
       )
       ignore(client.initialize_v2())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session(dir)
       let prompt_text = "hello replay"
       let accepted = client.prompt(session_id, prompt_text)
       let message_id = json_str(accepted, "messageId")
       client.wait_idle(session_id)
-      ignore(client.shutdown())
 
-      let path = sandbox.session_dir + "/" + session_id + ".jsonl"
+      let path = dir + "/" + session_id + ".jsonl"
       let entries = parse_jsonl(@xfs.read_text_file(path))
       let out : Array[Json] = []
       let mut inserted = false
@@ -238,17 +223,17 @@ async test "session resume replay filters orphaned journal entries" {
       }
       @xfs.write_bytes_file(path, @utf8.encode(buf.to_string()))
 
-      let resumed = start_acp(
+      let resumed = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
+        test_config(ScriptedLLM::new([]), session_dir=Some(dir), session_dirs=[
+          dir,
+        ]),
       )
       ignore(resumed.initialize_v2())
       ignore(
         resumed.request("session/resume", {
           "sessionId": session_id,
-          "cwd": sandbox.workspace,
+          "cwd": dir,
           "replayFrom": { "type": "start" },
         }),
       )
@@ -266,7 +251,6 @@ async test "session resume replay filters orphaned journal entries" {
       assert_true(
         has_status(updates_of(replayed, "tool_call_update"), "completed"),
       )
-      ignore(resumed.shutdown())
     })
   })
 }

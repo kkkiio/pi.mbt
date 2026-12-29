@@ -1,27 +1,15 @@
 ///|
-fn usage_tool() -> Json {
-  {
-    "input_tokens": 100,
-    "output_tokens": 20,
-    "total_tokens": 120,
-    "input_tokens_details": { "cached_tokens": 60, "cache_write_tokens": 10 },
-    "output_tokens_details": { "reasoning_tokens": 5 },
-  }
+fn usage_first_call() -> @agent_loop.Usage {
+  usage_of(30, 20, 60, 10, 5)
 }
 
 ///|
-fn usage_reply() -> Json {
-  {
-    "input_tokens": 130,
-    "output_tokens": 10,
-    "total_tokens": 140,
-    "input_tokens_details": { "cached_tokens": 100 },
-    "output_tokens_details": { "reasoning_tokens": 0 },
-  }
+fn usage_second_call() -> @agent_loop.Usage {
+  usage_of(30, 10, 100, 0, 0)
 }
 
 ///|
-fn first_call_expected() -> Json {
+fn usage_first_expected() -> Json {
   {
     "totalTokens": 120,
     "inputTokens": 100,
@@ -33,7 +21,7 @@ fn first_call_expected() -> Json {
 }
 
 ///|
-fn second_call_expected() -> Json {
+fn usage_second_expected() -> Json {
   {
     "totalTokens": 140,
     "inputTokens": 130,
@@ -45,42 +33,16 @@ fn second_call_expected() -> Json {
 }
 
 ///|
-async fn start_usage_mock(group : @async.TaskGroup) -> MockProvider {
-  start_mock_provider(group, async fn(req, conn) {
-    if has_tool_output(req.body) {
-      respond_sse(conn, text_events("usage", "usage-done", usage=usage_reply()))
-    } else if user_text(req.body).contains("no-usage") {
-      respond_sse(conn, text_events_without_usage("no-usage", "no-usage-done"))
-    } else if user_text(req.body).contains("single") {
-      respond_sse(
-        conn,
-        text_events("single", "single-done", usage=usage_tool()),
-      )
-    } else {
-      respond_sse(
-        conn,
-        tool_call_events(
-          "call_usage",
-          "bash",
-          { "command": "echo usage-tool" },
-          usage=usage_tool(),
-        ),
-      )
-    }
-  })
-}
-
-///|
-fn token_usage_entries(model : String) -> Array[Json] {
+fn usage_token_entries(model : String) -> Array[Json] {
   [
     {
       "sessionUpdate": "token_usage",
-      "usage": first_call_expected(),
+      "usage": usage_first_expected(),
       "model": model,
     },
     {
       "sessionUpdate": "token_usage",
-      "usage": second_call_expected(),
+      "usage": usage_second_expected(),
       "model": model,
     },
   ]
@@ -95,44 +57,61 @@ fn usage_windows() -> Array[Json] {
 }
 
 ///|
+fn usage_llm(context_window~ : Int32 = 1000000) -> ScriptedLLM {
+  ScriptedLLM::new(
+    [
+      reply_tool(
+        "call_usage",
+        "bash",
+        { "command": "echo usage-tool" },
+        usage=usage_first_call(),
+        model="deepseek-v4-flash",
+      ),
+      reply_text(
+        "usage-done",
+        usage=usage_second_call(),
+        model="deepseek-v4-flash",
+      ),
+    ],
+    context_window~,
+  )
+}
+
+///|
 async test "acp v2 reports per-call token usage and usage windows without opt-in" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-usage-v2-")
-      defer sandbox.drop()
-      let mock = start_usage_mock(group)
-      let client = start_acp(
+      let dir = @xfs.create_temp_dir("pim-acp-usage-")
+      defer remove_temp_dir(dir)
+      let llm = usage_llm()
+      let client = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
+        test_config(llm, session_dir=Some(dir), session_dirs=[dir]),
       )
       ignore(client.initialize_v2())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       ignore(client.prompt(session_id, "usage tool"))
       client.wait_idle(session_id)
       let updates = client.updates(session_id)
       assert_eq(
         updates_of(updates, "token_usage"),
-        token_usage_entries("deepseek-v4-flash"),
+        usage_token_entries("deepseek-v4-flash"),
       )
       assert_eq(updates_of(updates, "usage_update"), usage_windows())
       guard updates is [.., last] else { fail("missing idle update") }
       assert_true(is_idle_update(last))
-      let _ = client.shutdown()
 
-      let resumed = start_acp(
+      let resumed = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
+        test_config(ScriptedLLM::new([]), session_dir=Some(dir), session_dirs=[
+          dir,
+        ]),
       )
       ignore(resumed.initialize_v2())
       ignore(
         resumed.request("session/resume", {
           "sessionId": session_id,
-          "cwd": sandbox.workspace,
+          "cwd": "/tmp",
           "replayFrom": { "type": "start" },
         }),
       )
@@ -141,27 +120,17 @@ async test "acp v2 reports per-call token usage and usage windows without opt-in
       assert_true(updates_of(replayed, "agent_message_chunk").length() > 0)
       assert_true(updates_of(replayed, "token_usage").is_empty())
       assert_true(updates_of(replayed, "usage_update").is_empty())
-      let _ = resumed.shutdown()
     })
   })
 }
 
 ///|
 async test "acp v1 reports the aggregated prompt usage without opt-in" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-usage-v1-")
-      defer sandbox.drop()
-      let mock = start_usage_mock(group)
-      let client = start_acp(
-        group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
-      )
+      let client = start_acp_test(group, test_config(usage_llm()))
       ignore(client.initialize_v1())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       let result = client.prompt(session_id, "usage tool v1")
       assert_eq(json_str(result, "stopReason"), "end_turn")
       assert_eq(json_get(result, "usage"), {
@@ -175,96 +144,75 @@ async test "acp v1 reports the aggregated prompt usage without opt-in" {
       let updates = client.updates(session_id)
       assert_true(updates_of(updates, "token_usage").is_empty())
       assert_eq(updates_of(updates, "usage_update"), usage_windows())
-      let _ = client.shutdown()
     })
   })
 }
 
 ///|
 async test "acp v1 opt-in tokenUsage switches to per-call updates" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-usage-v1-opt-")
-      defer sandbox.drop()
-      let mock = start_usage_mock(group)
-      let client = start_acp(
-        group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
-      )
+      let client = start_acp_test(group, test_config(usage_llm()))
       ignore(
         client.initialize_v1(client_capabilities={
           "session": { "tokenUsage": {} },
         }),
       )
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       let result = client.prompt(session_id, "usage tool v1 opt-in")
       assert_eq(json_str(result, "stopReason"), "end_turn")
       assert_false(result is { "usage": _, .. })
       assert_eq(
         updates_of(client.updates(session_id), "token_usage"),
-        token_usage_entries("deepseek-v4-flash"),
+        usage_token_entries("deepseek-v4-flash"),
       )
-      let _ = client.shutdown()
     })
   })
 }
 
 ///|
 async test "acp v1 reports null usage when no call was measured" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-usage-v1-null-")
-      defer sandbox.drop()
-      let mock = start_usage_mock(group)
-      let client = start_acp(
-        group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
-      )
+      let llm = ScriptedLLM::new([reply_text("no-usage-done")])
+      let client = start_acp_test(group, test_config(llm))
       ignore(client.initialize_v1())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       let result = client.prompt(session_id, "usage no-usage")
       assert_eq(json_str(result, "stopReason"), "end_turn")
       assert_eq(json_get(result, "usage"), Json::null())
       let updates = client.updates(session_id)
       assert_true(updates_of(updates, "token_usage").is_empty())
       assert_true(updates_of(updates, "usage_update").is_empty())
-      let _ = client.shutdown()
     })
   })
 }
 
 ///|
 async test "unknown models report token usage without a context window" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-usage-unknown-")
-      defer sandbox.drop()
-      let mock = start_usage_mock(group)
-      let env = sandbox.env(mock.base_url())
-      env["PIM_MODEL"] = "custom-unknown-model"
-      env["PIM_TOOLS"] = "bash"
-      let client = start_acp(group, ["acp"], env, sandbox.workspace)
+      let llm = ScriptedLLM::new([
+        reply_text(
+          "single-done",
+          usage=usage_first_call(),
+          model="custom-unknown-model",
+        ),
+      ])
+      let client = start_acp_test(group, test_config(llm))
       ignore(client.initialize_v2())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       ignore(client.prompt(session_id, "usage single"))
       client.wait_idle(session_id)
       let updates = client.updates(session_id)
       assert_eq(updates_of(updates, "token_usage"), [
         {
           "sessionUpdate": "token_usage",
-          "usage": first_call_expected(),
+          "usage": usage_first_expected(),
           "model": "custom-unknown-model",
         },
       ])
       assert_true(updates_of(updates, "usage_update").is_empty())
-      let _ = client.shutdown()
     })
   })
 }

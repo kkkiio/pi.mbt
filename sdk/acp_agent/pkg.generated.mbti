@@ -3,11 +3,12 @@ package "KKKIIO/pi/sdk/acp_agent"
 
 import {
   "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/jsonrpc",
   "KKKIIO/pi/sdk/tools",
 }
 
 // Values
-pub async fn serve(AcpConfig) -> Unit
+pub async fn serve(AcpConfig, transport? : &@jsonrpc.Transport) -> Unit
 
 // Errors
 

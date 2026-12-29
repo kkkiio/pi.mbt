@@ -1,26 +1,15 @@
 ///|
 async test "acp v1 serves the compatibility field matrix and session load replay" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-v1-")
-      defer sandbox.drop()
-      let mock = start_mock_provider(group, async fn(req, conn) {
-        if has_tool_output(req.body) {
-          respond_sse(conn, text_events("v1", "v1-reply"))
-        } else {
-          respond_sse(
-            conn,
-            tool_call_events("call_v1", "bash", { "command": "echo v1-offline" }),
-          )
-        }
-      })
-      let client = start_acp(
-        group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
-      )
+      let dir = @xfs.create_temp_dir("pim-acp-v1-")
+      defer remove_temp_dir(dir)
+      let llm = ScriptedLLM::new([
+        reply_tool("call_v1", "bash", { "command": "echo v1-offline" }),
+        reply_text("v1-reply"),
+      ])
+      let config = test_config(llm, session_dir=Some(dir), session_dirs=[dir])
+      let client = start_acp_test(group, config)
       let init = client.request("initialize", {
         "protocolVersion": 1,
         "clientCapabilities": {
@@ -38,8 +27,10 @@ async test "acp v1 serves the compatibility field matrix and session load replay
       )
       assert_eq(json_get(caps, "loadSession"), Json::boolean(true))
       let session_caps = json_get(caps, "sessionCapabilities")
-      assert_true(session_caps is { "list": Object(_), "close": Object(_), .. })
-      let session_id = client.new_session(sandbox.workspace)
+      assert_true(
+        json_has(session_caps, "list") && json_has(session_caps, "close"),
+      )
+      let session_id = client.new_session("/tmp")
       let result = client.prompt(session_id, "hello v1 tool")
       assert_eq(json_str(result, "stopReason"), "end_turn")
       let updates = client.updates(session_id)
@@ -59,18 +50,16 @@ async test "acp v1 serves the compatibility field matrix and session load replay
       assert_eq(agent_text(updates), "v1-reply")
       assert_true(updates_of(updates, "state_update").is_empty())
       assert_true(updates_of(updates, "user_message").is_empty())
-      let _ = client.shutdown()
 
-      let resumed = start_acp(
+      let resumed_llm = ScriptedLLM::new([])
+      let resumed = start_acp_test(
         group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
+        test_config(resumed_llm, session_dir=Some(dir), session_dirs=[dir]),
       )
       ignore(resumed.initialize_v1())
       let loaded = resumed.request("session/load", {
         "sessionId": session_id,
-        "cwd": sandbox.workspace,
+        "cwd": "/tmp",
         "mcpServers": [],
       })
       assert_eq(loaded, {})
@@ -84,43 +73,31 @@ async test "acp v1 serves the compatibility field matrix and session load replay
       )
       assert_eq(agent_text(replayed), "v1-reply")
       assert_true(updates_of(replayed, "replay_complete").is_empty())
-      let _ = resumed.shutdown()
     })
   })
 }
 
 ///|
 async test "acp v1 resolves queued prompts as cancelled on session cancel" {
-  guard e2e_enabled() else { return }
-  @async.with_timeout(60000, () => {
+  @async.with_timeout(15000, () => {
     @async.with_task_group(group => {
-      let sandbox = new_sandbox("pim-acp-v1-cancel-")
-      defer sandbox.drop()
-      let first_received : @async.Queue[Unit] = @async.Queue(kind=Unbounded)
-      let release = Gate::Gate()
-      let mock = start_mock_provider(group, async fn(req, conn) {
-        let text = user_text(req.body)
-        if text.contains("first slow") {
-          first_received.put(())
-          release.wait()
-        }
-        respond_sse(conn, text_events("v1cancel", "cancelled"))
-      })
-      let client = start_acp(
-        group,
-        ["acp"],
-        sandbox.env(mock.base_url()),
-        sandbox.workspace,
-      )
+      let gate = Gate::Gate()
+      let llm = ScriptedLLM::new([
+        Reply::Reply(
+          generation_message([text_content("cancelled")]),
+          before=gate,
+        ),
+      ])
+      let client = start_acp_test(group, test_config(llm))
       ignore(client.initialize_v1())
-      let session_id = client.new_session(sandbox.workspace)
+      let session_id = client.new_session("/tmp")
       let first = group.spawn(() => {
         client.request("session/prompt", {
           "sessionId": session_id,
           "prompt": [{ "type": "text", "text": "first slow" }],
         })
       })
-      first_received.get()
+      wait_until(() => llm.cursor == 1, "first generate started")
       let second = group.spawn(() => {
         client.request("session/prompt", {
           "sessionId": session_id,
@@ -133,8 +110,7 @@ async test "acp v1 resolves queued prompts as cancelled on session cancel" {
       let second_result = second.wait()
       assert_eq(json_str(first_result, "stopReason"), "cancelled")
       assert_eq(json_str(second_result, "stopReason"), "cancelled")
-      release.release()
-      let _ = client.shutdown()
+      gate.release()
     })
   })
 }

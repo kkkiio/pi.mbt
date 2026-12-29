@@ -52,15 +52,6 @@ async fn AcpClient::request(
 }
 
 ///|
-async fn AcpClient::notify(
-  self : AcpClient,
-  method_name : String,
-  params : Json,
-) -> Unit {
-  self.client.notify(method_=method_name, params~)
-}
-
-///|
 /// Session updates for one session id.
 fn AcpClient::updates(self : AcpClient, session_id : String) -> Array[Json] {
   let out : Array[Json] = []
@@ -98,18 +89,6 @@ async fn AcpClient::initialize_v2(self : AcpClient) -> Json {
     "protocolVersion": 2,
     "info": { "name": "zed", "title": "Zed", "version": "1.0" },
     "capabilities": {},
-  })
-}
-
-///|
-async fn AcpClient::initialize_v1(
-  self : AcpClient,
-  client_capabilities~ : Json = {},
-) -> Json {
-  self.request("initialize", {
-    "protocolVersion": 1,
-    "clientCapabilities": client_capabilities,
-    "clientInfo": { "name": "zed", "version": "1.0" },
   })
 }
 
@@ -219,25 +198,6 @@ fn agent_text(updates : Array[Json]) -> String {
 }
 
 ///|
-/// Text content of each user_message update.
-fn user_message_texts(updates : Array[Json]) -> Array[String] {
-  let out : Array[String] = []
-  for update in updates {
-    if update
-      is { "sessionUpdate": "user_message", "content": Array(parts), .. } {
-      let buf = StringBuilder()
-      for part in parts {
-        if part is { "text": String(text), .. } {
-          buf.write_string(text)
-        }
-      }
-      out.push(buf.to_string())
-    }
-  }
-  out
-}
-
-///|
 priv struct PimOutput {
   code : Int32
   stdout : String
@@ -331,112 +291,6 @@ fn has_state(updates : Array[Json], state : String) -> Bool {
     }
   }
   false
-}
-
-///|
-/// One-shot async gate: wait blocks until release.
-priv struct Gate {
-  mut open : Bool
-  cond : @async.Cond
-}
-
-///|
-fn Gate::Gate() -> Gate {
-  { open: false, cond: @async.Cond(), }
-}
-
-///|
-fn Gate::release(self : Gate) -> Unit {
-  self.open = true
-  self.cond.broadcast()
-}
-
-///|
-async fn Gate::wait(self : Gate) -> Unit {
-  while !self.open {
-    self.cond.wait()
-  }
-}
-
-///|
-fn has_tool_status(updates : Array[Json], status : String) -> Bool {
-  for update in updates {
-    if update
-      is { "sessionUpdate": "tool_call_update", "status": String(found), .. } &&
-      found == status {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// toolCallId of every completed tool_call_update, in arrival order.
-fn completed_tool_ids(updates : Array[Json]) -> Array[String] {
-  let out : Array[String] = []
-  for update in updates {
-    if update
-      is {
-        "sessionUpdate": "tool_call_update",
-        "status": "completed",
-        "toolCallId": String(id),
-        ..
-      } {
-      out.push(id)
-    }
-  }
-  out
-}
-
-///|
-/// True when every completed tool_call_update has rawOutput.type equal to kind.
-fn completed_raw_output_is(updates : Array[Json], kind : String) -> Bool {
-  for update in updates {
-    if update
-      is { "sessionUpdate": "tool_call_update", "status": "completed", .. } {
-      guard update is { "rawOutput": { "type": String(found), .. }, .. } &&
-        found == kind else {
-        return false
-      }
-    }
-  }
-  true
-}
-
-///|
-/// True when some idle state update reports stopReason equal to stop.
-fn has_idle_with_stop(updates : Array[Json], stop : String) -> Bool {
-  for update in updates {
-    if update
-      is {
-        "sessionUpdate": "state_update",
-        "state": "idle",
-        "stopReason": String(found),
-        ..
-      } &&
-      found == stop {
-      return true
-    }
-  }
-  false
-}
-
-///|
-/// True when some tool_call_update completed with a toolCallId in ids.
-fn completed_ids_include(updates : Array[Json], ids : Array[String]) -> Bool {
-  let completed = completed_tool_ids(updates)
-  for id in ids {
-    let mut found = false
-    for candidate in completed {
-      if candidate == id {
-        found = true
-      }
-    }
-    if !found {
-      return false
-    }
-  }
-  true
 }
 
 ///|

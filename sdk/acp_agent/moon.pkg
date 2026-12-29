@@ -1,5 +1,6 @@
 import {
   "KKKIIO/pi/sdk/acp_v2",
+  "KKKIIO/pi/sdk/jsonrpc",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/bgjobs",
