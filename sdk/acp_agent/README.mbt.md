@@ -29,7 +29,6 @@ let config = @acp_agent.AcpConfig::AcpConfig(
 - `sessions.mbt` — persisted JSONL session discovery, title extraction, mtime ordering, and cursor pagination.
 - `translate.mbt` — translation from pim messages and tool events to ACP v2 content and tool-call updates.
 - `stream.mbt` — text/thought delta batching with per-message ids.
-- `plan.mbt` — the `plan` tool: writes plan Markdown to `<session_dir>/plans/` and feeds the ACP plan channel.
 
 ## Prompt lifecycle
 
@@ -42,7 +41,3 @@ Model/provider selection is fixed per agent process; session configuration optio
 Every measured model call emits one `token_usage` update carrying ACP `Usage` counts: `inputTokens` includes cached input (`cachedReadTokens` and `cachedWriteTokens` are parts of it), `outputTokens` includes reasoning (`thoughtTokens`), `totalTokens` equals `inputTokens + outputTokens`, and `model` is the provider's model id. When the model's context window is known, a `usage_update` with `used` (the call's total tokens) and `size` (the window) follows it; unknown models omit `usage_update` but still report `token_usage`. History replay does not repeat model calls.
 
 ACP v2 clients always receive per-call `token_usage`; v1 clients must opt in with `clientCapabilities.session.tokenUsage: {}`. Without opt-in, the blocking v1 prompt response carries the deprecated `usage` prompt total (fresh `inputTokens`, cache counts beside it, `null` when nothing was measured).
-
-## Plan tool
-
-Every session registers the `plan` tool (`ModelOnly` exposure: declared to the model, not callable from codemode scripts). The model records a research plan as complete Markdown (`content`, optional `title`); the tool writes it to the session-scoped `<session_dir>/plans/<session-id>/<slug>-plan.md` and the adapter reports a v2 `plan_update` (Markdown plus the absolute file path) for client-side review. The plan replaces any earlier plan under the same `planId`. ACP v1 clients have no plan channel, so the same content degrades to an `agent_message_chunk`. `session/resume` and `session/load` re-derive the `plan_update` from the journal during replay, and when session persistence is disabled the tool reports the plan without a file. The same adapter serves ACP v2 clients (Devin, Zed `acp-beta`) and ACP v1 clients (stock Zed 1.33) through `sdk/acp_v2` protocol-version routing.
