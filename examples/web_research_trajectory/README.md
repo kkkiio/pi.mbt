@@ -48,7 +48,7 @@ moon run examples/web_research_trajectory -- --provider openai-codex 'Read https
 To read a specific URL with DeepSeek's hosted web_fetch tool only:
 
 ```bash
-moon run examples/web_research_trajectory -- --hosted-tools web_fetch --thinking low '解释 https://www.moonbitlang.com/blog/moonbit-typesetting 在说什么。'
+moon run examples/web_research_trajectory -- --hosted-tools web_fetch --thinking low 'Explain what https://www.moonbitlang.com/blog/moonbit-typesetting is about.'
 ```
 
 DeepSeek's web_fetch result item contains the page metadata (`page.url`, `page.title`,
