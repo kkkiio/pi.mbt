@@ -167,6 +167,15 @@ pub fn new_coding_session(
       active.push(tool.name)
     }
   }
+  for tool in tools {
+    if (
+        tool.exposure is @tools.ToolExposure::Direct ||
+        tool.exposure is @tools.ToolExposure::ModelOnly
+      ) &&
+      !active.contains(tool.name) {
+      active.push(tool.name)
+    }
+  }
   let declared : Ref[Array[String]] = Ref(active.copy())
   let codemode_tool = new_codemode_tool_definition(
     tools=all_tools,

@@ -179,3 +179,95 @@ test "mcp stdio cwd defaults to session cwd and keeps explicit overrides" {
   assert_eq(cwds.get("relative-cwd"), Some(Some("\{project_dir}/sub")))
   assert_eq(cwds.get("absolute-cwd"), Some(Some(explicit_abs)))
 }
+
+///|
+test "mcp config parses exposure and toolExposure with project overrides" {
+  let dir = @xfs.create_temp_dir("pim-mcp-exposure-")
+  defer @xfs.remove_dir(dir)
+  let config_dir = "\{dir}/config"
+  let project_dir = "\{dir}/project"
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir("\{project_dir}/.pim")
+  write_test_file(
+    "\{config_dir}/mcp.json",
+    (
+      #|{
+      #|  "mcpServers": {
+      #|    "cua": {
+      #|      "command": "node",
+      #|      "exposure": "codemode",
+      #|      "toolExposure": {
+      #|        "js": "direct",
+      #|        "js_reset": "direct",
+      #|        "turn_ended": "hidden",
+      #|        "*": "deferred"
+      #|      }
+      #|    },
+      #|    "bad-exposure": { "command": "node", "exposure": "loud" },
+      #|    "bad-tool-exposure": {
+      #|      "command": "node",
+      #|      "toolExposure": { "js": "loud" }
+      #|    },
+      #|    "bad-shape": { "command": "node", "toolExposure": ["js"] }
+      #|  }
+      #|}
+    ),
+  )
+  write_test_file(
+    "\{project_dir}/.pim/mcp.json",
+    (
+      #|{
+      #|  "mcpServers": {
+      #|    "cua": { "exposure": "direct", "toolExposure": { "js": "codemode" } }
+      #|  }
+      #|}
+    ),
+  )
+  let loaded = @config.load_mcp_config(config_dir~, cwd=project_dir)
+  assert_eq(loaded.local_servers.length(), 1)
+  assert_eq(loaded.errors.length(), 3)
+  for expected in ["bad-exposure", "bad-tool-exposure", "bad-shape"] {
+    assert_true(
+      loaded.errors.iter().any(error => error.contains(expected)),
+      msg=loaded.errors.join("\n"),
+    )
+  }
+  let cua = loaded.local_servers[0]
+  assert_true(cua.exposure is @mcp.McpExposure::Direct)
+  assert_eq(cua.tool_exposure.get("js"), Some(@mcp.McpExposure::Codemode))
+}
+
+///|
+test "mcp config keeps server toolExposure order and defaults" {
+  let dir = @xfs.create_temp_dir("pim-mcp-exposure-order-")
+  defer @xfs.remove_dir(dir)
+  let config_dir = "\{dir}/config"
+  let project_dir = "\{dir}/project"
+  @xfs.create_dir(config_dir)
+  @xfs.create_dir(project_dir)
+  write_test_file(
+    "\{config_dir}/mcp.json",
+    (
+      #|{
+      #|  "mcpServers": {
+      #|    "plain": { "command": "node" },
+      #|    "ordered": {
+      #|      "command": "node",
+      #|      "toolExposure": { "mcp__a*": "direct", "mcp__ab*": "hidden" }
+      #|    }
+      #|  }
+      #|}
+    ),
+  )
+  let loaded = @config.load_mcp_config(config_dir~, cwd=project_dir)
+  assert_true(loaded.errors.is_empty(), msg=loaded.errors.join("\n"))
+  let plain = loaded.local_servers[0]
+  assert_true(plain.exposure is @mcp.McpExposure::Codemode)
+  assert_eq(plain.tool_exposure.length(), 0)
+  let ordered = loaded.local_servers[1]
+  let names : Array[String] = []
+  for name, _ in ordered.tool_exposure {
+    names.push(name)
+  }
+  assert_eq(names, ["mcp__a*", "mcp__ab*"])
+}

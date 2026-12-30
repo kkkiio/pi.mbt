@@ -290,3 +290,40 @@ async test "system prompt lists active tool guidelines" {
 impl @agent_loop.LLM for PromptCapturingLLM with fn model_info(_) {
   @agent_loop.ModelInfo::ModelInfo()
 }
+
+///|
+async test "direct and model-only custom tools activate on registration" {
+  let cwd = @xfs.create_temp_dir("pim-direct-tools-")
+  defer @xfs.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    tools=[
+      prompt_test_tool("direct_tool", @tools.ToolExposure::Direct),
+      prompt_test_tool("model_only_tool", @tools.ToolExposure::ModelOnly),
+      prompt_test_tool("hidden_tool", @tools.ToolExposure::Hidden),
+      prompt_test_tool("codemode_tool", @tools.ToolExposure::Codemode),
+    ],
+    active_tools=["bash"],
+  )
+  session.prompt([user_message("hi")])
+  let tools = match llm.requests[0] {
+    { "tools": Array(names), .. } =>
+      names.map(name => {
+        match name {
+          String(name) => name
+          _ => ""
+        }
+      })
+    _ => []
+  }
+  assert_true(tools.contains("bash"))
+  assert_true(tools.contains("direct_tool"))
+  assert_true(tools.contains("model_only_tool"))
+  assert_false(tools.contains("hidden_tool"))
+  assert_false(tools.contains("codemode_tool"))
+  let names = session.active_tool_names().to_owned()
+  assert_true(names.contains("direct_tool"))
+  assert_true(names.contains("model_only_tool"))
+}

@@ -36,6 +36,8 @@ fn build_bindings(
             connection.tools,
             server=connection.config.name,
             timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
+            exposure=connection.config.exposure,
+            tool_exposure=connection.config.tool_exposure,
           ),
         )
       None => ()
@@ -109,7 +111,7 @@ pub async fn RemoteMcpManager::connect(
 }
 
 ///|
-/// Returns the remote MCP tools with `codemode` exposure, in connection and tool order.
+/// Returns the remote MCP tools with their configured exposure, in connection and tool order.
 pub fn RemoteMcpManager::bindings(
   self : RemoteMcpManager,
 ) -> Array[@mcp.McpToolBinding] {
@@ -117,7 +119,7 @@ pub fn RemoteMcpManager::bindings(
 }
 
 ///|
-/// Returns the remote MCP tools with `codemode` exposure, in connection and tool order.
+/// Returns the remote MCP tools with their configured exposure, in connection and tool order.
 pub fn RemoteMcpManager::tools(
   self : RemoteMcpManager,
 ) -> Array[@tools.ToolDefinition] {

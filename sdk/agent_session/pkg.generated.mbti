@@ -74,6 +74,7 @@ pub enum AgentSessionEvent {
   Loop(@agent_loop.AgentEvent)
   AutoRetryStart(attempt~ : Int32, max_attempts~ : Int32, delay_ms~ : Int32, error_message~ : String)
   AutoRetryEnd(attempt~ : Int32, success~ : Bool, final_error~ : String?)
+  AgentSettled(aborted~ : Bool)
 }
 
 pub struct FanOutListener {

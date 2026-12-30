@@ -22,6 +22,7 @@ pub fn to_pi_json(event : AgentSessionEvent) -> Json raise {
           None => null
         },
       }
+    AgentSettled(aborted~) => { "type": "agent_settled", "aborted": aborted }
   }
 }
 

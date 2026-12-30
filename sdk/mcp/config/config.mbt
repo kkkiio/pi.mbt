@@ -298,17 +298,77 @@ fn parse_transport(
 }
 
 ///|
+fn parse_exposure_value(value : Json) -> @mcp.McpExposure raise McpConfigError {
+  match value {
+    String("codemode" | "codemode-deferred") => @mcp.McpExposure::Codemode
+    String("deferred") => @mcp.McpExposure::Deferred
+    String("direct") => @mcp.McpExposure::Direct
+    String("hidden") => @mcp.McpExposure::Hidden
+    _ =>
+      raise config_error(
+        "exposure must be one of \"codemode\", \"deferred\", \"direct\", \"hidden\"",
+      )
+  }
+}
+
+///|
+fn parse_exposure(
+  entry : Map[String, Json],
+  default : @mcp.McpExposure,
+) -> @mcp.McpExposure raise McpConfigError {
+  match entry.get("exposure") {
+    None => default
+    Some(value) => parse_exposure_value(value)
+  }
+}
+
+///|
+fn parse_tool_exposure(
+  entry : Map[String, Json],
+  default : Map[String, @mcp.McpExposure],
+) -> Map[String, @mcp.McpExposure] raise McpConfigError {
+  match entry.get("toolExposure") {
+    None => default
+    Some(Object(fields)) => {
+      let overrides : Map[String, @mcp.McpExposure] = Map([])
+      for name, value in fields {
+        overrides.set(name, parse_exposure_value(value))
+      }
+      overrides
+    }
+    Some(_) =>
+      raise config_error("toolExposure must map tool names to exposures")
+  }
+}
+
+///|
 fn with_common_fields(
   server : ParsedServer,
   enabled : Bool,
   description : String,
   timeout_seconds : Double,
+  exposure : @mcp.McpExposure,
+  tool_exposure : Map[String, @mcp.McpExposure],
 ) -> ParsedServer {
   match server {
     ParsedServer::Local(config) =>
-      ParsedServer::Local({ ..config, enabled, description, timeout_seconds, })
+      ParsedServer::Local({
+        ..config,
+        enabled,
+        description,
+        timeout_seconds,
+        exposure,
+        tool_exposure,
+      })
     ParsedServer::Remote(config) =>
-      ParsedServer::Remote({ ..config, enabled, description, timeout_seconds, })
+      ParsedServer::Remote({
+        ..config,
+        enabled,
+        description,
+        timeout_seconds,
+        exposure,
+        tool_exposure,
+      })
   }
 }
 
@@ -338,11 +398,29 @@ fn parse_server_config(
         "server \"\{name}\": needs \"command\" or \"url\", or a global server to override",
       )
     }
-    let (base_enabled, base_description, base_timeout) = match base {
+    let (
+      base_enabled,
+      base_description,
+      base_timeout,
+      base_exposure,
+      base_tool_exposure,
+    ) = match base {
       ParsedServer::Local(config) =>
-        (config.enabled, config.description, config.timeout_seconds)
+        (
+          config.enabled,
+          config.description,
+          config.timeout_seconds,
+          config.exposure,
+          config.tool_exposure,
+        )
       ParsedServer::Remote(config) =>
-        (config.enabled, config.description, config.timeout_seconds)
+        (
+          config.enabled,
+          config.description,
+          config.timeout_seconds,
+          config.exposure,
+          config.tool_exposure,
+        )
     }
     let enabled = patch_bool(entry, "enabled", base_enabled) catch {
       McpConfigError(message) =>
@@ -356,7 +434,17 @@ fn parse_server_config(
       McpConfigError(message) =>
         raise config_error("server \"\{name}\": \{message}")
     }
-    return with_common_fields(base, enabled, description, timeout_seconds)
+    let exposure = parse_exposure(entry, base_exposure) catch {
+      McpConfigError(message) =>
+        raise config_error("server \"{name}\": \{message}")
+    }
+    let tool_exposure = parse_tool_exposure(entry, base_tool_exposure) catch {
+      McpConfigError(message) =>
+        raise config_error("server \"{name}\": \{message}")
+    }
+    return with_common_fields(
+      base, enabled, description, timeout_seconds, exposure, tool_exposure,
+    )
   }
   let context = "server \"\{name}\""
   let enabled = patch_bool(entry, "enabled", true) catch {
@@ -366,6 +454,12 @@ fn parse_server_config(
     McpConfigError(message) => raise config_error("\{context}: \{message}")
   }
   let timeout_seconds = patch_timeout(entry, 60.0) catch {
+    McpConfigError(message) => raise config_error("\{context}: \{message}")
+  }
+  let exposure = parse_exposure(entry, @mcp.McpExposure::Codemode) catch {
+    McpConfigError(message) => raise config_error("\{context}: \{message}")
+  }
+  let tool_exposure = parse_tool_exposure(entry, Map([])) catch {
     McpConfigError(message) => raise config_error("\{context}: \{message}")
   }
   let transport = parse_transport(entry, cwd, context) catch {
@@ -387,6 +481,8 @@ fn parse_server_config(
         args,
         env,
         cwd,
+        exposure,
+        tool_exposure,
       })
     ParsedTransport::Http(url~, headers~) =>
       ParsedServer::Remote({
@@ -396,6 +492,8 @@ fn parse_server_config(
         timeout_seconds,
         url,
         headers,
+        exposure,
+        tool_exposure,
       })
   }
 }

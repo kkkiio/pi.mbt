@@ -27,6 +27,8 @@ pub(all) struct RemoteMcpServerConfig {
   timeout_seconds : Double
   url : String
   headers : Array[(String, String)]
+  exposure : @mcp.McpExposure
+  tool_exposure : Map[String, @mcp.McpExposure]
 }
 
 // Type aliases

@@ -11,6 +11,9 @@ pub enum AgentSessionEvent {
   )
   /// Emitted once a retried prompt settles.
   AutoRetryEnd(attempt~ : Int32, success~ : Bool, final_error~ : String?)
+  /// Emitted once after a prompt run settles, after any retries and queued continuations.
+  /// `aborted` is true when the run was aborted by the user.
+  AgentSettled(aborted~ : Bool)
 }
 
 ///|
