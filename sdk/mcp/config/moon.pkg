@@ -1,4 +1,5 @@
 import {
+  "KKKIIO/pi/sdk/mcp",
   "KKKIIO/pi/sdk/mcp/local" @mcp_local,
   "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,
   "moonbitlang/core/env",

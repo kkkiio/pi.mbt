@@ -103,6 +103,8 @@ fn build_bindings(
             connection.tools,
             server=connection.config.name,
             timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
+            exposure=connection.config.exposure,
+            tool_exposure=connection.config.tool_exposure,
           ),
         )
       None => ()
@@ -152,7 +154,7 @@ pub async fn LocalMcpManager::connect(
 }
 
 ///|
-/// Returns the local MCP tools with `codemode` exposure, in connection and tool order.
+/// Returns the local MCP tools with their configured exposure, in connection and tool order.
 pub fn LocalMcpManager::bindings(
   self : LocalMcpManager,
 ) -> Array[@mcp.McpToolBinding] {
@@ -160,7 +162,7 @@ pub fn LocalMcpManager::bindings(
 }
 
 ///|
-/// Returns the local MCP tools with `codemode` exposure, in connection and tool order.
+/// Returns the local MCP tools with their configured exposure, in connection and tool order.
 pub fn LocalMcpManager::tools(
   self : LocalMcpManager,
 ) -> Array[@tools.ToolDefinition] {

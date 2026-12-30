@@ -4,11 +4,12 @@ package "KKKIIO/pi/sdk/mcp"
 import {
   "KKKIIO/pi/sdk/mcp/client",
   "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
-pub fn bind_tools(@client.McpClient, ArrayView[@client.McpTool], server~ : String, timeout_ms? : Int32) -> Array[McpToolBinding]
+pub fn bind_tools(@client.McpClient, ArrayView[@client.McpTool], server~ : String, timeout_ms? : Int32, exposure? : McpExposure, tool_exposure? : Map[String, McpExposure]) -> Array[McpToolBinding]
 
 pub fn build_mcp_tool_definitions(ArrayView[McpToolBinding]) -> Array[@tools.ToolDefinition]
 
@@ -18,13 +19,25 @@ pub fn mcp_error_text(Error) -> String
 
 pub fn mcp_timeout_ms(Double) -> Int32
 
+pub fn resolve_mcp_tool_exposure(exposure~ : McpExposure, tool_exposures~ : Map[String, McpExposure], tool_name~ : String) -> McpExposure
+
 // Errors
 
 // Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum McpExposure {
+  Codemode
+  Deferred
+  Direct
+  Hidden
+}
+pub fn McpExposure::to_tool_exposure(Self) -> @tools.ToolExposure
+
 pub(all) struct McpToolBinding {
   server : String
   timeout_ms : Int32
   tool : @client.McpTool
+  exposure : @tools.ToolExposure
   call : async (String, @json.Json) -> @client.CallToolResult
 }
 

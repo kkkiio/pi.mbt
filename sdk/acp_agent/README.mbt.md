@@ -8,7 +8,7 @@
 
 - `llm_factory : (String) -> &LLM` creates the model bound to a session id.
 - `session_dir` / `session_dirs` resolve persistence and listing locations.
-- `active_tools`, `hosted_tools`, `tools`, `tools_provider` configure tools per connection.
+- `active_tools`, `hosted_tools`, `tools`, `session_tools_provider` configure tools per connection; a session tools provider runs once per session and owns its cleanup.
 - `prompt_image` controls the advertised `image` prompt capability.
 - `version` is advertised as the agent implementation version.
 

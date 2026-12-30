@@ -390,36 +390,25 @@ async fn run_acp(args : Array[String]) -> Unit {
     _ => None
   }
   @async.with_task_group(group => {
-    let tools_by_cwd : Map[String, Array[@tools.ToolDefinition]] = Map([])
-    let managers_by_cwd : Map[String, McpManagers] = Map([])
-    let manager_order : Array[String] = []
-    let cwd_locks : Map[String, @async.Mutex] = Map([])
-    let load_tools : @acp_agent.ToolsProvider = async fn(cwd) {
-      let lock = match cwd_locks.get(cwd) {
-        Some(lock) => lock
-        None => {
-          let created = @async.Mutex::Mutex()
-          cwd_locks.set(cwd, created)
-          created
-        }
-      }
-      lock.acquire()
-      defer lock.release()
-      match tools_by_cwd.get(cwd) {
-        Some(tools) => tools.copy()
-        None => {
-          let mcp_config = @mcp_config.load_mcp_config(
-            config_dir=config_dir(),
-            cwd~,
-          )
-          report_mcp_config_errors(mcp_config)
-          let managers = McpManagers::connect(mcp_config, group)
-          let tools = managers.tools()
-          managers_by_cwd.set(cwd, managers)
-          manager_order.push(cwd)
-          tools_by_cwd.set(cwd, tools)
-          tools.copy()
-        }
+    let open_managers : Map[String, McpManagers] = Map([])
+    let load_tools : @acp_agent.SessionToolsProvider = async fn(
+      session_id,
+      cwd,
+    ) {
+      let mcp_config = @mcp_config.load_mcp_config(
+        config_dir=config_dir(),
+        cwd~,
+      )
+      report_mcp_config_errors(mcp_config)
+      let managers = McpManagers::connect(mcp_config, group)
+      let tools = managers.tools()
+      open_managers.set(session_id, managers)
+      {
+        tools,
+        close: Some(async fn() {
+          open_managers.remove(session_id)
+          managers.close()
+        }),
       }
     }
     let llm_factory : @acp_agent.LlmFactory = fn(session_id) raise {
@@ -436,7 +425,7 @@ async fn run_acp(args : Array[String]) -> Unit {
       session_dirs=fn() { list_session_dirs(session_dir_override) },
       active_tools~,
       hosted_tools~,
-      tools_provider=Some(load_tools),
+      session_tools_provider=Some(load_tools),
       version="0.5.1",
       prompt_image=selection.provider == "deepseek" ||
         selection.provider == "openai-codex",
@@ -449,11 +438,8 @@ async fn run_acp(args : Array[String]) -> Unit {
     } catch {
       err => Err(err)
     }
-    for cwd in manager_order {
-      match managers_by_cwd.get(cwd) {
-        Some(managers) => managers.close()
-        None => ()
-      }
+    for _, managers in open_managers {
+      managers.close()
     }
     match outcome {
       Ok(_) => ()

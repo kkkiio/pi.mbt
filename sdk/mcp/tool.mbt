@@ -58,6 +58,8 @@ pub(all) struct McpToolBinding {
   server : String
   timeout_ms : Int32
   tool : @mcp_sdk.McpTool
+  /// Tool exposure registered for this tool; defaults to `Codemode`.
+  exposure : @tools.ToolExposure
   /// Sends a tools/call request for the tool and its JSON arguments.
   call : async (String, Json) -> @mcp_sdk.CallToolResult
 }
@@ -75,7 +77,7 @@ fn new_mcp_tool_definition(
     description=mcp_tool_description(server, tool),
     parameters=normalize_input_schema(tool.input_schema),
     output_schema=Some(create_mcp_result_schema(tool.output_schema)),
-    exposure=@tools.ToolExposure::Codemode,
+    exposure=binding.exposure,
     execute=(_, input, _) => {
       let outcome : Result[@mcp_sdk.CallToolResult, Error] = Ok(
         (binding.call)(tool.name, input),
@@ -106,7 +108,7 @@ fn new_mcp_tool_definition(
 }
 
 ///|
-/// Builds tool definitions with `codemode` exposure from connected MCP tools.
+/// Builds tool definitions with each binding's exposure from connected MCP tools.
 /// Names are sanitized and collisions or overlong names get deterministic hash suffixes.
 pub fn build_mcp_tool_definitions(
   bindings : ArrayView[McpToolBinding],
@@ -147,11 +149,18 @@ pub fn bind_tools(
   tools : ArrayView[@mcp_sdk.McpTool],
   server~ : String,
   timeout_ms~ : Int32 = 60000,
+  exposure~ : McpExposure = McpExposure::Codemode,
+  tool_exposure~ : Map[String, McpExposure] = Map([]),
 ) -> Array[McpToolBinding] {
   tools.map(tool => McpToolBinding::{
     server,
     timeout_ms,
     tool,
+    exposure: resolve_mcp_tool_exposure(
+      exposure~,
+      tool_exposures=tool_exposure,
+      tool_name=tool.name,
+    ).to_tool_exposure(),
     call: async fn(tool_name, input) {
       @async.with_timeout(timeout_ms, () => {
         client.call_tool(name=tool_name, arguments=input)

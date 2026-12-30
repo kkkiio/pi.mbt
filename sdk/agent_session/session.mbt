@@ -257,7 +257,24 @@ pub async fn AgentSession::prompt(
     if run.cancelled {
       task.cancel()
     }
-    ignore(task.wait())
+    let outcome : Result[Unit, Error] = try {
+      ignore(task.wait())
+      Ok(())
+    } catch {
+      err => Err(err)
+    }
+    let aborted = run.cancelled ||
+      self.agent.messages().last()
+      is Some(
+        @agent_loop.AgentMessage::Assistant(
+          { stop_reason: @agent_loop.StopReason::Aborted, .. },
+        ),
+      )
+    self.fanout.on_event(AgentSettled(aborted~))
+    match outcome {
+      Ok(_) => ()
+      Err(err) => raise err
+    }
   }
 }
 

@@ -47,6 +47,8 @@ async test "remote tools keep configured headers and obtain credentials on each 
         timeout_seconds: 5.0,
         url,
         headers: [("X-Test", "fixed")],
+        exposure: @mcp.McpExposure::Codemode,
+        tool_exposure: {},
       }
       let mut token = "first"
       let manager = @remote.RemoteMcpManager::connect([config], group~, requester_for=config => {

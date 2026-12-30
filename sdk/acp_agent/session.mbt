@@ -108,6 +108,7 @@ priv struct AcpSession {
   session : @coding_agent.CodingSession
   journal : &@agent_session.SessionJournal
   close_journal : () -> Unit
+  close_tools : (async () -> Unit)?
   pending : Array[PendingPrompt]
   mut next_message_seq : Int32
   mut active : Bool
@@ -136,11 +137,13 @@ fn AcpSession::AcpSession(
   close_journal : () -> Unit,
   jobs~ : @bgjobs.BgJobs? = None,
   context_window~ : Int32? = None,
+  close_tools~ : (async () -> Unit)? = None,
 ) -> AcpSession {
   let acp_session = AcpSession::{
     session,
     journal,
     close_journal,
+    close_tools,
     pending: [],
     next_message_seq: 0,
     active: false,
@@ -225,6 +228,10 @@ async fn AcpSession::close(self : AcpSession) -> Unit {
     let drained = @aqueue.Queue(kind=@aqueue.Unbounded)
     self.drained = Some(drained)
     @async.protect_from_cancel(async fn() { drained.get() })
+  }
+  match self.close_tools {
+    Some(close) => close()
+    None => ()
   }
   (self.close_journal)()
 }
@@ -401,6 +408,7 @@ async fn AcpSession::handle_event(
         ),
       )
     }
+    @agent_session.AgentSessionEvent::AgentSettled(_) => ()
     @agent_session.AgentSessionEvent::AutoRetryEnd(
       attempt~,
       success~,
