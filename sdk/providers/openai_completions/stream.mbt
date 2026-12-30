@@ -100,7 +100,7 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
         if old is None {
           content.push(
             if think {
-              Thinking("", signature=Json("reasoning_content"))
+              Thinking("", signature=null)
             } else {
               Text("", signature=null)
             },
@@ -115,7 +115,7 @@ pub async fn[R : @io.BinaryReader] Chat::read_stream(
         }
         let s = old.unwrap_or("") + value
         content[idx] = if think {
-          Thinking(s, signature=Json("reasoning_content"))
+          Thinking(s, signature=null)
         } else {
           Text(s, signature=null)
         }

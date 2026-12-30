@@ -10,7 +10,7 @@ fn model() -> @openai_completions.Chat {
 }
 
 ///|
-async test "assemble streamed tool arguments and replay reasoning with tool results" {
+async test "chat completions replays reasoning and tool calls without signatures" {
   let s =
     #|data: {"choices":[{"delta":{"reasoning_content":"inspect"}}]}
     #|data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"abc","function":{"name":"bash","arguments":"{\"command\":"}}]}}]}
@@ -24,8 +24,11 @@ async test "assemble streamed tool arguments and replay reasoning with tool resu
   assert_true(
     reply.content
     is [
-      Thinking("inspect", ..),
-      ToolCall({ id: "abc", arguments: { "command": "date", .. }, .. }, ..),
+      Thinking("inspect", signature=Null),
+      ToolCall(
+        { id: "abc", arguments: { "command": "date", .. }, .. },
+        signature=Null,
+      ),
     ],
   )
   assert_true(reply.usage is Some({ total_tokens: 13, .. }))

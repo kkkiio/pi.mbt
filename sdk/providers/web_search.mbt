@@ -36,13 +36,9 @@ fn hosted_result_block(
 }
 
 ///|
-/// The in-flight call block for a hosted item, keyed by the item id in its
-/// signature for done-item reconciliation.
+/// Build a hosted call whose result carries the complete replay item.
 fn hosted_call_block(
   call : @agent_loop.ToolCall,
 ) -> @agent_loop.GenerationMessageContent {
-  @agent_loop.GenerationMessageContent::ToolCall(call, signature={
-    "type": "web_search_call",
-    "id": call.id,
-  })
+  @agent_loop.GenerationMessageContent::ToolCall(call, signature=null)
 }

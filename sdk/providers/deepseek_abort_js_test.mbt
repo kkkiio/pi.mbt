@@ -351,7 +351,7 @@ async test "image blocks downgrade to placeholder for non-vision models" {
 }
 
 ///|
-async test "hosted search is declared by model and its output items replay intact" {
+async test "hosted search replays the result without a tool call signature" {
   fetch_gate.acquire()
   defer fetch_gate.release()
   let fixture = install_fetch("hosted")
@@ -397,7 +397,7 @@ async test "hosted search is declared by model and its output items replay intac
           arguments: { "type": "search", "queries": ["MoonBit"], .. },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         { tool_call_id: "ws_1", tool_name: "web_search", result: search_item, },
@@ -462,7 +462,7 @@ async test "hosted search is declared by model and its output items replay intac
 }
 
 ///|
-async test "hosted web fetch is declared by flash and its output items replay intact" {
+async test "hosted web fetch preserves the page signature only in the replayed result" {
   fetch_gate.acquire()
   defer fetch_gate.release()
   let fixture = install_fetch("fetch")
@@ -493,7 +493,7 @@ async test "hosted web fetch is declared by flash and its output items replay in
           arguments: { "type": "open_page", "url": "https://example.com", .. },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {
@@ -513,7 +513,7 @@ async test "hosted web fetch is declared by flash and its output items replay in
           },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {

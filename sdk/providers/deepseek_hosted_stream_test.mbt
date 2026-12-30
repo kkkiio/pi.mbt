@@ -4,7 +4,7 @@
 /// `output_item.added`, three state events follow, the done item carries
 /// the verbatim payload, and the terminal output also contains a
 /// terminal-only item reconciled without streaming events.
-async test "deepseek hosted web search streams execution events" {
+async test "hosted search reconciles streamed and terminal calls by ID without signatures" {
   let response = @xfs.read_text_file(
     "sdk/providers/testdata/deepseek_hosted_search.sse",
   )
@@ -22,7 +22,12 @@ async test "deepseek hosted web search streams execution events" {
         ThinkingStart(..) => "thinking_start"
         ThinkingDelta(..) => "thinking_delta"
         ThinkingEnd(..) => "thinking_end"
-        ToolCallStart(..) => "toolcall_start"
+        ToolCallStart(content_index~, partial~) => {
+          assert_true(
+            partial.content[content_index] is ToolCall(_, signature=Null),
+          )
+          "toolcall_start"
+        }
         ToolCallDelta(..) => "toolcall_delta"
         ToolCallEnd(..) => "toolcall_end"
         HostedToolExecutionStart(..) => "hosted_start"
@@ -53,7 +58,7 @@ async test "deepseek hosted web search streams execution events" {
           },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {
@@ -74,7 +79,7 @@ async test "deepseek hosted web search streams execution events" {
           arguments: { "type": "open_page", .. },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {

@@ -378,7 +378,7 @@ async test "resuming a journal converts a legacy hosted tool call with a full it
                 arguments: { "type": "search", "queries": ["MoonBit"], .. },
                 provider_executed: true,
               },
-              ..
+              signature=Null,
             ),
             HostedToolResult(
               {

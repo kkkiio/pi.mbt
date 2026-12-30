@@ -195,6 +195,8 @@ pub impl ToJson for GenerationMessage with fn to_json(self : GenerationMessage) 
 pub extend GenerationMessage with ToJson::{to_json}
 
 ///|
+/// One assistant content block. Use a null signature unless provider replay
+/// requires data that cannot be reconstructed from the other fields.
 #derive(Debug)
 #alias(AssistantMessageContent, deprecated="Use GenerationMessageContent instead")
 pub(all) enum GenerationMessageContent {
