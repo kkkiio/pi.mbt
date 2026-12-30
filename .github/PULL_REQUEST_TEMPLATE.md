@@ -4,8 +4,8 @@
 ## Logical Walkthrough
 <!-- Break the PR into 2-5 ordered intention groups (logical chunks a reviewer should read together, each with a clear intent title, key files, and 1-3 sentences on how it works). Include a Mermaid diagram here when the change introduces non-trivial state, data, or control flow. -->
 
-## Plan Drifts & Surprises
-<!-- Anything discovered during implementation that deviated from the initial plan/spec, unexpected codebase constraints, or non-obvious trade-offs a reviewer might question. Write `None` if implementation matched the plan cleanly. -->
+## Decisions Left Open by the Prompt
+<!-- List meaningful decisions you made during implementation that weren't specified in the prompt or plan. Include any deviations from the plan. For each, briefly explain what you chose, why, and what alternatives you considered. Write `None` if there were no such decisions or deviations. -->
 
 ## Live Evidence
 <!-- Proof from running the real software end-to-end — NOT unit, snapshot, or integration test suites (CI already covers those):
