@@ -1,0 +1,27 @@
+// Generated file, DON'T EDIT IT
+package "KKKIIO/pi/sdk/providers/deepseek"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/providers",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type DeepSeekProvider
+pub fn DeepSeekProvider::DeepSeekProvider(api_key~ : String, base_url? : String) -> Self
+pub fn DeepSeekProvider::new_llm(Self, String, thinking? : String) -> &@agent_loop.LLM raise
+pub impl @providers.LLMProvider for DeepSeekProvider
+
+type DeepSeekResponsesAPILLM
+pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(String, model_id? : String, thinking? : String, supports_images? : Bool, base_url? : String) -> Self
+pub async fn DeepSeekResponsesAPILLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
+pub fn DeepSeekResponsesAPILLM::model_info(Self) -> @agent_loop.ModelInfo
+pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM
+
+// Type aliases
+
+// Traits

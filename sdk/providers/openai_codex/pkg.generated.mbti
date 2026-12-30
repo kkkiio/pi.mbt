@@ -1,0 +1,28 @@
+// Generated file, DON'T EDIT IT
+package "KKKIIO/pi/sdk/providers/openai_codex"
+
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/openai_oauth",
+  "KKKIIO/pi/sdk/providers",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+type OpenAICodexLLM
+pub impl @agent_loop.LLM for OpenAICodexLLM
+
+pub(all) struct OpenAICodexProvider {
+  store_path : String
+  config : @openai_oauth.Config
+}
+pub fn OpenAICodexProvider::OpenAICodexProvider(store_path? : String, config? : @openai_oauth.Config) -> Self
+pub fn OpenAICodexProvider::new_llm(Self, String, thinking? : String) -> &@agent_loop.LLM raise
+pub impl @providers.LLMProvider for OpenAICodexProvider
+
+// Type aliases
+
+// Traits

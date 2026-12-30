@@ -4,28 +4,24 @@ package "KKKIIO/pi/sdk/providers"
 import {
   "KKKIIO/pi/sdk/agent_loop",
   "moonbitlang/core/async/io",
+  "moonbitlang/core/debug",
   "moonbitlang/core/json",
 }
 
 // Values
+pub fn encode_responses_input(@agent_loop.Context, supports_images~ : Bool, provider~ : String) -> Array[@json.Json] raise
+
 pub async fn[R : @io.BinaryReader] read_responses_sse_stream(R, sink~ : async (@agent_loop.GenerationEvent) -> Unit, api~ : String, provider~ : String, model~ : String, custom_tool_input_properties? : Map[String, String], now? : () -> UInt64) -> @agent_loop.GenerationMessage
 
 pub fn transform_messages(ArrayView[@agent_loop.AgentMessage], supports_images~ : Bool, now? : () -> UInt64) -> Array[@agent_loop.AgentMessage]
 
 // Errors
+#derive(Eq, @debug.Debug)
+pub(all) suberror RetryableApiError {
+  RetryableApiError(String)
+}
 
 // Types and methods
-type DeepSeekProvider
-pub fn DeepSeekProvider::DeepSeekProvider(api_key~ : String) -> Self
-pub fn DeepSeekProvider::new_llm(Self, String, thinking? : String) -> &@agent_loop.LLM raise
-pub impl LLMProvider for DeepSeekProvider
-
-type DeepSeekResponsesAPILLM
-pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(String, model_id? : String, thinking? : String, supports_images? : Bool) -> Self
-pub async fn DeepSeekResponsesAPILLM::generate(Self, @agent_loop.Context, sink~ : async (@agent_loop.GenerationEvent) -> Unit) -> @agent_loop.GenerationMessage
-pub fn DeepSeekResponsesAPILLM::model_info(Self) -> @agent_loop.ModelInfo
-pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM
-
 #derive(@json.FromJson)
 pub struct ResponseOutputContent {
   text : String?

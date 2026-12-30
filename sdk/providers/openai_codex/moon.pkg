@@ -1,0 +1,26 @@
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/openai_oauth",
+  "KKKIIO/pi/sdk/providers",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http",
+}
+
+import {
+  "KKKIIO/pi/sdk/xfs",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/encoding/base64",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+} for "test"
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/http",
+    "moonbitlang/core/async/socket",
+  ],
+)

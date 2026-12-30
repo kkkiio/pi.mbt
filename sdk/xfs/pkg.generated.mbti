@@ -44,6 +44,8 @@ pub fn remove_file(String) -> Unit raise FsError
 
 pub fn write_bytes_file(String, Bytes) -> Unit raise FsError
 
+pub async fn write_text_file_atomic(String, String, permission? : Int32) -> Unit raise FsError
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror FsError {

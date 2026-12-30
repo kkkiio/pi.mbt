@@ -105,6 +105,26 @@ pim checks `~/.pim/auth.json` first, then provider-specific environment variable
 - `opencode-go` falls back to `opencode`, then `OPENCODE_API_KEY`.
 - `opencode` falls back to `OPENCODE_API_KEY`.
 
+`openai-codex` uses ChatGPT subscription OAuth credentials instead of an API
+key. Sign in once with:
+
+```bash
+pim login openai-codex
+```
+
+The command opens a browser URL and listens on
+`http://localhost:1455/auth/callback`; on a headless machine pass `--manual`
+and paste the redirect URL or authorization code. Credentials are stored as the
+`openai-codex` OAuth entry in `<config>/auth.json` (the same shape pi uses) and
+refreshed automatically. Use `pim logout openai-codex` to remove them.
+
+```bash
+pim --provider openai-codex --model gpt-6.3-astra --thinking high -p "hello"
+```
+
+`openai-codex` supports hosted `web_search`; `web_fetch` is only available on
+DeepSeek.
+
 ### Global instructions
 
 pim loads `$XDG_CONFIG_HOME/agents/AGENTS.md` as global context, falling back to `~/.config/agents/AGENTS.md` when `XDG_CONFIG_HOME` is unset or not absolute. It is sent to the model before any project `AGENTS.md`, and applies to both print mode and `pim acp`.
@@ -149,6 +169,7 @@ Sessions are saved as JSONL files under `~/.pim/sessions/`, grouped by working d
 | `XDG_CONFIG_HOME` | Config base for global instructions (`<dir>/agents/AGENTS.md`). Defaults to `~/.config`. |
 | `DEEPSEEK_API_KEY` | API key used when no `deepseek` key is configured in `auth.json`. |
 | `DEEPSEEK_BASE_URL` | Base URL for a DeepSeek-compatible API. |
+| `PIM_CONFIG_DIR` | Also locates the `openai-codex` OAuth entry in `auth.json`. |
 | `OPENCODE_API_KEY` | API key for `opencode` / `opencode-go`. |
 | `OPENCODE_BASE_URL` | Base URL for an OpenCode-compatible API. |
 | `OPENCODE_GO_BASE_URL` | Base URL for an OpenCode Go-compatible API. |

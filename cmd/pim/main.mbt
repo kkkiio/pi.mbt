@@ -80,16 +80,16 @@ fn resolve_provider_selection(
     _ => "deepseek"
   }
   match provider {
-    "deepseek" | "opencode" | "opencode-go" => ()
+    "deepseek" | "opencode" | "opencode-go" | "openai-codex" => ()
     other =>
       raise ProviderConfigError(
-        "unknown provider '\{other}' (expected deepseek, opencode, or opencode-go)",
+        "unknown provider '\{other}' (expected deepseek, opencode, opencode-go, or openai-codex)",
       )
   }
-  let default_model = if provider == "deepseek" {
-    "deepseek-v4-flash"
-  } else {
-    "glm-5.3"
+  let default_model = match provider {
+    "deepseek" => "deepseek-v4-flash"
+    "openai-codex" => "gpt-6.3-astra"
+    _ => "glm-5.3"
   }
   let model = match (model_arg, @env.get_env_var("PIM_MODEL")) {
     (Some(value), _) | (None, Some(value)) if !value.trim().is_empty() =>
@@ -122,7 +122,7 @@ fn create_llm(
 ) -> &@agent_loop.LLM raise {
   match selection.provider {
     "deepseek" => {
-      let provider = @providers.DeepSeekProvider(api_key~)
+      let provider = @deepseek.DeepSeekProvider(api_key~)
       provider.new_llm(selection.model, thinking=selection.thinking)
     }
     "opencode" => {
@@ -141,8 +141,150 @@ fn create_llm(
       }
       provider.new_llm(selection.model, thinking=selection.thinking)
     }
+    "openai-codex" => {
+      let provider = @openai_codex.OpenAICodexProvider()
+      provider.new_llm(selection.model, thinking=selection.thinking)
+    }
     _ => abort("unreachable provider")
   }
+}
+
+///|
+fn provider_hosted_tools(
+  provider : String,
+  raw : Array[@agent_loop.HostedTool],
+) -> Array[@agent_loop.HostedTool] {
+  match provider {
+    "deepseek" => raw
+    "openai-codex" => {
+      let out : Array[@agent_loop.HostedTool] = []
+      for tool in raw {
+        match tool {
+          WebSearch => out.push(tool)
+          WebFetch => ()
+        }
+      }
+      out
+    }
+    _ => []
+  }
+}
+
+///|
+async fn provider_api_key_or_fatal(provider : String) -> String {
+  if provider == "openai-codex" {
+    return ""
+  }
+  let api_key = resolve_provider_api_key(provider) catch {
+    AuthConfigError(message) => fatal("Error: \{message}")
+  }
+  match api_key {
+    Some(api_key) => api_key
+    None => fatal("Error: \{missing_api_key_message(provider)}")
+  }
+}
+
+///|
+fn login_usage() -> String {
+  (
+    #|Usage: pim login openai-codex [--manual]
+    #|
+    #|Sign in with ChatGPT for the openai-codex provider and save OAuth
+    #|credentials to <config>/auth.json.
+    #|
+    #|  --manual    print the authorization URL and read the pasted redirect
+    #|              URL or authorization code from stdin
+    #|  -h, --help  show this help
+  )
+}
+
+///|
+async fn run_login_openai_codex(args : Array[String]) -> Unit {
+  for arg in args {
+    if arg == "-h" || arg == "--help" {
+      println(login_usage())
+      return
+    }
+    guard arg == "--manual" else {
+      fatal("Error: unexpected login argument '\{arg}'")
+      return
+    }
+  }
+  let manual = args.contains("--manual")
+  let store_path = @openai_oauth.default_store_path()
+  let session = @openai_oauth.LoginSession::new(store_path~) catch {
+    err => fatal("Error: \{err}")
+  }
+  let creds : @openai_oauth.Credentials = if manual {
+    write_stderr("Open this URL in your browser to sign in with ChatGPT:")
+    write_stderr("  \{session.authorize_url()}")
+    write_stderr("Paste the redirect URL or authorization code:")
+    let line = @stdio.stdin.text.read_line() catch { _ => None }
+    match line {
+      Some(raw) =>
+        match
+          @openai_oauth.parse_manual_input(raw, expected_state=session.state) {
+          Granted(code) =>
+            session.complete_with_code(code) catch {
+              err => fatal("Error: \{err}")
+            }
+          Denied(reason) =>
+            fatal("Error: OpenAI sign-in was declined: \{reason}")
+          Invalid(reason) => fatal("Error: \{reason}")
+        }
+      None => fatal("Error: cancelled: no callback input received")
+    }
+  } else {
+    let mut completed : @openai_oauth.Credentials? = None
+    @async.with_task_group(group => {
+      group.spawn_bg(no_wait=true, () => {
+        for ;; {
+          let line = @stdio.stdin.text.read_line() catch { _ => None }
+          match line {
+            None => break
+            Some(raw) => {
+              if raw.trim().is_empty() {
+                continue
+              }
+              try session.submit_manual(raw) catch {
+                err =>
+                  write_stderr("Invalid callback input (\{err}); try again:")
+              } noraise {
+                _ => break
+              }
+            }
+          }
+        }
+      })
+      println("Open this URL in your browser to sign in with ChatGPT:")
+      println("  \{session.authorize_url()}")
+      println(
+        "Waiting for callback on http://localhost:\{@openai_oauth.DefaultCallbackPort}/auth/callback (if the port is busy, paste the redirect URL here)...",
+      )
+      completed = Some(session.wait_and_complete(bind_loopback=true))
+    })
+    match completed {
+      Some(creds) => creds
+      None => fatal("Error: OpenAI sign-in did not complete")
+    }
+  }
+  let identity = match (creds.email, creds.plan_type) {
+    (Some(email), Some(plan)) => "\{email} (\{plan})"
+    (Some(email), None) => email
+    (None, Some(plan)) => "\{creds.account_id} (\{plan})"
+    (None, None) => creds.account_id
+  }
+  println("Signed in to OpenAI as \{identity}.")
+  println("Credentials saved to \{display_path(store_path)}.")
+}
+
+///|
+async fn run_logout_openai_codex() -> Unit {
+  let store_path = @openai_oauth.default_store_path()
+  @openai_oauth.clear_credentials(path=store_path) catch {
+    err => fatal("Error: \{err}")
+  }
+  println("Removed OpenAI OAuth credentials from \{display_path(store_path)}.")
 }
 
 ///|
@@ -237,22 +379,12 @@ async fn run_acp(args : Array[String]) -> Unit {
   ) catch {
     ProviderConfigError(message) => fatal("Error: \{message}")
   }
-  let api_key = resolve_provider_api_key(selection.provider) catch {
-    AuthConfigError(message) => fatal("Error: \{message}")
-  }
-  let api_key = match api_key {
-    Some(api_key) => api_key
-    None => fatal("Error: \{missing_api_key_message(selection.provider)}")
-  }
+  let api_key = provider_api_key_or_fatal(selection.provider)
   let background_after_s = bash_background_after_s() catch {
     PimConfigError(message) => fatal("Error: \{message}")
   }
   let (active_tools, hosted_tools_raw) = partition_tools(acp_enabled_tools())
-  let hosted_tools = if selection.provider == "deepseek" {
-    hosted_tools_raw
-  } else {
-    []
-  }
+  let hosted_tools = provider_hosted_tools(selection.provider, hosted_tools_raw)
   let session_dir_override = match @env.get_env_var("PIM_SESSION_DIR") {
     Some(dir) if !dir.trim().is_empty() => Some(dir)
     _ => None
@@ -306,7 +438,8 @@ async fn run_acp(args : Array[String]) -> Unit {
       hosted_tools~,
       tools_provider=Some(load_tools),
       version="0.5.1",
-      prompt_image=selection.provider == "deepseek",
+      prompt_image=selection.provider == "deepseek" ||
+        selection.provider == "openai-codex",
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
       bash_background_after_s=background_after_s,
     )
@@ -340,8 +473,8 @@ fn acp_usage() -> String {
     #|Sessions are stored under the config directory, keyed by the session's
     #|working directory. Configuration is read from flags or the environment:
     #|
-    #|  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go
-    #|  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
+    #|  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go, openai-codex
+    #|  --model, PIM_MODEL         model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra)
     #|  --thinking, PIM_THINKING   thinking effort: low, high, or max
     #|  PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
     #|  PIM_TOOLS                  comma-separated tools (default bash,codemode,web_search,web_fetch)
@@ -362,6 +495,26 @@ async fn main {
     }
     [_, "acp", ..] => {
       run_acp(raw_args[2:].to_owned())
+      return
+    }
+    [_, "login", "-h" | "--help", ..] => {
+      println(login_usage())
+      return
+    }
+    [_, "login", "openai-codex", .. rest] => {
+      run_login_openai_codex(rest.to_owned())
+      return
+    }
+    [_, "login", ..] => {
+      fatal("Error: login supports only 'pim login openai-codex [--manual]'")
+      return
+    }
+    [_, "logout", "openai-codex", ..] => {
+      run_logout_openai_codex()
+      return
+    }
+    [_, "logout", ..] => {
+      fatal("Error: logout supports only 'pim logout openai-codex'")
       return
     }
     _ => ()
@@ -406,13 +559,13 @@ async fn main {
           "provider",
           long="provider",
           env="PIM_PROVIDER",
-          about="provider: deepseek, opencode, or opencode-go (default deepseek)",
+          about="provider: deepseek, opencode, opencode-go, or openai-codex (default deepseek)",
         ),
         OptionArg(
           "model",
           long="model",
           env="PIM_MODEL",
-          about="model id (default deepseek-v4-flash or glm-5.3)",
+          about="model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra)",
         ),
         OptionArg(
           "tools",
@@ -486,13 +639,7 @@ async fn main {
   ) catch {
     ProviderConfigError(message) => fatal("Error: \{message}")
   }
-  let api_key = resolve_provider_api_key(selection.provider) catch {
-    AuthConfigError(message) => fatal("Error: \{message}")
-  }
-  let api_key = match api_key {
-    Some(api_key) => api_key
-    None => fatal("Error: \{missing_api_key_message(selection.provider)}")
-  }
+  let api_key = provider_api_key_or_fatal(selection.provider)
   let background_after_s = bash_background_after_s() catch {
     PimConfigError(message) => fatal("Error: \{message}")
   }
@@ -578,11 +725,7 @@ async fn main {
     _ => split_tool_names(DEFAULT_TOOLS)
   }
   let (active_tools, hosted_tools_raw) = partition_tools(enabled_tools)
-  let hosted_tools = if selection.provider == "deepseek" {
-    hosted_tools_raw
-  } else {
-    []
-  }
+  let hosted_tools = provider_hosted_tools(selection.provider, hosted_tools_raw)
   let mcp_config = @mcp_config.load_mcp_config(config_dir=config_dir(), cwd~)
   report_mcp_config_errors(mcp_config)
   let (journal, cleanup) = match resume_path {

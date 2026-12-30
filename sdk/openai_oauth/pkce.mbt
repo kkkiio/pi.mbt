@@ -1,0 +1,321 @@
+///|
+const OpenAIAuthClaimKey : String = "https://api.openai.com/auth"
+
+///|
+/// Claims extracted from an OpenAI OAuth JWT access or ID token.
+#derive(Debug, Eq)
+pub(all) struct JwtClaims {
+  account_id : String
+  email : String?
+  plan_type : String?
+}
+
+///|
+/// Result of parsing a loopback OAuth callback request or manually pasted input.
+#derive(Debug, Eq)
+pub(all) enum CallbackParse {
+  Granted(String)
+  Denied(String)
+  Invalid(String)
+}
+
+///|
+fn base64url_encode(bytes : Bytes) -> String {
+  @base64.encode(bytes, padding=false, url_safe=true)
+}
+
+///|
+fn base64url_decode(input : StringView) -> Bytes raise OAuthError {
+  let standard = StringBuilder()
+  for ch in input {
+    standard.write_char(
+      match ch {
+        '-' => '+'
+        '_' => '/'
+        ch => ch
+      },
+    )
+  }
+  let rem = input.length() % 4
+  if rem == 2 {
+    standard.write_string("==")
+  } else if rem == 3 {
+    standard.write_char('=')
+  } else if rem == 1 {
+    raise OAuthError("invalid base64url length in JWT payload")
+  }
+  @base64.decode(standard.to_string()) catch {
+    _ => raise OAuthError("failed to decode base64url JWT payload")
+  }
+}
+
+///|
+/// Percent-encode one query or form component using RFC 3986 unreserved rules.
+fn form_encode_component(text : String) -> String {
+  let out = StringBuilder()
+  for b in @utf8.encode(text) {
+    match b {
+      b'A'..<=b'Z' | b'a'..<=b'z' | b'0'..<=b'9' | b'-' | b'.' | b'_' | b'~' =>
+        out.write_char(b.to_int().unsafe_to_char())
+      _ => {
+        let hex = b.to_int().to_string(radix=16).to_upper().pad_start(2, '0')
+        out.write_string("%\{hex}")
+      }
+    }
+  }
+  out.to_string()
+}
+
+///|
+/// Encode key/value pairs as `application/x-www-form-urlencoded`.
+fn encode_form(fields : Array[(String, String)]) -> String {
+  fields
+  .map(pair => {
+    "\{form_encode_component(pair.0)}=\{form_encode_component(pair.1)}"
+  })
+  .join("&")
+}
+
+///|
+fn hex_nibble(ch : Char) -> Int32? {
+  match ch {
+    '0'..<='9' => Some(ch.to_int() - '0'.to_int())
+    'a'..<='f' => Some(ch.to_int() - 'a'.to_int() + 10)
+    'A'..<='F' => Some(ch.to_int() - 'A'.to_int() + 10)
+    _ => None
+  }
+}
+
+///|
+/// Decode percent-encoded (and `+`-as-space) query string values.
+fn decode_query_value(text : StringView) -> String {
+  let chars = text.iter().collect()
+  let bytes : Array[Byte] = []
+  let mut i = 0
+  while i < chars.length() {
+    let ch = chars[i]
+    if ch == '+' {
+      bytes.push(b' ')
+      i += 1
+    } else if ch == '%' &&
+      i + 2 < chars.length() &&
+      hex_nibble(chars[i + 1]) is Some(hi) &&
+      hex_nibble(chars[i + 2]) is Some(lo) {
+      bytes.push(((hi << 4) | lo).to_byte())
+      i += 3
+    } else {
+      for b in @utf8.encode(ch.to_string()) {
+        bytes.push(b)
+      }
+      i += 1
+    }
+  }
+  @utf8.decode(Bytes::from_array(bytes)) catch {
+    _ => text.to_owned()
+  }
+}
+
+///|
+/// Computes the RFC 7636 S256 PKCE code challenge for `verifier`.
+/// - `verifier`: the PKCE code verifier string.
+/// - Returns: unpadded URL-safe base64 of SHA-256(verifier).
+pub fn pkce_challenge(verifier : String) -> String {
+  let digest = Bytes::from_array(@crypto.sha256(@utf8.encode(verifier)))
+  base64url_encode(digest)
+}
+
+///|
+/// Generates cryptographic PKCE `(verifier, challenge, state)` parameters.
+/// - Raises `OAuthError` when OS entropy is unavailable.
+pub fn generate_pkce() -> (String, String, String) raise OAuthError {
+  guard @env.rand(32) is Some(verifier_bytes) else {
+    raise OAuthError("no OS entropy available for OAuth PKCE")
+  }
+  guard @env.rand(16) is Some(state_bytes) else {
+    raise OAuthError("no OS entropy available for OAuth state")
+  }
+  let verifier = base64url_encode(verifier_bytes)
+  let challenge = pkce_challenge(verifier)
+  let state = @crypto.bytes_to_hex_string(state_bytes)
+  (verifier, challenge, state)
+}
+
+///|
+/// Builds the OpenAI OAuth PKCE browser authorization URL.
+/// - `config`: endpoint and client settings.
+/// - `challenge`: PKCE S256 challenge from `generate_pkce`.
+/// - `state`: CSRF state that the callback must echo back.
+pub fn build_authorize_url(
+  config~ : Config = Config::default(),
+  challenge~ : String,
+  state~ : String,
+) -> String {
+  let query = encode_form([
+    ("response_type", "code"),
+    ("client_id", config.client_id),
+    ("redirect_uri", config.redirect_uri),
+    ("scope", config.scope),
+    ("code_challenge", challenge),
+    ("code_challenge_method", "S256"),
+    ("state", state),
+    ("id_token_add_organizations", "true"),
+    ("codex_cli_simplified_flow", "true"),
+    ("originator", config.originator),
+  ])
+  "\{config.authorize_url}?\{query}"
+}
+
+///|
+fn parse_query_params(query : StringView) -> Map[String, String] {
+  let params : Map[String, String] = Map([])
+  for pair in query.split("&") {
+    if pair.is_empty() {
+      continue
+    }
+    let (key, value) = match pair.split_once("=") {
+      Some((key, value)) => (decode_query_value(key), decode_query_value(value))
+      None => (decode_query_value(pair), "")
+    }
+    params[key] = value
+  }
+  params
+}
+
+///|
+fn parse_callback_query(
+  query : StringView,
+  expected_state~ : String,
+  missing_code_message~ : String,
+) -> CallbackParse {
+  let params = parse_query_params(query)
+  guard params.get("state") is Some(state) && state == expected_state else {
+    return Invalid("OAuth state mismatch")
+  }
+  if params.get("error") is Some(error_) && !error_.is_blank() {
+    let detail = match params.get("error_description") {
+      Some(desc) if !desc.is_blank() => "\{error_}: \{desc}"
+      _ => error_
+    }
+    return Denied(detail)
+  }
+  match params.get("code") {
+    Some(code) if !code.is_blank() => Granted(code.trim().to_owned())
+    _ => Invalid(missing_code_message)
+  }
+}
+
+///|
+/// Parses a loopback HTTP request target such as `/auth/callback?code=...&state=...`.
+/// - `target`: request path plus optional query.
+/// - `expected_state`: state generated for this login session.
+/// - Returns: `Granted(code)`, `Denied(reason)`, or `Invalid(reason)`.
+pub fn parse_callback_target(
+  target : String,
+  expected_state~ : String,
+) -> CallbackParse {
+  let (path, query) = target.split_once("?").unwrap_or((target, ""))
+  guard path == "/auth/callback" else { return Invalid("unexpected path") }
+  parse_callback_query(
+    query,
+    expected_state~,
+    missing_code_message="missing authorization code",
+  )
+}
+
+///|
+/// Parses manually pasted OAuth callback input: full redirect URL, query string,
+/// `code#state`, or a bare authorization code.
+/// - `input`: pasted text.
+/// - `expected_state`: state generated for this login session.
+/// - Returns: `Granted(code)`, `Denied(reason)`, or `Invalid(reason)`.
+pub fn parse_manual_input(
+  input : String,
+  expected_state~ : String,
+) -> CallbackParse {
+  let trimmed = input.trim().to_owned()
+  if trimmed.is_empty() {
+    return Invalid("paste the redirect URL or authorization code")
+  }
+  if trimmed.split_once("?") is Some((prefix, after_q)) {
+    if !prefix.is_empty() && !prefix.has_suffix("/auth/callback") {
+      return Invalid("unexpected callback URL path")
+    }
+    let query = after_q.split_once("#").map(p => p.0).unwrap_or(after_q)
+    return parse_callback_query(
+      query,
+      expected_state~,
+      missing_code_message="redirect URL does not contain an authorization code",
+    )
+  }
+  if trimmed.contains("code=") || trimmed.contains("error=") {
+    let query = trimmed.split_once("#").map(p => p.0).unwrap_or(trimmed)
+    return parse_callback_query(
+      query,
+      expected_state~,
+      missing_code_message="input does not contain an authorization code",
+    )
+  }
+  if trimmed.split_once("#") is Some((code, state)) {
+    if state.is_empty() || state != expected_state {
+      return Invalid("OAuth state mismatch")
+    }
+    let code = code.trim().to_owned()
+    if code.is_empty() {
+      return Invalid("authorization code is empty")
+    }
+    return Granted(code)
+  }
+  if trimmed.any(ch => ch.is_whitespace() || ch.is_control()) {
+    return Invalid("authorization code must not contain whitespace")
+  }
+  if trimmed.contains("://") ||
+    trimmed.contains("/") ||
+    trimmed.contains("=") ||
+    trimmed.contains("&") {
+    return Invalid(
+      "paste the full redirect URL with code and state, or an authorization code",
+    )
+  }
+  Granted(trimmed)
+}
+
+///|
+/// Decodes a JWT payload and extracts `chatgpt_account_id` plus optional `email`
+/// and `chatgpt_plan_type` metadata.
+/// - `jwt`: access or ID token from the token endpoint.
+/// - Returns: the parsed claims.
+/// - Raises `OAuthError` on malformed tokens or missing account id.
+pub fn parse_jwt_claims(jwt : String) -> JwtClaims raise OAuthError {
+  guard jwt.split(".").collect() is [_, payload, _] else {
+    raise OAuthError("invalid JWT format in OpenAI OAuth token")
+  }
+  let payload_bytes = base64url_decode(payload)
+  let payload_text = @utf8.decode(payload_bytes) catch {
+    _ => raise OAuthError("invalid UTF-8 in JWT payload")
+  }
+  let json = @json.parse(payload_text) catch {
+    error => raise OAuthError("invalid JSON in JWT payload: \{error}")
+  }
+  guard json is Object(root) else {
+    raise OAuthError("JWT payload is not a JSON object")
+  }
+  let auth_claim = match root.get(OpenAIAuthClaimKey) {
+    Some(Object(claim)) => claim
+    _ => raise OAuthError("JWT payload missing \{OpenAIAuthClaimKey} claim")
+  }
+  let account_id = match auth_claim.get("chatgpt_account_id") {
+    Some(String(id)) if !id.is_blank() => id
+    _ => raise OAuthError("JWT payload missing chatgpt_account_id")
+  }
+  let email = match json {
+    { "email": String(v), .. } if !v.is_blank() => Some(v)
+    { "https://api.openai.com/profile": { "email": String(v), .. }, .. } if !v.is_blank() =>
+      Some(v)
+    _ => None
+  }
+  let plan_type = match auth_claim.get("chatgpt_plan_type") {
+    Some(String(v)) if !v.is_blank() => Some(v)
+    _ => None
+  }
+  { account_id, email, plan_type, }
+}

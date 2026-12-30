@@ -8,12 +8,25 @@ import {
   "moonbitlang/x/fs" @std_fs,
 }
 
+#cfg(target = "native")
+import {
+  "moonbitlang/core/async/fs",
+}
+
 import {
   "moonbitlang/core/async",
 } for "test"
 
-supported_targets = "+native+js"
+supported_targets = "+native+wasm"
 
 options(
-  "allow-experimental-packages": [ "moonbitlang/core/async/io" ],
+  targets: {
+    "atomic_native.mbt": [ "native" ],
+    "atomic_test.mbt": [ "native" ],
+  },
+  "allow-experimental-packages": [
+    "moonbitlang/core/async/io",
+    "moonbitlang/core/async/fs",
+    "moonbitlang/core/async",
+  ],
 )
