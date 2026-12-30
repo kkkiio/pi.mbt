@@ -28,7 +28,7 @@ Replace `cmd/main/moon.pkg` with
 ```moonbit
 import {
   "KKKIIO/pi/sdk/agent_session",
-  "KKKIIO/pi/sdk/providers",
+  "KKKIIO/pi/sdk/providers/deepseek",
   "moonbitlang/core/env",
 }
 
@@ -42,7 +42,7 @@ async fn main {
   guard @env.get_env_var("DEEPSEEK_API_KEY") is Some(api_key) else {
     fail("Set DEEPSEEK_API_KEY")
   }
-  let provider = @providers.DeepSeekProvider(api_key~)
+  let provider = @deepseek.DeepSeekProvider(api_key~)
   let llm = provider.new_llm("deepseek-v4-flash")
   let session = @agent_session.AgentSession(llm)
   session.subscribe(event => {

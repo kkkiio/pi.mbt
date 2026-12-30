@@ -12,42 +12,49 @@ messages:
 
   - assistant:
       - thinking: |-
-          The user wants a comparison of recent developments in MoonBit and Go across language features, standard libraries, and toolchains, using official sources and linking to original publications.
+          We need answer comparing recent MoonBit and Go developments across language features, stdlibs, toolchains, official sources, link original publications. Need current date 2026-12-30. Need search web. We need be careful recency "recent" likely 2025-2026. Need official sources. MoonBit is new language, official docs/blog/release notes. Go official blog, release notes, proposals. Need compare perhaps multiple dimensions, table. Need link original publications. We can cite URLs inline.
 
-          I need to search for recent (as of 2026-12-30) developments in MoonBit and Go. I'll perform multiple searches to cover both languages and the three areas. I'll look for official blogs, release notes, documentation, and announcements.
+          Let's plan searches:
+          - MoonBit recent 2026 releases language features standard library toolchain official
+          - MoonBit 2026 release notes
+          - MoonBit official blog
+          - Go 1.25 1.26 release notes language standard library toolchain
+          - Go 1.26 maybe released Feb 2026, current Dec 2026. Go 1.25 Aug 2025.
+          - Go official blog recent.
+          - MoonBit perhaps monthly release notes, official docs.
+          Need sources.
 
-          Let's start searching.
+          Let's search parallel.
       - tool_call: web_search
         args:
           type: search
           queries:
-            - MoonBit language features recent developments 2026
-            - Go language features recent developments 2026
-            - MoonBit standard library updates 2026
-            - Go standard library updates 2026
-            - MoonBit toolchain recent updates 2026
-            - Go toolchain recent updates 2026
+            - MoonBit 2026 release notes language features standard library toolchain official
+            - site:docs.moonbitlang.com release notes 2026
+            - site:www.moonbitlang.com blog 2026
+            - Go 1.26 release notes language changes standard library toolchain official
+            - Go 1.25 release notes language changes standard library toolchain official
+            - site:go.dev/blog 2026
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_00_ecbde22d87fe47a7b30438661eccc7b0
+          id: srvtoolu_ds_00_b54a0f03af8f4df68ddc31ce0dbdf341
           kind: deep_search
           type: web_search_call
           action:
             type: search
             queries:
-              - MoonBit language features recent developments 2026
-              - Go language features recent developments 2026
-              - MoonBit standard library updates 2026
-              - Go standard library updates 2026
-              - MoonBit toolchain recent updates 2026
-              - Go toolchain recent updates 2026
+              - MoonBit 2026 release notes language features standard library toolchain official
+              - site:docs.moonbitlang.com release notes 2026
+              - site:www.moonbitlang.com blog 2026
+              - Go 1.26 release notes language changes standard library toolchain official
+              - Go 1.25 release notes language changes standard library toolchain official
+              - site:go.dev/blog 2026
             sources:
               - url: http://www.moonbitlang.cn/updates#1
                 type: url
                 title: 动态 | MoonBit - 🚀 2026 MoonBit国产基础软件开源大赛 火热报名中
                 snippet: |-
-                  例如，我们可以通过
-                  proof_ensure 写明函数运行结果应该满足的条件：// Int is assumed to be unbounded integers
+                  调试数据结构的接口已经迁移到
                   为了简化语言，
                   loop 语法已被废弃。
                   }for x = value {
@@ -55,53 +62,46 @@ messages:
                   Pattern1 => continue value1
                   Int64 和 UInt64 现在会被编译成 BigIntUInt64 和对应的 JavaScript BigInt 值保持一致。
                   ],
+                      h1(id="...") <| [
+                        a(href="..."),
+                  ],
                   ]
                   .foreground_style(Secondary)
+                  }
                   }
                   #deprecated
                   impl Eq for T
                 site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
                 site_name: Moonbitlang
-              - url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+              - url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
                 type: url
-                title: The MoonBit 1.0 Compiler Is Stable MoonBit
+                title: 20260819 MoonBit v0.10.9 | MoonBit
                 snippet: |-
-                  ## Key strengths of MoonBit
-                  - Safe. MoonBit has a sound and expressive type system (no runtime type errors). MoonBit provides runtime safety and also focuses on supply chain safety.
-                  - Verifiable.
-                  - Fast to compile. We designed the language and the whole toolchain for extremely fast compilation.
-                  Value types and memory layout On benchmarks such as zlib, MoonBit is quite competitive with Rust and C, even though there’s still plenty of low-hanging fruit.
-                  ## Agent code mode
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
-                site_name: MoonBit
-                published_at: "2026-11-25T16:00:00+00:00"
-              - url: https://www.moonbitlang.com/blog/tags/moon-bit#13
-                type: url
-                title: 49 posts tagged with "MoonBit" MoonBit - Links
-                snippet: |-
-                  Currently, most struct and enum types in MoonBit use reference semantics, which may involve pointer indirection and introduce some performance overhead.
-                  This reduces allocation and GC pressure, while improving cache locality. For example:
-                  ,
+                  可以使用 moon fmt 自动迁移：fn main {
+                    let a = Some("hello")
+                    match a {
+                  Some(x) | (None with x = "") => println(x)
+                  和 defer 一样，errdefer 是结构化的：它只会在程序离开整个 errdefer 表达式的范围时触发。
+                  支持 labelled block，给代码块加上标签后,块内可以用
+                  break 携带一个值提前退出,该值就是整个块的求值结果。
                   }
-                  - Pattern matching on third-party types: In MoonBit, data from many third-party bindings (such as the LLVM binding) is represented using abstract types that require calling APIs to inspect. View patterns let developers express these inspections as clean and intuitive match expressions, greatly improving readability.
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
-                site_name: MoonBit
-                published_at: "2026-12-14T16:00:00+00:00"
-              - url: https://www.moonbitlang.com/updates/2026/11/05/index#1
+                      n
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
+                site_name: Moonbitlang
+                published_at: "2026-08-18T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release#1
                 type: url
-                title: 20261105 MoonBit v0.10.19 Release MoonBit
+                title: 20260608 MoonBit v0.10.0 Release | MoonBit
                 snippet: |-
-                  Attribute syntax no longer supports #foo(qual.id) and now supports #foo(@pkg.id) and #foo([elem1, elem2, elem3]).#derive(Debug, Eq, Hash)
-                  pub(all) struct Point {
-                    x : Int32
-                    y : Int32
-                  if line =~ (reb"^(GET|POST|PUT) " + (reb"[^ ]+" as path), after=rest) {
+                  ## Language Updates
+                  in the next version, it will start producing warnings and will be removed in the future. impl entries in .mbtp files are also now required to include the fn keyword.trait I {
+                    fn f(Self) -> Unit
                   ...
-                  }
-                  "from_host": ["PATH"],
+                  The behavior of
+                  moon add path/to/mod has been changed: adding an existing dependency again now only emits a warning and no longer updates the version implicitly. Use moon add --upgrade path/to/mod when an update is needed.
                 site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
                 site_name: MoonBit
-                published_at: "2026-11-04T16:00:00+00:00"
+                published_at: "2026-06-07T16:00:00+00:00"
               - url: https://moonbitlang.cn/updates/2026/11/05/index/#1
                 type: url
                 title: 20261105 MoonBit v0.10.19 | MoonBit
@@ -110,60 +110,411 @@ messages:
                   pub(all) struct Point {
                     x : Int32
                     y : Int32
+                  }
                   运算和比较运算符(==, !=,<=,<,>=,>)依旧保持 IEEE 语义：-0.0 == 0.0，NaN 与任何值（包括自身）都不相等。
-                  A
                   ...
+                  }
                   }
                   // { "user": "peter", "items": [ "potato", "tudou" ] }
                   true
                 site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
                 site_name: Moonbitlang
                 published_at: "2026-11-04T16:00:00+00:00"
-              - url: https://www.moonbitlang.cn/updates/2026/05/13/index#1
+              - url: https://www.moonbitlang.com/updates/2026/11/05/index#1
                 type: url
-                title: 20260513 MoonBit v0.9.2 | MoonBit
+                title: 20261105 MoonBit v0.10.19 Release MoonBit
                 snippet: |-
-                  新增 list comprehension 语法：
-                  p1 = p1 + p2, p2 = p1 => p1
-                  List comprehension 的 body 内部目前不支持任何控制流操作，包括
-                  return/break/continue、抛出错误和异步操作
-                  Info(T)
-                  <| 支持了方法调用obj.method(args) <| last_arg
-                  obj.method() <| last_arg
-                  obj.method(args) <| (x) => {
-                    x.do_something()
+                  ## Language Updates
+                  Attribute syntax no longer supports #foo(qual.id) and now supports #foo(@pkg.id) and #foo([elem1, elem2, elem3]).#derive(Debug, Eq, Hash)
+                  pub(all) struct Point {
+                    x : Int32
+                    y : Int32
                   ...
-                  description: "",
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
-                site_name: Moonbitlang
-                published_at: "2026-05-12T16:00:00+00:00"
-              - url: https://go.dev/doc/go1.26?836ee98c_page=5&9fa6eea8_page=2&f3e1e6ff_page=3#1
+                  }
+                  }
+                  "from_host": ["PATH"],
+                  // { "user": "peter", "items": [ "potato", "tudou" ] }
+                  Use
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-11-04T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/2026/09/21/index#1
+                type: url
+                title: 20260921 MoonBit v0.10.14 Release MoonBit
+                snippet: |-
+                  }
+                  fn main {
+                    let items = [("Apple", 2), ("Pear", 3)]
+                    for (name, count) in items {
+                      println("\{name}: \{count}")
+                  }
+                  // Output:
+                  A
+                  The main motivation is to ensure thata[i:j] does not crash at runtime, including when taking a view of a String with invalid indices at UTF-16 surrogate boundaries. To use the previous view operation, which could crash, use the new exact_view API.
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-09-20T16:00:00+00:00"
+              - url: https://www.163.com/dy/article/KLGSO5IB0511CUMI.html?spss=dy_author#1
+                type: url
+                title: MoonBit 0.8 版本正式发布
+                snippet: |-
+                  # MoonBit 0.8 版本正式发布
+                  0 {    result.push(x)  }  debug_inspect(result, content="[3, 2, 1, 0]")}
+                  ///|test "reversed range, inclusive" {  let result = []  for x in 4>=..
+                  ..
+                  moon install username/package (root 为 package 时)   moon install username/cmd/main (安装某一个包)   moon install username/...
+                site_icon: https://cdn.deepseek.com/site-icons/163.com
+                site_name: 网易手机
+                published_at: "2026-02-10T16:00:00+00:00"
+              - url: https://docs.moonbitlang.com/ja/latest/_sources/language/error_codes/E0017.md#1
+                type: url
+                title: E0017
+                snippet: |-
+                  # E0017
+                  Warning name: `ambiguous_loop_argument`
+                  The usage of identifier is ambiguous. If it refers to the loop variable, please
+                  use `as <id>` to bind it in the pattern.
+                  ## Erroneous example
+                  append: "}"
+                  Output:
+                  ## Suggestion
+                  Since `loop` syntax will be removed soon, prefer rewriting new code with a
+                  `for` loop when possible. For example, this code can be written as:
+                  i < text.length();
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit Docs
+              - url: https://docs.moonbitlang.com/zh-cn/latest/language/error_codes/E0086.html#suggestion#1
+                type: url
+                title: E0086 — MoonBit 月兔 nightly 文档
+                snippet: |-
+                  警告名称：unlabelled_continue_in_labelled_loop
+                  在带标签循环内部直接使用不带标签的continue 已弃用。循环带有标签后，即使 continue 没有嵌套在其他循环中，指向该循环时也应写明标签。
+                  ///|
+                  pub fn skip_all() -> Unit {
+                    outer~: for i = 0; i < 3; i = i + 1 {
+                      ignore(i)
+                      continue
+                  }
+                  }
+                  i < 3;
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit Docs
+              - url: https://docs.moonbitlang.com/ja/latest/language/error_codes/E3026.html#erroneous-example#1
+                type: url
+                title: E3026 — MoonBit nightly ドキュメント
+                snippet: |-
+                  # E3026
+                  with パターンは、or パターンの直下でのみ使用できます。
+                  ## 誤った例#
+                  ///|
+                  pub fn value_or_zero(value : Int32?) -> Int32 {
+                    match value {
+                  (None with result = 0) => result
+                  Some(result) => result
+                  }
+                  }
+                  ## 修正方法#
+                  デフォルト値を与える選択肢を、| を使って別のパターンと組み合わせます。
+                  }
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit Docs
+              - url: https://docs.moonbitlang.com/en/latest/language/ffi.html
+                type: url
+                title: Foreign Function Interface (FFI)
+                snippet: |-
+                  ## Backends#
+                  MoonBit currently have five backends:
+                  Wasm
+                  Wasm GC
+                  JavaScript
+                  C
+                  LLVM (experimental)
+                  For thenative target, debug and release builds may use different compiler
+                  backends. In v0.10.4, debug builds use the new native backend by default on
+                  macOS Apple Silicon, while release builds use the C backend with optimization.
+                  The new native backend is also available on x86-64 Linux. Set
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit Docs
+              - url: https://www.moonbitlang.com/blog/tags/ai#1
+                type: url
+                title: 2 posts tagged with "AI" | MoonBit
+                snippet: |-
+                  The initial motivation was to understand how current AI systems behave when tasked with a large, end-to-end software project.
+                  Traditionally, building a full C compiler is considered a complex engineering task. It involves multiple stages — lexical analysis,... optimization passes,
+                  ## Self-Hosting and Verification
+                  By day seven,Fastcc reached a key milestone:
+                  Implementing multiple optimization passes
+                  Human involvement was limited to occasional guidance and corrective direction, mainly at the level of goals and evaluation rather than step-by-step instruction.
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-05T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/blog/tags/moon-bit#1
+                type: url
+                title: 49 posts tagged with "MoonBit" MoonBit - 🚀 2026 MoonBit December Hackathon is now open
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  # 49 posts tagged with "MoonBit"
+                  ## Building Large-Scale Software with MoonBit, Part 1: A Typesetting System
+                  ## Introduction
+                   extending,
+                  An agent therefore writes one program that reads files, makes a request, or runs a subprocess the same way on macOS, Linux, and Windows ― and is constrained the same way on each.
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-12-14T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/pearls/optimize-moonbit-core#1
+                type: url
+                title: Optimizing MoonBit MoonBit
+                snippet: "# Optimizing MoonBit\nPublished on 2026/07/02\nThat's why, recently, I've been submitting PRs to MoonBit's standard library, moonbitlang/core.\nAt first, I was tuning my own libraries, but midway through, I decided that tuning the core library would be faster, and since it's OSS, it has public benefit and is more worthwhile.\n## PR examples\nbackend | baseline | patched | delta \nSpeed upArray::"
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-07-08T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/blog/moonbit-typesetting#1
+                type: url
+                title: "Building Large-Scale Software with MoonBit, Part 1: A Typesetting System MoonBit"
+                snippet: |-
+                  ## Introduction
+                  In the months following the release of frontier models like Claude Opus 5.5, a wave of software rewrites swept through the developer community.
+                  Using the typst typesetting system as a case study,... extending,
+                  As a result,
+                  When slides need to be handed off to collaborators for further editing in PowerPoint, teams typically resort to external PDF-to-PPTX converters. Most of these tools either rasterize entire slides into bitmaps or break text and shapes down into vector outlines:
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-12-14T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/pearls/#handle-user-request#1
+                type: url
+                title: Blog MoonBit - 🚀 2026 MoonBit December Hackathon is now open
+                snippet: |-
+                  JSON optimization.
+                  ## Currently Hot: Around SIMD
+                  8bit integer × 16 lane
+                  i16x8   ;; 16bit integer × 8 lane
+                  i32x4   ;; 32bit integer × 4 lane
+                  i64x2   ;; 64bit integer × 2 lane
+                  f32x4   ;;
+                  It can be used as Arm's NEON extension or x86's SSE extension in native environments, and MoonBit's V128 type uses these.
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+              - url: https://www.moonbitlang.com/pearls/moonxi-net#gpu-support#1
+                type: url
+                title: "MoonXi-net: A Deep Learning Training Framework Built with MoonBit | MoonBit"
+                snippet: |-
+                  Original author: Li Kaiwei, Ph.D. in Computer Science and Technology, Tsinghua University.
+                  Based on good system architecture design,...The development time was less than one month, and all of it was done in spare time.
+                  ## Origin
+                  ## First Try
+                  It is already 2026. Even if MoonBit has the fastest compilation speed in the universe and the fastest IDE navigation, one still cannot hand-write everything line by line in the old-fashioned way.
+                  ## Iteration
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-07-01T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/blog/fastcc-ai-driven-development#1
+                type: url
+                title: Building a C Compiler from Scratch with AI-Driven Development MoonBit
+                snippet: |-
+                  # Building a C Compiler from Scratch with AI-Driven Development
+                  MoonBit
+                  We set a deliberately ambitious goal: to start from zero and build a C compiler, while keeping human involvement as limited as possible.
+                  The initial motivation was to understand how current AI systems behave when tasked with a large, end-to-end software project.
+                  ## Initial Setup
+                  By day ten, I rarely touched the keyboard.Throughout the process, the agent operated like a tireless engineering team inside the MoonBit ecosystem.
+                  ## Conclusion
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-05T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/pearls/pratt-parse#1
+                type: url
+                title: MoonBit Pearls Vol.01：Implementing a Pratt Parser in MoonBit | MoonBit - 🚀 2026 MoonBit Software Synthesis Challenge is now open
+                snippet: |-
+                  # MoonBit Pearls Vol.01：Implementing a Pratt Parser in MoonBit
+                  Last week, the MoonBit community launched the "MoonBit Pearls" campaign, calling for high-quality documentation and code examples. After meticulous selection, we are proud to officially release the first featured article in the "MoonBit Pearls" column this week.
+                  As a long-term knowledge repository, this column will continuously curate and showcase outstanding documentation.
+                  Below is the content of the first submission.
+                  Expr ::
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2025-06-10T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/pearls/quickcheck-tutorial-part-3#1
+                type: url
+                title: QuickCheck Tutorial Part 3 | MoonBit - 🚀 2026 MoonBit Software Synthesis Challenge is now open
+                snippet: |-
+                  🚀 2026 MoonBit Software Synthesis Challenge is now open! Up to $600 per participant 🎉
+                  # QuickCheck Tutorial Part 3
+                  This is the final installment in the QuickCheck tutorial series. It focuses on what happens after a property fails:
+                  In practice, randomized testing is only as useful as the failures it produces.
+                  Shrinking is only part of the story. Once constrained inputs get more complicated, hand-written generators and shrinkers become harder to maintain.
+                  }
+                  ),
+                  )
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-03-11T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/pearls/quickcheck-tutorial-part-1#1
+                type: url
+                title: QuickCheck Tutorial Part 1 | MoonBit - 🚀 2026 MoonBit Software Synthesis Challenge is now open
+                snippet: |-
+                  🚀 2026 MoonBit Software Synthesis Challenge is now open! Up to $600 per participant 🎉
+                  # QuickCheck Tutorial Part 1
+                  This is a long-form series intended to systematically introduce the QuickCheck framework in MoonBit and its use in real-world engineering practice,
+                  The series will be divided into three major parts. The first part—this article—focuses on QuickCheck’s core concepts and on the methodology of designing properties.
+                  @qc.quick_check(q1())
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-10T16:00:00+00:00"
+              - url: https://go.dev/doc/go1.26#2
+                type: url
+                title: Go 1.26 Release Notes
+                snippet: |-
+                  Most of its changes are in the implementation of the toolchain, runtime, and libraries. As always, the release maintains the Go 1 promise of compatibility.
+                  ## Changes to the language
+                  QUIC implementations includes a new event
+                  for reporting TLS handshake errors.
+                  Starting in Go 1.27, the new behavior will apply regardless of GODEBUG setting or go.mod language version.
+                  -
+                  #### crypto/x509
+                  Method) of a field or method,
+                  along with the field or method Value.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+              - url: https://pages.goframe.org/en/release/golang/go1.26.md#1
+                type: url
+                title: "title: \"Go 1.26 (2026-02-10)\""
+                snippet: |-
+                  ## Language Changes
+                  ### Enhanced `new` Function
+                  The built-in `new` function now allows its operand to be an expression specifying an initial value for the variable. This is particularly useful when working with serialization packages such as `encoding/json` or protocol buffers, simplifying assignment of optional fields.
+                  Previously:
+                  ### Self-Referential Generic Types
+                  Generic types can now reference themselves in their type parameter lists. This enables more powerful type constraints, for example:
+                  Add(A) A
+                  ## Toolchain
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+              - url: https://build-dot-golang-org.appspot.com/go.dev/doc/go1.26#1
                 type: url
                 title: Go 1.26 Release Notes - Go 1.26 Release Notes
                 snippet: |-
+                  # Go 1.26 Release Notes
+                  Most of its changes are in the implementation of the toolchain, runtime, and libraries. As always, the release maintains the Go 1 promise of compatibility.
                   ## Changes to the language
-                  This feature is particularly useful when working with serialization packages such asencoding/json or protocol buffers that use a
-                  pointer to represent an optional value,
+                  }
                   For instance, a generic typeAdder may require that it be instantiated with a
                   type that is like itself:
-                  ch := make(chan result)
-                      for _, w := range ws {
-                          go func() {
-                              res, err := processWorkItem(w)
-                              ch <- result{res, err}
-                  }()
+                  Add(A) A
+                  }
+                  Besides making type constraints more powerful, this change also simplifies the spec
+                  rules for type parameters ever so slightly.
+                site_icon: https://cdn.deepseek.com/site-icons/appspot.com
+                site_name: build-dot-golang-org.appspot.com
+              - url: https://goframe.org/release/golang/go1.26.md#1
+                type: url
+                title: "title: \"Go 1.26 (2026-02-10)\""
+                snippet: |-
+                  ## 语言变化
+                  ## 工具链
+                  ## 标准库
+                  ### 新增包
+                  ### 加密随机性改进
+                  - **crypto/tls**: 默认启用混合 `SecP256r1MLKEM768` 和 `SecP384r1MLKEM1024` 后量子密钥交换。
+                  - **reflect**: 新增迭代器方法，如 `Type.Fields`、`Value.Fields` 等，用于遍历结构字段和方法。
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+              - url: https://goframe.org/release/golang/go1.26#1
+                type: url
+                title: Go 1.26 (2026-02-10)
+                snippet: |-
+                  # Go 1.26 (2026-02-10)
+                  Go 1.26 版本于 2026 年 2 月发布，距离 Go 1.25 发布已过去六个月。
+                  ## 语言变化
+                  ### new 函数增强
+                  ### 泛型类型自引用限制解除
+                  这允许定义更强大的类型约束，例如：
+                  type Adder[A Adder[A]] interface {
+                  Add(A) A
+                  ## 工具链
+                  ## 标准库
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+                published_at: "2026-02-10T16:00:00+00:00"
+              - url: https://raw.githubusercontent.com/gogf/gf-site/refs/heads/main/docs/release/golang/go1.26.md#1
+                type: url
+                title: "---"
+                snippet: |-
+                  Go 1.26 版本于 2026 年 2 月发布，距离 [Go 1.25](https://go.dev/doc/go1.25) 发布已过去六个月。
+                  ## 语言变化
+                  内置的 `new` 函数现在允许其操作数是一个表达式，用于指定变量的初始值。
+                  ### 泛型类型自引用限制解除
+                  泛型类型现在可以在其类型参数列表中引用自身。
+                  Add(A) A
+                  ## 工具链
+                site_icon: https://cdn.deepseek.com/site-icons/githubusercontent.com
+                site_name: GitHub
+              - url: http://go.dev/doc/go1.25#1
+                type: url
+                title: Go 1.25 Release Notes
+                snippet: |-
+                  # Go 1.25 Release Notes
+                  Most of its changes are in the implementation of the toolchain, runtime, and libraries. As always, the release maintains the Go 1 promise of compatibility.
+                  ## Changes to the language¶
+                  There are no languages changes that affect Go programs in Go 1.25. However, in the language specification the notion of core types has been removed in favor of dedicated prose. See the respective blog post for more information.
+                  ## Tools¶
+                  #### crypto¶
                 site_icon: https://cdn.deepseek.com/site-icons/go.dev
                 site_name: The Go Programming Language
-              - url: https://go.dev/blog/?creative=bannerBIG_progpaid#1
+              - url: https://raw.githubusercontent.com/xobotyi/cc-foundry/5c2ea09ddcdf964f9f235c842d06d92cd6acf720/plugins/golang/skills/golang/references/versions/go1.25.md#1
                 type: url
-                title: The Go Blog
+                title: Go 1.25
                 snippet: |-
-                  A new Go API for JSON, 4 November 2026
-                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
-                  Better HTTP/1 connection reuse, 14 October 2026
-                  Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.
-                  Arch-specific SIMD in Go, 2 October 2026
-                  Platform-independent SIMD in Go, 24 September 2026
+                  # Go 1.25
+                  Released August 2025. No language changes.
+                  ## Standard library
+                  ## Toolchain
+                  - **The `ignore` directive in `go.mod`** lists directories the `go` command skips when matching patterns such as `./...`
+                    or `all`. Their contents still ship in the module zip.
+                  - **The distribution ships fewer prebuilt tool binaries** — tools not used by build or test are built on demand by
+                  `go tool`.
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/githubusercontent.com
+                site_name: GitHub
+              - url: https://pages.goframe.org/en/release/golang/go1.25.md#1
+                type: url
+                title: "title: \"Go 1.25 (2025-08-12)\""
+                snippet: |-
+                  Go 1.25 introduces no language-level changes affecting Go programs.
+                  - [encoding/json/v2](https://go.dev/pkg/encoding/json/v2): A major revision of the `encoding/json` package.
+                  - [encoding/json/jsontext](https://go.dev/pkg/encoding/json/jsontext): Lower-level JSON syntax processing.
+                  - **crypto/rsa**: Key generation is now 3x faster.
+                  - **go/token**: New `FileSet.AddExistingFiles` method.
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+              - url: https://raw.githubusercontent.com/golang/website/refs/heads/master/_content/doc/go1.25.md#1
+                type: url
+                title: "title: Go 1.25 Release Notes - title: Go 1.25 Release Notes"
+                snippet: |-
+                  title: Go 1.25 Release Notes
+                  ## Introduction to Go 1.25 {#introduction}
+                  ## Changes to the language {#language}
+                  <!-- go.dev/issue/70128 -->
+                  There are no languages changes that affect Go programs in Go 1.25.
+                  However, in the [language specification](/ref/spec) the notion of core types
+                  has been removed in favor of dedicated prose.
+                  See the respective [blog post](/blog/coretypes) for more information.
+                  and
+                site_icon: https://cdn.deepseek.com/site-icons/githubusercontent.com
+                site_name: GitHub
+                published_at: "2025-05-22T16:00:00+00:00"
+              - url: https://go.dev/blog/go-256ecc-pqc?via=dailydev#1
+                type: url
+                title: Go, 256-bit ECC, and Post-Quantum Cryptography
+                snippet: |-
+                  Filippo Valsorda (Geomys) and Neal Patel (Google)
+                  17 December 2026
+                  On December 2, 2026, the U.S. National Security Agency issued an advisory urging an immediate transition to post-quantum cryptography following recent cryptographic discoveries disclosed by frontier AI companies.
+                  The Go project has been working on enabling the transition to post-quantum cryptography for years, and we are in a good position to protect Go users.
+                  ## The Go Checksum Database
                 site_icon: https://cdn.deepseek.com/site-icons/go.dev
                 site_name: The Go Programming Language
                 published_at: "2026-12-16T16:00:00+00:00"
@@ -171,10 +522,11 @@ messages:
                 type: url
                 title: Go Turns 17 - The Go Programming Language
                 snippet: |-
-                  1.27 introduced size-specialized memory
-                  allocation to speed up allocating the small
-                  objects (such as small structs, slices, and strings) that dominate allocator
-                  time. Generating dedicated fast-path allocator routines for size classes up to
+                  # Go Turns 17
+                  Austin Clements, for the Go team
+                  10 November 2026
+                  Today, November 10th, we celebrate the 17th anniversary of Go’s open source release!
+                   driven by shifting hardware, evolving security threats,
                   Go 1.27 followed up with the new
                   crypto/mldsa package, implementing the FIPS 204
                   post-quantum ML-DSA signature standard and integrating it into crypto/x509 and
@@ -182,204 +534,133 @@ messages:
                 site_icon: https://cdn.deepseek.com/site-icons/go.dev
                 site_name: The Go Programming Language
                 published_at: "2026-11-09T16:00:00+00:00"
-              - url: https://io.google/2026/explore/pa-keynote-17#1
-                type: url
-                title: "Google I/O 2026: What's new in Go"
-                snippet: |-
-                  Transcript available on YouTube
-                  # What's new in Go
-                  ## Overview
-                  Explore what's new in Go 1.25 and 1.26, including the Green Tea garbage collector, native vectorized instructions, and the code-modernizers behind the “go fix” command. Whether your focus is developing AI agents or traditional microservices, discover how Go continues to ...
-                site_icon: https://cdn.deepseek.com/site-icons/io.google
-                site_name: Google IO
-              - url: https://www.moonbitlang.com/updates/2026/08/19/index#1
-                type: url
-                title: 20260819 MoonBit v0.10.9 Release | MoonBit
-                snippet: |-
-                  # 20260819 MoonBit v0.10.9 Release
-                  moonc version:v0.10.9
-                  ## Language Updates
-                  - with-patterns now require explicit parentheses around branches that use with, making the precedence of with-patterns easier for readers to understand. Users can migrate automatically with moon fmt:
-                  }
-                  Lexbuf and AsyncLexbuf operate in streaming mode; we have optimized their memory usage, so you can safely use them on infinite streams.
-                  ## Standard Library Updates
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
-                site_name: MoonBit
-                published_at: "2026-08-18T16:00:00+00:00"
-              - url: https://moonbitlang.cn/updates/#1
-                type: url
-                title: 动态 MoonBit - 🚀 2026 MoonBit 11 月黑客松 火热报名中
-                snippet: |-
-                  对应 moonc 版本：v0.10.19
-                  ## 语言更新
-                  ## 标准库和运行时更新
-                  未来，moonbitlang/core/async 将成为默认的异步运行时，moonbitlang/async 将被逐步废弃。...true
-                  }
-                  }
-                  6、moonbitlang/x/time完善了对 TZif（Time Zone Information）文件的读取支持，并新增了读取当前系统时区的功能（目前仅限 native 和 js 后端）。
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
-                site_name: Moonbitlang
-              - url: https://www.moonbitlang.com/updates#ide-updates#1
-                type: url
-                title: Updates MoonBit - 🚀 2026 MoonBit December Hackathon is now open
-                snippet: "...\n}\nThis lets you review the package's public interface before deciding which file holds the value or how it is initialized.///|\ndeclare pub let default_limit : Int32\nImport\nmoonbitlang/core/path for basic file-path operations. As shown in the .mbtx script below, the package can extract a path's extension, filename, and parent directory.\nassert_eq(file1.basename(), \"file1.mbt\")\n  let base = file1.dirname()\n  "
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
-                site_name: MoonBit
-                published_at: "2026-02-08T16:00:00+00:00"
-              - url: https://mooncakes.io/docs/moonbitlang/core@0.1.20260915+cbb11c36f#1
-                type: url
-                title: "#moonbitlang/core"
-                snippet: |-
-                  Last updated
-                  28 days ago
-                  # #moonbitlang/core
-                  moonbitlang/core is the standard library of the MoonBit language. It is released alongside the compiler.
-                  ## #Current status
-                  It is experimental and under active development. At this early stage, our primary focus is on enhancing the functionality of moonbitlang/core.
-                  ### #Timeline
-                  The core is making large changes in the last few months, we are expected to reach beta-preview status in mid-August.
-                site_icon: https://cdn.deepseek.com/site-icons/mooncakes.io
-                site_name: mooncakes.io
-                published_at: "2026-09-14T16:00:00+00:00"
-              - url: https://go.dev/blog/go1.27?trk=public_post_reshare-text#1
-                type: url
-                title: Go 1.27 is released
-                snippet: |-
-                  # Go 1.27 is released
-                  19 August 2026
-                  Go 1.27 brings major enhancements across the language, toolchain, runtime, and standard library.
-                  ## Standard library additions
-                  - encoding/json/v2 provides high-level JSON processing
-                  with configurable options and stricter defaults, alongside
-                  encoding/json/jsontext for low-level streaming. The
-                  existing encoding/json package is now backed by the
-                  v2 implementation for faster unmarshaling while maintaining backwards
-                  compatibility.
-                site_icon: https://cdn.deepseek.com/site-icons/go.dev
-                site_name: The Go Programming Language
-                published_at: "2026-08-18T16:00:00+00:00"
-              - url: https://go.dev/blog/go-256ecc-pqc?via=dailydev#1
-                type: url
-                title: Go, 256-bit ECC, and Post-Quantum Cryptography
-                snippet: |-
-                  17 December 2026
-                   the U.S. National Security Agency issued an advisory urging an immediate transition to post-quantum cryptography following recent cryptographic discoveries disclosed by frontier AI companies.
-                  We recommend that developers update to Go 1.27.5 and Go 1.26.12 released on December 8, 2026. We encourage Go users to remain ready to update Go programs to the latest toolchains as they are released over the coming months.
-                  ## The Go Checksum Database
-                site_icon: https://cdn.deepseek.com/site-icons/go.dev
-                site_name: The Go Programming Language
-                published_at: "2026-12-16T16:00:00+00:00"
-              - url: https://build-dot-golang-org.appspot.com/go.dev/blog/#1
-                type: url
-                title: The Go Blog
-                snippet: |-
-                  David Chase and Junyang Shao
-                  Michael Matloob
-                  Vlad Saioc
-                  Generic Methods, 26 August 2026
-                  Go 1.27 adds generic methods—a highly desired language feature.
-                  Go 1.27 is released, 19 August 2026
-                  Nicholas Husin, on behalf of the Go team
-                  Go 1.27 adds generic methods, encoding/json/v2 package, uuid package, faster memory allocation, goroutine leak profiles, and more.
-                site_icon: https://cdn.deepseek.com/site-icons/appspot.com
-                site_name: build-dot-golang-org.appspot.com
-                published_at: "2026-09-23T16:00:00+00:00"
-              - url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release#1
-                type: url
-                title: 20260608 MoonBit v0.10.0 Release | MoonBit
-                snippet: |-
-                  The new MoonBit native backend has been released and can be tried with the
-                  The Wasm backend's
-                  println implementation has been replaced with a WASI-based implementation.
-                   preferred_target,
-                  The behavior of
-                  moon add path/to/mod has been changed: adding an existing dependency again now only emits a warning and no longer updates the version implicitly. Use moon add --upgrade path/to/mod when an update is needed.
-                  Added experimental
-                  moon run --profile and moon test --profile tooling.
-                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
-                site_name: MoonBit
-                published_at: "2026-06-07T16:00:00+00:00"
-              - url: https://pages.goframe.org/en/release/golang/go1.26.md#1
-                type: url
-                title: "title: \"Go 1.26 (2026-02-10)\""
-                snippet: |-
-                  ## Toolchain
-                  ### Go Command
-                  - **Revamped `go fix`**: The `go fix` command has been completely rewritten as a collection of Go modernization tools.
-                  - **`go mod init` Default Version Change**: Newly created `go.mod` files now default to a Go version one minor version below the toolchain version (e.g., Go 1.26 toolchain creates modules with `go 1.25.0`) to encourage module compatibility.
-                  ## References
-                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
-                site_name: GoFrame
               - url: https://go.dev/blog/feeds/posts/default#1
                 type: url
                 title: The Go Blog
-                snippet: We recommend that developers update to Go 1.27.5 and Go 1.26.12 released on December 8, 2026. We encourage Go users to remain ready to update Go programs to the latest toolchains as they are released over the coming months.</p>... <p><em>We strongly recommend upgrading your local toolchain and CI systems which may fetch <code>go.sum</code> lines for new or updated dependencies,...All ML-DSA options,
+                snippet: " <div class='markdown'> <p>On December 2, 2026,...We took action to further protect connections with legacy peers while allowing you to easily apply stricter policies.</p>...We may change this in the future.</p> <p>These changes have a significant CPU cost on the client side. In our testing, we measured 26%-33% higher client CPU usage per handshake when connecting to a PQ-capable server;...All ML-DSA options,"
                 site_icon: https://cdn.deepseek.com/site-icons/go.dev
                 site_name: The Go Programming Language
-              - url: https://raw.githubusercontent.com/gogf/gf-site/refs/heads/main/docs/release/golang/go1.26.md#1
+              - url: https://go.dev/blog/llm-era#1
                 type: url
-                title: "---"
+                title: Go Contributions in the LLM Era
                 snippet: |-
-                  ## 工具链
-                  它基于 `go vet` 的分析框架，提供了自动更新代码以符合最新语言特性和库 API 的方法。
-                  - **`go mod init` 默认版本变更**: 新创建的 `go.mod` 文件默认使用的 Go 版本将比工具链版本低一个次要版本（例如，Go 1.26 工具链创建的模块将默认为 `go 1.25.0`），以鼓励模块兼容性。
-                  ## Bootstrap
-                site_icon: https://cdn.deepseek.com/site-icons/githubusercontent.com
-                site_name: GitHub
+                  # Go Contributions in the LLM Era
+                  The Go team
+                  14 December 2026
+                  Sometime in early 2026, publicly available generative AI systems became much more capable of producing working code. Over the course of this year, these systems have continued to improve significantly. Today, large language models (LLMs) with reasoning capabilities and sophisticated agentic harnesses analyze, debug, and generate code at the level of experts in the field.
+                  Judgment is more critical than ever.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-12-13T16:00:00+00:00"
+              - url: https://go.dev/blog/gofix?utm_source=tldrdevops#1
+                type: url
+                title: Using go fix to modernize Go code
+                snippet: |-
+                  Alan Donovan
+                  17 February 2026
+                  The 1.26 release of Go this month includes a completely rewritten go fix subcommand. Go fix uses a suite of algorithms to identify opportunities to improve your code, often by taking advantage of more modern features of the language and library.
+                  These modernizers are included in gopls, to provide instant feedback as you type, and ingo fix, so that you can modernize several entire packages at once in a single command.
+                  For example:
+                  })
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-02-16T16:00:00+00:00"
+              - url: https://go.dev/blog/?ref=madewithgolang.com
+                type: url
+                title: The Go Blog
+                snippet: |-
+                  Go Turns 17, 10 November 2026
+                  A new Go API for JSON, 4 November 2026
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  Our Response To The eMudhra Key Disclosure Incident, 26 October 2026
+                  Interactive refactoring in gopls, 16 October 2026
+                  Hongxiang Jiang
+                  Better HTTP/1 connection reuse, 14 October 2026
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://go.dev/blog/all#1
+                type: url
+                title: Blog Index - The Go Programming Language
+                snippet: |-
+                  Interactive refactoring in gopls, 16 October 2026
+                  Size-Specialized Memory Allocation, 16 September 2026
+                  Goroutine Leak Profiles, 2 September 2026
+                  Mark Freeman
+                  //go:fix inline and the source-level inliner, 10 March 2026
+                  Using go fix to modernize Go code, 17 February 2026
+                  Alan Donovan
+                  Go 1.26 is released, 10 February 2026
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://go.dev/blog/go1.26#1
+                type: url
+                title: Go 1.26 is released
+                snippet: |-
+                  # Go 1.26 is released
+                  Carlos Amedee, on behalf of the Go team
+                  10 February 2026
+                  Today the Go team is pleased to release Go 1.26. You can find its binary archives and installers on the download page.
+                  Go 1.26 introduces two significant refinements to the language syntax and type system.
+                  Second, generic types may now refer to themselves in their own type parameter list.
+                  ## More improvements and changes
+                  Notably:
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-02-09T16:00:00+00:00"
+              - url: https://go.dev/blog/jsonv2#1
+                type: url
+                title: A new Go API for JSON
+                snippet: |-
+                  # A new Go API for JSON
+                  Michael Pratt, Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines, and Damien Neil
+                  4 November 2026
+                  ## Introduction
+                  ### Behavior flaws
+                  The MarshalWrite
+                  and UnmarshalRead functions
+                  directly operate on an io.Writer or io.Reader,
+                  avoiding the need to temporarily construct an Encoder or Decoder
+                  just to write or read from such types.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-03T16:00:00+00:00"
+              - url: https://go.dev/blog/feed.atom?from_theconsensus=1#1
+                type: url
+                title: The Go Blog
+                snippet: " 14 December 2026 </p>...Over the course of this year, these systems have continued to improve significantly.... libraries,...Go’s codebase has always served a pedagogical purpose as well, standing as an example of what high quality Go code and canonical APIs should look like; this has benefited both humans and LLMs alike.</p> <p>As an aside, the view that the human creation and review of software is an important part of the engineering process has parallels in mathematics:"
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
           status: completed
       - thinking: |-
-          The search results provide some official sources. I need to open relevant links to get detailed information. For MoonBit, I see the "The MoonBit 1.0 Compiler Is Stable" blog post (result 1), release notes for v0.10.19 and v0.10.9, and v0.10.0. For Go, I see Go 1.26 release notes (result 2), Go 1.27 release notes (result 3), and blog posts about SIMD and JSON.
+          Interesting future simulated current date 2026, search results include Go 1.27 and MoonBit 0.10.19. Need be thorough. User asks "Compare recent developments in MoonBit and Go across language features, standard libraries, and toolchains, using official sources and linking to the original publications."
 
-          Let's open these official sources.
+          Need gather official sources for MoonBit 2026 releases, docs. Could perhaps cover MoonBit v0.10.0 (June 2026) to v0.10.19 (Nov 2026), maybe v0.10.20 Dec? Go 1.26 (Feb 2026), 1.27 (Aug 2026 likely). Need compare dimensions.
+
+          Need not necessarily cover every release but recent developments. Need official sources and link original publications. Could structure:
+          - Scope and release cadence
+          - Language features: MoonBit (loop deprecated -> for, labelled blocks/break values, errdefer, pattern matching changes, traits/impl syntax, derive, attribute syntax, string/view safety, UInt64/Int64 JS BigInt, maybe async?); Go (1.26: new(expr), self-referential generic constraints; 1.27 maybe language changes? Need investigate).
+          - Stdlib: MoonBit core library changes (JSON optimization, view-to-owned, maybe new packages, HTTP, regexp? Need inspect); Go 1.26/1.27: new encoding/json/v2, crypto/mldsa, simd, goroutine leak profiles? Maybe stdlib changes.
+          - Toolchains: MoonBit moon fmt auto migration, moon add --upgrade, native backend, IDE, build system, package manager, compiler performance, debugger? Go: go fix rewrite, go tool, telemetry? goroutine leak profiles, go test? Go 1.26 toolchain changes, 1.27 maybe.
+          Need official publications with URLs.
+
+          Let's open key results. Search result IDs. We need actual URLs. Open official MoonBit release posts. Use search open.
       - tool_call: web_search
         args:
-          url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+          url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
           type: open_page
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_01_3d7a66eff57c45c9bafd056efb4353a6
+          id: srvtoolu_ds_01_ce13e5d3d8524fe49564eb653b10b106
           kind: deep_search
           page:
-            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
-            title: The MoonBit 1.0 Compiler Is Stable MoonBit
-            published_at: "2026-11-25T16:00:00+00:00"
-          type: web_search_call
-          action:
-            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
-            type: open_page
-          status: completed
-      - tool_call: web_search
-        args:
-          url: https://www.moonbitlang.com/updates/2026/11/05/index#1
-          type: open_page
-      - hosted_tool_result: web_search
-        result:
-          id: srvtoolu_ds_02_db395bfeeb854663a20cf298ada91eee
-          kind: deep_search
-          page:
-            url: https://www.moonbitlang.com/updates/2026/11/05/index#1
-            title: 20261105 MoonBit v0.10.19 Release MoonBit
-            published_at: "2026-11-04T16:00:00+00:00"
-          type: web_search_call
-          action:
-            url: https://www.moonbitlang.com/updates/2026/11/05/index#1
-            type: open_page
-          status: completed
-      - tool_call: web_search
-        args:
-          url: https://www.moonbitlang.com/updates/2026/08/19/index#1
-          type: open_page
-      - hosted_tool_result: web_search
-        result:
-          id: srvtoolu_ds_03_0c3725ffc529461d9d8d42e7801fcf21
-          kind: deep_search
-          page:
-            url: https://www.moonbitlang.com/updates/2026/08/19/index#1
-            title: 20260819 MoonBit v0.10.9 Release | MoonBit
+            url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
+            title: 20260819 MoonBit v0.10.9 | MoonBit
             published_at: "2026-08-18T16:00:00+00:00"
           type: web_search_call
           action:
-            url: https://www.moonbitlang.com/updates/2026/08/19/index#1
+            url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
             type: open_page
           status: completed
       - tool_call: web_search
@@ -388,7 +669,7 @@ messages:
           type: open_page
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_04_2f45c195975747debe4a20d904e210c0
+          id: srvtoolu_ds_02_eb949b93b6c24cd2bbda4d4cc71f7461
           kind: deep_search
           page:
             url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release#1
@@ -401,163 +682,1569 @@ messages:
           status: completed
       - tool_call: web_search
         args:
-          url: https://go.dev/blog/go1.27?trk=public_post_reshare-text#1
+          url: https://moonbitlang.cn/updates/2026/11/05/index/#1
           type: open_page
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_05_849cf7d28fd44e76a28ff0ac56fa68ae
+          id: srvtoolu_ds_03_80bf002cb7ae4bbfad20c04bb06bef2d
           kind: deep_search
           page:
-            url: https://go.dev/blog/go1.27?trk=public_post_reshare-text#1
-            title: Go 1.27 is released
-            published_at: "2026-08-18T16:00:00+00:00"
+            url: https://moonbitlang.cn/updates/2026/11/05/index/#1
+            title: 20261105 MoonBit v0.10.19 | MoonBit
+            published_at: "2026-11-04T16:00:00+00:00"
           type: web_search_call
           action:
-            url: https://go.dev/blog/go1.27?trk=public_post_reshare-text#1
+            url: https://moonbitlang.cn/updates/2026/11/05/index/#1
             type: open_page
           status: completed
       - tool_call: web_search
         args:
-          url: https://build-dot-golang-org.appspot.com/go.dev/blog/#1
+          url: https://www.moonbitlang.com/updates/2026/11/05/index#1
           type: open_page
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_06_02a43ad424ea41bb93d490664d44fef4
+          id: srvtoolu_ds_04_d5fc1a1b18a945d88b245585a21e61bf
           kind: deep_search
           page:
-            url: https://build-dot-golang-org.appspot.com/go.dev/blog/#1
-            title: The Go Blog
-            published_at: "2026-09-23T16:00:00+00:00"
+            url: https://www.moonbitlang.com/updates/2026/11/05/index#1
+            title: 20261105 MoonBit v0.10.19 Release MoonBit
+            published_at: "2026-11-04T16:00:00+00:00"
           type: web_search_call
           action:
-            url: https://build-dot-golang-org.appspot.com/go.dev/blog/#1
+            url: https://www.moonbitlang.com/updates/2026/11/05/index#1
             type: open_page
           status: completed
       - tool_call: web_search
         args:
-          url: https://pages.goframe.org/en/release/golang/go1.26.md#1
+          url: https://www.moonbitlang.com/updates/2026/09/21/index#1
           type: open_page
       - hosted_tool_result: web_search
         result:
-          id: srvtoolu_ds_07_e9a5585c6edc49069dbc703e9a6aeafe
+          id: srvtoolu_ds_05_082ff3732f1a415a8f5e788e97164624
           kind: deep_search
           page:
-            url: https://pages.goframe.org/en/release/golang/go1.26.md#1
-            title: "title: \"Go 1.26 (2026-02-10)\""
+            url: https://www.moonbitlang.com/updates/2026/09/21/index#1
+            title: 20260921 MoonBit v0.10.14 Release MoonBit
+            published_at: "2026-09-20T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/updates/2026/09/21/index#1
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/doc/go1.26#2
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_06_8aa0a0dd84e2434a9ee6551276d732ef
+          kind: deep_search
+          page:
+            url: https://go.dev/doc/go1.26#2
+            title: Go 1.26 Release Notes
             published_at: null
           type: web_search_call
           action:
-            url: https://pages.goframe.org/en/release/golang/go1.26.md#1
+            url: https://go.dev/doc/go1.26#2
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/gofix?utm_source=tldrdevops#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_07_209123d900b1459397d33a079e0d3b2b
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/gofix?utm_source=tldrdevops#1
+            title: Using go fix to modernize Go code
+            published_at: "2026-02-16T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/gofix?utm_source=tldrdevops#1
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/17years#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_08_7f56057752cb4766823c1d827709ea54
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/17years#1
+            title: Go Turns 17 - The Go Programming Language
+            published_at: "2026-11-09T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/17years#1
+            type: open_page
+          status: completed
+      - thinking: Need read MoonBit release notes. Open more lines.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_09_ec8dc5e853f24c78bfa893b66010c37d
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://www.moonbitlang.cn/updates/2026/08/19/index#1
+            type: open_page
+          status: failed
+      - tool_call: web_search
+        args:
+          url: https://moonbitlang.cn/updates/2026/11/05/index/#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_10_12d5662d623d4d0fabcac468d85d8a1d
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://moonbitlang.cn/updates/2026/11/05/index/#1
+            type: open_page
+          status: failed
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/updates/2026/11/05/index#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_11_b22e51b8a4a540afa0916cda2aee5f1b
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://www.moonbitlang.com/updates/2026/11/05/index#1
+            type: open_page
+          status: failed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/doc/go1.26#2
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_12_95310c70ef994cc78dd11f92f971909f
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://go.dev/doc/go1.26#2
+            type: open_page
+          status: failed
+      - thinking: Open IDs from current cursor? The tool says id integer but maybe cursor. We can use URL directly or id from search cursor? open expects id from current conversation? Actually examples use IDs. We got open with search IDs earlier. Now maybe IDs reset? Let's use URLs string.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_13_d7c8893f294f4ea782ce2b75c6ce27b0
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release
+            title: 20260608 MoonBit v0.10.0 Release | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/updates/2026/11/05/index
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_14_8c412f06a6f94ae291b0efaf222b60a4
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/updates/2026/11/05/index
+            title: 20261105 MoonBit v0.10.19 Release | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/updates/2026/11/05/index
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/updates/2026/09/21/index
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_15_5cdcaa2a5a8841b582ec3a6a5e6b4137
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/updates/2026/09/21/index
+            title: 20260921 MoonBit v0.10.14 Release | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/updates/2026/09/21/index
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/doc/go1.26
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_16_511059f89f6244b0ae20dbe7041e0129
+          kind: deep_search
+          page:
+            url: https://go.dev/doc/go1.26
+            title: Go 1.26 Release Notes
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://go.dev/doc/go1.26
+            type: open_page
+          status: completed
+      - thinking: Need Go 1.26 full stdlib and 1.27. Search/open Go 1.27 release notes. Also MoonBit 0.10.19 only latest maybe version 0.10.20/1.0? Need check official updates list. Search.
+      - tool_call: web_search
+        args:
+          type: search
+          queries:
+            - Go 1.27 release notes language changes standard library toolchain official
+            - site:go.dev/doc/go1.27
+            - MoonBit 1.0 release 2026 official
+            - site:moonbitlang.com/updates 2026 12 MoonBit
+            - MoonBit v0.10.20 2026
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_17_7cbe18081be74d209680a5c77d2453ed
+          kind: deep_search
+          type: web_search_call
+          action:
+            type: search
+            queries:
+              - Go 1.27 release notes language changes standard library toolchain official
+              - site:go.dev/doc/go1.27
+              - MoonBit 1.0 release 2026 official
+              - site:moonbitlang.com/updates 2026 12 MoonBit
+              - MoonBit v0.10.20 2026
+            sources:
+              - url: https://pages.goframe.org/en/release/golang/go1.27#1
+                type: url
+                title: Go 1.27 (2026-08-19) GoFrame - A powerful framework for faster, easier, and more efficient project development
+                snippet: |-
+                  ## Language Changes
+                  ### Generic Methods
+                  A method declaration may now declare its own type parameters.
+                  For example,math/rand/v2 adds the method (*Rand) N[Int intType](Int) Int alongside the package-level function N[Int intType](Int) Int.
+                  A key in a struct literal may now be any valid field selector of the struct type, not just a top-level field name (that is, embedded/promoted field paths are supported).
+                  ### Function Type Inference
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+                published_at: "2026-11-19T16:00:00+00:00"
+              - url: https://20210216t214745-dot-golang-org.appspot.com/golang.google.cn/blog/17years#1
+                type: url
+                title: Go Turns 17 - The Go Programming Language
+                snippet: |-
+                  Over the past year, we released Go 1.26 in February and Go 1.27 in August, alongside a steady stream of releases across ourgolang.org/x libraries and developer tools.
+                  ## Core language and library improvements¶
+                  In the standard library, our focus has been on evolving Go’s “production stack” and eliminating subtle operational traps. Few packages are as central to that asencoding/json, which has been a mainstay of Go since before Go 1.0.
+                site_icon: https://cdn.deepseek.com/site-icons/appspot.com
+                site_name: 20210216t214745-dot-golang-org.appspot.com
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://goframe.org/release/golang/go1.27.md#1
+                type: url
+                title: "title: \"Go 1.27 (2026-08-19)\""
+                snippet: |-
+                  Go 1.26 中引入的 `simd/archsimd` 继续演进：
+                  - **compress/flate**: 压缩速度提升，编码输出可能与 Go 1.26 不同，同时影响 `archive/zip`、`compress/gzip`、`compress/zlib`、`image/png`。
+                  - **crypto**: 新增 `MLDSAMu` `Hash` 值，作为外部 μ ML-DSA 签名的信号机制。
+                site_icon: https://cdn.deepseek.com/site-icons/goframe.org
+                site_name: GoFrame
+              - url: https://go.dev/doc/go1.27#2
+                type: url
+                title: Go 1.27 Release Notes
+                snippet: |-
+                  ## Introduction to Go 1.27
+                  The latest Go release, version 1.27, arrives in August 2026, six months after Go 1.26. Most of its changes are in the implementation of the toolchain, runtime, and libraries. As always, the release maintains the Go 1 promise of compatibility. We expect almost all Go programs to continue to compile and run as before.
+                  ## Changes to the language
+                  ### Darwin
+                  support for previous versions has been discontinued.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+              - url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+                type: url
+                title: The MoonBit 1.0 Compiler Is Stable MoonBit
+                snippet: |-
+                  # The MoonBit 1.0 Compiler Is Stable
+                  Today we’re releasing MoonBit 1.0 release candidate. The compiler is stable and will receive only bug fixes through the full 1.0 release. We’re targeting February 18, 2027 for that release, including the stable core library.
+                  The core library packages are already stable except for the recently introducedmoonbitlang/core/async and moonbitlang/core/archive packages.
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-11-25T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/blog/tags/moon-bit#13
+                type: url
+                title: 49 posts tagged with "MoonBit" MoonBit - Links
+                snippet: |-
+                  ## MoonBit Programming Language 1.0 Roadmap Preview
+                  In June 2025, MoonBit released its beta version, with most of its syntax and language features stabilized. We are planning to officially launch version 1.0 in the first half of 2026. Leading up to this milestone, we will continue refining the language’s core capabilities to further enhance its expressiveness and performance guarantees.
+                  MoonBit’s beta version already includes syntax and basic primitives for asynchronous programming.
+                  ,
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-12-14T16:00:00+00:00"
+              - url: https://moonbitlang.cn/blog/moonbit-1-0-rc/#1
+                type: url
+                title: MoonBit 1.0 发布！编译器迈入稳定阶段 MoonBit
+                snippet: |-
+                  # MoonBit 1.0 发布！编译器迈入稳定阶段
+                  11 月 26 日，MoonBit 1.0 release candidate发布。编译器现已稳定，在 1.0 正式版发布前只修复缺陷。我们计划于 2027 年 2 月 18 日发布 1.0 正式版，核心库的稳定版也将同步推出。
+                  其余包均已稳定。
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
+                site_name: Moonbitlang
+                published_at: "2026-11-25T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/blog/roadmap/#1
+                type: url
+                title: MoonBit Programming Language 1.0 Roadmap Preview | MoonBit
+                snippet: |-
+                  # MoonBit Programming Language 1.0 Roadmap Preview
+                  In June 2025, MoonBit released its beta version, with most of its syntax and language features stabilized. We are planning to officially launch version 1.0 in the first half of 2026. Leading up to this milestone, we will continue refining the language’s core capabilities to further enhance its expressiveness and performance guarantees.
+                  #valtype
+                  struct Complex {
+                    real: Double
+                    imag: Double
+                  }
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2025-07-23T16:00:00+00:00"
+              - url: https://www.takungpao.cn/news/2026/11/01M8A9XTYNHD3FWB4Z180YWKZG.html#1
+                type: url
+                title: 数据保护/智能体安全硬件趋普及 成本不足千元
+                snippet: |-
+                  2026-11-26 05:31:29 大公报
+                  2026年IDEA大会上，IDEA研究院沿着“重新思考基础软件”这条主线，发布自研编程语言MoonBit1.0与智能体安全硬件原型，正面回应这两道难题。
+                  大会现场披露的一项对照实验颇具说服力：团队使用Opus5.5分别以MoonBit与Rust编写数据库引擎，完成三次实验，500项测试中含200多项隐藏测试。
+                site_icon: https://cdn.deepseek.com/site-icons/takungpao.cn
+                site_name: 纵横谈/伊朗能否处理好经济发展与政治稳定的平衡
+                published_at: "2026-11-25T16:00:00+00:00"
+              - url: https://dutenews.com/n/article/60138016#1
+                type: url
+                title: IDEA张宏波：专为智能体设计通用编程语言MoonBit 1.0 正式发布
+                snippet: |-
+                  IDEA张宏波：专为智能体设计通用编程语言MoonBit 1.0 正式发布
+                  深圳特区报&读特记者 闻坤
+                  11-25 19:17
+                  ## 摘要
+                  11月24日，在深圳举行的2026年IDEA大会上，IDEA 研究院基础软件研究中心首席科学家及中心负责人张宏波发表以《重新思考基础软件》为主题的演讲，并宣布MoonBit1.0 正式发布。
+                site_icon: https://cdn.deepseek.com/site-icons/dutenews.com
+                site_name: 读特
+              - url: https://cloud.tencent.cn/developer/article/2812752#1
+                type: url
+                title: 为什么选择 Moonbit —— WASM GC && 浏览器环境
+                snippet: |-
+                  TomoriNao
+                  发布于 2026-12-16 01:27:34
+                  Moonbit 于 2026 年 11 月发布 1.0 RC，主要特性均已趋于稳定，同时大量库被迁移至 Moonbit，生态逐渐成熟，正是重新回答"为什么选择 Moonbit"这个问题的时机。
+                  | 输入规模 | 首轮登记值 | moonc 1.0-rc1 指示值 | 说明 |
+                site_icon: https://cdn.deepseek.com/site-icons/tencent.cn
+                site_name: tencent.cn
+                published_at: "2026-12-15T16:00:00+00:00"
+              - url: https://www.moonbitlang.cn/about-us/#1
+                type: url
+                title: 关于我们 MoonBit
+                snippet: |-
+                  # 关于我们
+                  MoonBit 月兔于 2023 年 8 月 18 日首次公开发布，并于 2025 年 6 月 18 日进入 Beta 阶段。MoonBit 1.0 候选版本（RC）现已发布，1.0 正式版预计于 2027 年 2 月发布。
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.cn
+                site_name: Moonbitlang
+              - url: https://www.moonbitlang.com/updates#ide-updates#8
+                type: url
+                title: Updates MoonBit - If the task group needs to exit early, the foreign process will be terminated automatically
+                snippet: |-
+                  ## 20260112 MoonBit Monthly Update Vol.07
+                  Version:v0.7.1
+                  ## Language Updates
+                  New
+                  #declaration_only Attribute.
+                  - SourceLoc now displays relative paths. The display for SourceLoc has been migrated to use relative paths.///|
+                  Running
+                  moon run . outputs: main.mbt:9:3-9:20@username/test
+                  Optimized warnings for array literals. Added warnings for array literals that only undergo specific operations, suggesting
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-08T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates#ide-updates#1
+                type: url
+                title: Updates MoonBit - 🚀 2026 MoonBit December Hackathon is now open
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  ## 20261105 MoonBit v0.10.19 Release
+                  moonc version:v0.10.19
+                  ## Language Updates
+                  }
+                  fn content...
+                  ## 20260921 MoonBit v0.10.14 Release
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-08T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/2026/01/12/index#1
+                type: url
+                title: 20260112 MoonBit Monthly Update Vol.07 | MoonBit
+                snippet: |-
+                  println("[DEBUG] \{msg}")
+                  // import package for black box test
+                  import "test" {
+                  "path/to/test_pkg1",
+                  // import package for white box test
+                  import "wbtest" {
+                  "path/to/package" as @alias,
+                  // Compatible with all options from the original moon.pkg.json
+                  options(
+                    warnings: "-unused_value-deprecated",
+                    formatter: {
+                      ignore: ["file1.mbt", "file2.mbt"]
+                  },
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-01-11T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/page/2#1
+                type: url
+                title: Updates MoonBit - 🚀 2026 MoonBit December Hackathon is now open
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  ## 20251202 MoonBit Monthly Update Vol.06
+                  ## Version 0.6.33
+                  ## Language Update
+                  Code blocks marked only as
+                  mbt or moonbit will no longer be compiled. These code blocks need ...
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+              - url: https://www.moonbitlang.com/updates#ide-updates#4
+                type: url
+                title: Updates MoonBit - ] reaches the corresponding elements
+                snippet: |-
+                  ## 20260608 MoonBit v0.10.0 Release
+                  moonc version:v0.10.0+84519ca0a
+                  This update is for MoonBit 0.10, an important step before the official 1.0 release. We are continuing to refine the language, toolchain, and ecosystem experience, and are currently targeting MoonBit 1.0 for Q3. The final timeline may be adjusted based on testing progress and community feedback.
+                  }
+                  ...
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2026-02-08T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/2025/03/10/index#1
+                type: url
+                title: "2025-03-10 MoonBit"
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  # 2025-03-10
+                  ## Language Updates
+                  ### Pattern Guards
+                  Pattern guards can be specified by appendingif ... to a pattern. A branch with a pattern guard will only execute if the matched ...
+                  ## Build System Updates
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+                published_at: "2025-03-09T16:00:00+00:00"
+              - url: https://www.moonbitlang.com/updates/page/4#1
+                type: url
+                title: Updates MoonBit - 🚀 2026 MoonBit December Hackathon is now open
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  ## 2024-11-18
+                  ## Language Updates
+                  Example of abstract trait：
+                   punning takes the form of a suffix
+                  enum Foo {
+                  ## 2024-11-04
+                  ## 2024-10-21
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+              - url: https://www.moonbitlang.com/updates/page/7/#1
+                type: url
+                title: Updates MoonBit
+                snippet: |-
+                  🚀 2026 MoonBit December Hackathon is now open! Top individual prize of RMB 72,000 🎉
+                  ## weekly 2024-02-26
+                  ## MoonBit Update
+                  Now, you can debug MoonBit programs directly in your browser using devtools by visiting try.moonbitlang.com, without installing any software. The steps are ...
+                site_icon: https://cdn.deepseek.com/site-icons/moonbitlang.com
+                site_name: MoonBit
+              - url: https://assets.mooncakes.io/source/shop1111/frontierlab@0.13.1/TOOLCHAIN.md#1
+                type: url
+                title: Toolchain policy
+                snippet: |-
+                  # Toolchain policy
+                  FrontierLab requires MoonBit `moonc` 0.10.20 or newer. CI pins one fixed
+                  compiler and also watches the latest release:
+                  ```sh
+                  curl -fsSL https://cli.moonbitlang.com/install/unix.sh |
+                    bash -s -- "0.10.20+65efd5b93"
+                  On Windows, set the version before running the PowerShell installer:
+                  ## Why 0.10.20
+                site_icon: https://cdn.deepseek.com/site-icons/mooncakes.io
+                site_name: mooncakes.io
+              - url: https://www.opensourcedrop.com/tools/moonbitlang/core#1
+                type: url
+                title: core The Open Source Drop
+                snippet: |-
+                  ## The Lens
+                  By Erik Loyd, SaaS CEO and former COO/CFO of an AWS Premier Partner.
+                  Updated Nov 2026
+                  MoonBit is a young programming language that compiles to WebAssembly, JavaScript and native code, and this repo is its standard library:
+                  The language is still on 0.x releases (v0.10.19 shipped November 5), and the team's own target of 1.0 in Q3 2026 has come and gone.
+                site_icon: https://cdn.deepseek.com/site-icons/opensourcedrop.com
+                site_name: opensourcedrop.com
+                published_at: "2026-11-15T16:00:00+00:00"
+              - url: https://mcpfield.com/skills/moonbit-js-binding#1
+                type: url
+                title: moonbit-js-binding · Skills · MCP Field - M
+                snippet: |-
+                  根据 MoonBit v0.10.19（2026-11-05） 更新。
+                  随附项目已通过
+                  moonc v0.10.20+65efd5b93、Node 24 和
+                  moonbitlang/async 0.22.7 的验证。
+                  **数组迁移：**v0.10.19 宣布了下一版本的 JS
+                  经过验证的 v0.10.20 开发版编译器使用新布局；
+                site_icon: https://cdn.deepseek.com/site-icons/mcpfield.com
+                site_name: MCP Hub · MCP 服务 · MCP Field
+              - url: https://mcpfield.com/en/skills/moonbit-js-binding#1
+                type: url
+                title: moonbit-js-binding · Skills · MCP Field - M
+                snippet: |-
+                  ### MoonBit JS Binding Guide
+                  Updated for MoonBit v0.10.19 (2026-11-05).
+                  The bundled project passes with
+                  moonc v0.10.20+65efd5b93, Node 24, and
+                  moonbitlang/async 0.22.7. This is an external-runtime example;
+                  The checked v0.10.20 development compiler uses the new layout;...See the binding smoke project and release baseline.
+                site_icon: https://cdn.deepseek.com/site-icons/mcpfield.com
+                site_name: MCP Hub · MCP 服务 · MCP Field
+              - url: https://assets.mooncakes.io/source/0717lee/moonhostabi@0.6.1/docs/toolchain.md#1
+                type: url
+                title: Project-local MoonBit toolchain
+                snippet: |-
+                  # Project-local MoonBit toolchain
+                  $env:MOON_HOME = Join-Path (Get-Location) '.tools/moonbit-0.10.20'
+                  $env:PATH = "$env:MOON_HOME\bin;
+                  $env:MOONBIT_INSTALL_VERSION = '0.10.20+65efd5b93'
+                  Confirm that `moonc` reports `v0.10.20+65efd5b93`;
+                site_icon: https://cdn.deepseek.com/site-icons/mooncakes.io
+                site_name: mooncakes.io
+              - url: https://raw.githubusercontent.com/moonrockz/extism/refs/heads/main/README.md#1
+                type: url
+                title: moonrockz/extism
+                snippet: |-
+                  `moonrockz/extism` 0.3.1 requires MoonBit 0.10.20 or newer (`moonc v0.10.20+65efd5b93`,
+                  `#derive(...)` attribute of 0.10.20, and 0.10.18 ignores it. A project that stays on MoonBit 0.10.18
+                  keeps `moonrockz/extism` 0.1.1.
+                site_icon: https://cdn.deepseek.com/site-icons/githubusercontent.com
+                site_name: GitHub
+              - url: https://mooncakes.io/docs/I3eg1nner/mbtfuzz@0.1.0#1
+                type: url
+                title: I3eg1nner/mbtfuzz
+                snippet: |-
+                  Last updated
+                  MoonBit implementation of the fuzzing and analysis stack. It drives the same moonc binary as the Python reference and produces the same coverage/defect evidence. The Python implementation is archived on the python-reference branch;
+                  Recorded toolchain:
+                  moon 0.1.20261104 (940aa18 2026-11-04)
+                  moonc v0.10.20+65efd5b93 (2026-11-05)
+                site_icon: https://cdn.deepseek.com/site-icons/mooncakes.io
+                site_name: mooncakes.io
+                published_at: "2026-11-12T16:00:00+00:00"
+          status: completed
+      - thinking: |-
+          Important: MoonBit 1.0 RC stable compiler Nov 26 2026, targeting Feb 18 2027. This is recent and important.
+
+          Need official MoonBit 1.0 post. Open. Also Go 1.27 release notes. Also Go 1.27 blog release. Search.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/blog/moonbit-1-0-compiler-stable
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_18_4a9c110a9d544728965ebefc51505c8a
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-compiler-stable
+            title: Page Not Found | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-compiler-stable
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/doc/go1.27
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_19_1bf8a0acdd354b499509eac18445fccf
+          kind: deep_search
+          page:
+            url: https://go.dev/doc/go1.27
+            title: Go 1.27 Release Notes
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://go.dev/doc/go1.27
+            type: open_page
+          status: completed
+      - thinking: Need MoonBit 1.0 URL. Search result may have URL hidden. Open search result 0 with id maybe.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_20_ab642941add648649434cb265f7de0e5
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+            title: The MoonBit 1.0 Compiler Is Stable MoonBit
+            published_at: "2026-11-25T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc#1
+            type: open_page
+          status: completed
+      - thinking: Open full.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/blog/moonbit-1-0-rc
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_21_5d8891a206394f2280576e82941eda58
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc
+            title: The MoonBit 1.0 Compiler Is Stable | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/blog/moonbit-1-0-rc
+            type: open_page
+          status: completed
+      - thinking: Need perhaps MoonBit 0.10.x language changes. We have 0.10.0, 0.10.14, 0.10.19. But 0.10.9 perhaps loop deprecated. Need exact line. Search maybe official changelog. Open 0.10.9.
+      - tool_call: web_search
+        args:
+          url: https://www.moonbitlang.com/updates/2026/08/19/index
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_22_1f5557b4db0b49328afa9b5d12603791
+          kind: deep_search
+          page:
+            url: https://www.moonbitlang.com/updates/2026/08/19/index
+            title: 20260819 MoonBit v0.10.9 Release | MoonBit
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://www.moonbitlang.com/updates/2026/08/19/index
             type: open_page
           status: completed
       - thinking: |-
-          Now I have a good amount of information. I need to compare MoonBit and Go across language features, standard libraries, and toolchains. I'll structure the response with an introduction, then sections for each area, then a summary table, and a conclusion. I'll cite the sources.
+          Good.
 
-          For MoonBit language features:
-          - From result 1 (MoonBit 1.0 compiler stable blog): mentions sound type system, verifiable (moon prove), fast compilation, SIMD, value types. Also mentions "Agent code mode".
-          - From result 3 (v0.10.19 release): derive syntax migration, Int/UInt renamed to Int32/UInt32, floating-point semantics changes (compare, total_compare), extenum declarations, new byte regex literals (reb"..."), etc.
-          - From result 5 (v0.10.9 release): with-patterns require parentheses, bitstring patterns v128le, lexscan stable, errdefer syntax.
-          - From result 0 (v0.10.0 release): trait/impl syntax require fn keyword, polymorphic trait methods, for..in loops default updates, list comprehensions, string interpolation improvements.
-          - From result 0 search snippet: loop syntax deprecated, list comprehension, etc. But I'll use the official release notes.
+          Need more MoonBit official current docs/release notes for stdlib/toolchain. Could use monthly updates or 1.0 RC. Need compare recent developments. We can synthesize from official release notes and blog.
 
-          For Go language features:
-          - Go 1.26: new function with expression operand, self-referential generic types. (result 10, 14)
-          - Go 1.27: generic methods, struct literal keys any field selector, function type inference generalized. (result 12)
+          Need perhaps Go 1.27 official blog post. Search "Go 1.27 is released".
+      - tool_call: web_search
+        args:
+          type: search
+          queries:
+            - site:go.dev/blog "Go 1.27"
+            - site:go.dev/blog "new Go API for JSON"
+            - site:go.dev/blog "Goroutine Leak Profiles" 2026
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_23_5b3f4bb7ec5c4a79b25cb689b9358d92
+          kind: deep_search
+          type: web_search_call
+          action:
+            type: search
+            queries:
+              - site:go.dev/blog "Go 1.27"
+              - site:go.dev/blog "new Go API for JSON"
+              - site:go.dev/blog "Goroutine Leak Profiles" 2026
+            sources:
+              - url: https://go.dev/blog/go1.27?trk=public_post_reshare-text#1
+                type: url
+                title: Go 1.27 is released
+                snippet: |-
+                  # Go 1.27 is released
+                  Nicholas Husin, on behalf of the Go team
+                  19 August 2026
+                  You can find its binary archives and installers on the download page.
+                  Go 1.27 brings major enhancements across the language, toolchain, runtime, and standard library. Below are some of the key highlights.
+                  ## Language changes
+                  // Prior to Go 1.27, a separate method on Rand had to be added for each type
+                  ## Standard library additions
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-08-18T16:00:00+00:00"
+              - url: https://go.dev/blog/all#1
+                type: url
+                title: Blog Index - The Go Programming Language
+                snippet: |-
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  Michael Matloob
+                  Go 1.27 improves performance of small allocations using size-specialized allocation functions.
+                  Go 1.27 includes new goroutine leak profiles.
+                  Go 1.27 is released, 19 August 2026
+                  Go 1.27 adds generic methods, encoding/json/v2 package, uuid package, faster memory allocation, goroutine leak profiles, and more.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://go.dev/blog/?ref=madewithgolang.com
+                type: url
+                title: The Go Blog
+                snippet: |-
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  Better HTTP/1 connection reuse, 14 October 2026
+                  Nicholas Husin and Damien Neil
+                  Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.
+                  Go 1.27 introduces experimental arch-specific SIMD vector APIs
+                  Go 1.27 improves performance of small allocations using size-specialized allocation functions.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://go.dev/blog/all?hmsr=joyk.com#main-content#1
+                type: url
+                title: Blog Index - The Go Programming Language - The Go Blog
+                snippet: |-
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  Go 1.27 introduces experimental arch-specific SIMD vector APIs
+                  Go 1.27 includes new goroutine leak profiles.
+                  Generic Methods, 26 August 2026
+                  Go 1.27 is released, 19 August 2026
+                  Go 1.27 adds generic methods, encoding/json/v2 package, uuid package, faster memory allocation, goroutine leak profiles, and more.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-12-16T16:00:00+00:00"
+              - url: https://go.dev/blog/go-256ecc-pqc?via=dailydev#1
+                type: url
+                title: Go, 256-bit ECC, and Post-Quantum Cryptography
+                snippet: |-
+                  17 December 2026
+                  We recommend that developers update to Go 1.27.5 and Go 1.26.12 released on December 8, 2026. We encourage Go users to remain ready to update Go programs to the latest toolchains as they are released over the coming months.
+                  ## The Go Checksum Database
+                  From Go 1.26.12, Go 1.27.5, and Go 1.28,crypto/tls clients negotiating TLS
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-12-16T16:00:00+00:00"
+              - url: https://go.dev/blog/size-specialized-allocations?utm_source=faun.dev&utm_medium=weekly-newsletter&utm_campaign=softwareengineeringlinks-547#1
+                type: url
+                title: Size-Specialized Memory Allocation
+                snippet: |-
+                  # Size-Specialized Memory Allocation
+                  Go 1.27 includes faster memory allocation for allocations of 80 bytes or fewer. Allocations can be up to 20-30% faster, making allocation-heavy programs up to 1% faster. The Go runtime improves the performance of those allocations by adding specialized functions that are used to allocate certain sizes.
+                  Doing a bunch of benchmarks
+                  stopping at different size classes, we determined that stopping at 80 bytes was the sweet spot.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-09-15T16:00:00+00:00"
+              - url: https://go.dev/blog/generic-methods#1
+                type: url
+                title: Generic Methods
+                snippet: |-
+                  # Generic Methods
+                  Go 1.27 takes a different view and consequently adds generic methods to Go. In this post, we’ll explain this change of view and demonstrate some uses of this new feature.
+                  This is compact, expressive, and locally scoped.
+                  func main() {
+                      f := List[int].Map[int]
+                      fmt.Println(f(f(NewList(0, 2, 4), add(2)), divideBy(2))) // [1 2 3]
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-08-25T16:00:00+00:00"
+              - url: https://go.dev/blog/?creative=bannerBIG_progpaid#1
+                type: url
+                title: The Go Blog
+                snippet: |-
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  Better HTTP/1 connection reuse, 14 October 2026
+                  Go 1.27 includes a change to the HTTP client that can make programs sending many sequential HTTP/1 requests significantly faster.
+                  Arch-specific SIMD in Go, 2 October 2026
+                  Go 1.27 introduces experimental arch-specific SIMD vector APIs
+                  Platform-independent SIMD in Go, 24 September 2026
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-12-16T16:00:00+00:00"
+              - url: https://go.dev/blog/feeds/posts/default#1
+                type: url
+                title: The Go Blog
+                snippet: We recommend that developers update to Go 1.27.5 and Go 1.26.12 released on December 8, 2026. We encourage Go users to remain ready to update Go programs to the latest toolchains as they are released over the coming months.</p>... Go 1.27.5,...We took action to further protect connections with legacy peers while allowing you to easily apply stricter policies.</p>... Go 1.27.5,...To migrate,
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+              - url: https://go.dev/blog/jsonv2#1
+                type: url
+                title: A new Go API for JSON
+                snippet: |-
+                  We aim to provide a clear distinction between functionality that is purely concerned with encoding versus that of marshaling.
+                  The MarshalWrite
+                  and UnmarshalRead functions
+                  directly operate on an io.Writer or io.Reader,
+                  avoiding the need to temporarily construct an Encoder or Decoder
+                  just to write or read from such types.
+                  }
+                  - v2 reports an error when trying to serialize a time.Duration,
+                  which currently has no default representation,
+                  but provides options to let the caller decide.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-03T16:00:00+00:00"
+              - url: https://go.dev/blog/jsonv2-exp#1
+                type: url
+                title: A new experimental Go API for JSON
+                snippet: |-
+                  # A new experimental Go API for JSON
+                  9 September 2025
+                  ## Introducingencoding/json/v2
+                  The MarshalWrite
+                  and UnmarshalRead functions
+                  directly operate on an io.Writer or io.Reader,
+                  avoiding the need to temporarily construct an Encoder or Decoder
+                  just to write or read from such types.
+                  This allows options to be forwarded down the call stack, since options
+                  can be retrieved via the Options accessor method on the Encoder or Decoder.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2025-09-08T16:00:00+00:00"
+              - url: https://go.dev/blog/all#3
+                type: url
+                title: Blog Index - The Go Programming Language
+                snippet: |-
+                  A new Go API for JSON, 4 November 2026
+                  Michael Pratt, Joe Tsai, Daniel Martí, Johan Brandhorst-Satzkorn, Roger Peppe, Chris Hines, and Damien Neil
+                  Go 1.27 introduces new encoding/json/v2 and encoding/json/jsontext packages.
+                  JSON-RPC: a tale of interfaces, 27 April 2010
+                  How to use the net/rpc package's interfaces to create a JSON-RPC system.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-11-09T16:00:00+00:00"
+              - url: https://go.dev/blog/go1.25
+                type: url
+                title: Go 1.25 is released
+                snippet: |-
+                  # Go 1.25 is released
+                  Dmitri Shuralyov, on behalf of the Go team
+                  12 August 2025
+                  Notably, a new experimental garbage collector, and a new experimentalencoding/json/v2 package
+                  are available for you to try ahead of time and provide your feedback.
+                  Please refer to the Go 1.25 Release Notes for the complete list of additions, changes and improvements in Go 1.25.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2025-08-11T16:00:00+00:00"
+              - url: https://go.dev/blog/json#1
+                type: url
+                title: JSON and Go - The Go Programming Language
+                snippet: |-
+                  # JSON and Go
+                  Andrew Gerrand
+                  25 January 2011
+                  [Note, August 2026: Go 1.27 introduces a newencoding/json/v2 package.
+                  For an updated introduction to working with JSON in Go, see “Tutorial: Working with JSON.”]
+                  ## Introduction
+                  With the json package it’s a snap to read and write JSON data from your Go programs.
+                  ## Encoding
+                  var m FamilyMember
+                  err := json.Unmarshal(b, &m)
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2011-01-24T16:00:00+00:00"
+              - url: https://go.dev/blog/goroutine-leak-profiles#1
+                type: url
+                title: Goroutine Leak Profiles - The Go Blog
+                snippet: |-
+                  // Repeatedly trigger the leak
+                      for {
+                          items := []workItem{1, 2, 3, 4, 5, 6, 7, 8, 9, 10}
+                  _, err := processWorkItems(items)
+                          if err !
+                  Nevertheless, the garbage collector has some limitations that may lead it to miss leaks:
+                  .
+                  .          .
+                  func EarlyReturn(err error) {
+                      ch := make(chan any)
+                  // Create a worker goroutine.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-09-01T16:00:00+00:00"
+              - url: https://go.dev/blog/goroutine-leak-profiles#2
+                type: url
+                title: Goroutine Leak Profiles - // An unbuffered channel is used to coordinate
+                snippet: |-
+                  A goroutine leak profile for such a program would include the following:
+                  3     84:                   for item := range ch {
+                  .          .
+                  (pprof) list noCloseRange$
+                  92:   for _, item := range list {
+                  .
+                  goroutine leak profiles can nevertheless be used to implicitly monitor for off-chance
+                  violations without conservative workers <= 0 checks.
+                  8     18:   n.status <- c
+                  .          .
+                  35:   if i.resetChan == nil {
+                  .          .
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-09-01T16:00:00+00:00"
+              - url: https://go.dev/blog/goroutine-leak-profiles?trk=article-ssr-frontend-pulse_little-text-block#2
+                type: url
+                title: "Goroutine Leak Profiles - A variation of the Early return pattern above involves contexts and non-deterministic choice (select statements):"
+                snippet: |-
+                  3     84:                   for item := range ch {
+                  .          .
+                  .
+                  92:   for _, item := range list {
+                  .
+                  }
+                  type Gossip struct {
+                      mu     sync.Mutex
+                      closed bool
+                  8     18:   n.status <- c
+                  .          .
+                  34:   defer i.writeLock.Unlock()
+                  .          .     35:   if i.resetChan == nil {
+                  .          .
+                  .          .
+                  ### Example (Moby): Mutual blocking between channels and mutexes
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-09-01T16:00:00+00:00"
+              - url: https://go.dev/blog/go1.26#1
+                type: url
+                title: Go 1.26 is released
+                snippet: |-
+                  # Go 1.26 is released
+                  10 February 2026
+                  ## More improvements and changes
+                  Some of the additions in Go 1.26 are in an experimental stage and become exposed only when you explicitly opt in. Notably:
+                  An experimental
+                  goroutineleak profile
+                  in the runtime/pprof package that reports leaked goroutines.
+                  These experiments are all expected to be generally available in a future version of Go. We encourage you to try them out ahead of time.
+                site_icon: https://cdn.deepseek.com/site-icons/go.dev
+                site_name: The Go Programming Language
+                published_at: "2026-02-09T16:00:00+00:00"
+          status: completed
+      - thinking: |-
+          Could cite Go 1.27 release blog and 1.26 release blog. Need official original publications. Maybe enough.
 
-          For MoonBit standard library:
-          - From result 6: core library packages stable except async and archive; moonbitlang/core is standard library.
-          - From result 8: standard library updates: lexscan, lexbuf, async lexbuf, errdefer, etc. But that's more language/toolchain. Actually, result 8 mentions "Standard Library Updates" section but lines shown are language updates. I need to look deeper into result 8 or result 2.
-          - Result 2 (MoonBit standard library updates 2026) shows snippets: "moonbitlang/core/async will become default async runtime", "moonbitlang/x/time TZif support", "moonbitlang/core/path for basic file-path operations", etc. I'll cite those.
-          - Also result 2 mentions "core is experimental and under active development" (from mooncakes.io), but that might be older. The 1.0 blog says core library packages are stable.
+          Need MoonBit official 1.0 RC and release notes. Could also mention MoonBit 1.0 release targeted Feb 2027. User asks "recent developments" not necessarily compare release schedule. We can frame as of Dec 30 2026.
 
-          For Go standard library:
-          - Go 1.26: new packages crypto/hpke, crypto/mlkem/mlkemtest, testing/cryptotest. (result 3 search snippet)
-          - Go 1.27: encoding/json/v2, encoding/json/jsontext, uuid package (from result 12). Also crypto updates, SIMD packages. (result 3, 12)
-          - Go 1.27.5 and 1.26.12 security releases for post-quantum cryptography (result 3 search snippet).
+          Need maybe MoonBit 1.0 release? Search result says official announcement at IDEA conference Nov 24, but official blog says release candidate, target Feb 18 2027. There is discrepancy: Chinese search results mention "MoonBit 1.0 正式发布" but official blog says RC stable. We should prioritize official. It says "Today we're releasing MoonBit 1.0 release candidate" and target Feb 18 2027 full 1.0. But maybe IDEA conference announced 1.0? Need not overcomplicate; use official blog as authoritative.
 
-          For MoonBit toolchain:
-          - From result 9 (v0.10.0): new native backend, Wasm backend println replaced with WASI, moon add behavior changed, moon run --profile and moon test --profile.
-          - From result 6 (1.0 blog): moon fix tool, installation, etc.
-          - From result 8 (v0.10.9): moon fmt auto-migration, etc.
-          - From result 7 (v0.10.19): moon fmt for derive syntax migration.
+          Need inspect MoonBit core library recent additions and toolchain. 0.10.19 provides new core/async, path, compress, archive/zip, JSON moved. 0.10.14 QuickCheck, diff, lexbuf. 0.10.0 async watcher, raw_fd, Mutex. Good.
 
-          For Go toolchain:
-          - Go 1.26: go fix rewritten, go mod init default version change, removed cmd/doc. (result 14)
-          - Go 1.27: go fix new modernizers, go doc supports package@version, go mod tidy consolidates require blocks. (result 12)
-          - Also interactive refactoring in gopls (result 11).
+          Need compare across language features, standard libraries, toolchains. Could also mention Go 1.25 baseline? User says recent, could cover Go 1.26/1.27 and MoonBit 0.10.x/1.0 RC. Mention Go's compatibility promise vs MoonBit pre-1.0 migration churn. Need nuance.
 
-          I need to ensure I use official sources and link to original publications. I'll provide URLs.
+          Need maybe official Go 1.26 blog and 1.27 blog. Open.
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/go1.26
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_24_720571965fb641d4a467027294f8db3b
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://go.dev/blog/go1.26
+            type: open_page
+          status: failed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/go1.27
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_25_b841235f765b43b69a714f3f5914ff19
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/go1.27
+            title: Go 1.27 is released
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/go1.27
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/jsonv2
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_26_9df21a74e64d45f99ff88698a35a9a6b
+          kind: deep_search
+          type: web_search_call
+          error:
+            code: unavailable
+          action:
+            url: https://go.dev/blog/jsonv2
+            type: open_page
+          status: failed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/generic-methods
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_27_35d17b7571ff44898ce3d4fca20c2d12
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/generic-methods
+            title: Generic Methods
+            published_at: null
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/generic-methods
+            type: open_page
+          status: completed
+      - thinking: Go 1.26 blog URL maybe /blog/go1.26? error fetching maybe search id. Use search result open id 3 cursor 30.
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/go1.26#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_28_57c75dd6d3544143aa68c99d1f54281b
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/go1.26#1
+            title: Go 1.26 is released
+            published_at: "2026-02-09T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/go1.26#1
+            type: open_page
+          status: completed
+      - tool_call: web_search
+        args:
+          url: https://go.dev/blog/jsonv2#1
+          type: open_page
+      - hosted_tool_result: web_search
+        result:
+          id: srvtoolu_ds_29_7818728ae4674320a5cf11398419a9a3
+          kind: deep_search
+          page:
+            url: https://go.dev/blog/jsonv2#1
+            title: A new Go API for JSON
+            published_at: "2026-11-03T16:00:00+00:00"
+          type: web_search_call
+          action:
+            url: https://go.dev/blog/jsonv2#1
+            type: open_page
+          status: completed
+      - thinking: |-
+          We have enough Go.
 
-          I'll structure the comparison in a table or side-by-side format. The user asked "Compare recent developments... across language features, standard libraries, and toolchains". I'll do a comparative analysis.
+          Need maybe official MoonBit "moon fix" toolchain mention. 1.0 RC says moon fix applies compiler-suggested fixes. 0.10.19 says moon fmt migrations. Toolchain comparison: MoonBit release cadence monthly, breaking migrations automated, IDE/agent-focused; Go semiannual, compatibility promise, go fix modernizers, toolchain/runtime improvements. Need precise.
 
-          Let's craft the response with citations. I'll use the format 【source†Lx-Ly】.
+          Need compare language features:
+          MoonBit:
+          - 0.10.0: trait/impl syntax requires fn; polymorphic trait methods; for..in default state updates; list comprehensions; string interpolation compiles to StringBuilder; `<+` template write syntax; V128 type; removed old constructor syntax.
+          - 0.10.9: with-pattern explicit parens; bitstring v128le; lexscan stable; errdefer; defer/errdefer support raise/async; guard exhaustiveness; labelled blocks with break value; reserved word nocancel.
+          - 0.10.14: suberror `T::_` patterns; for..in destructuring; #non_exhaustive enums; pipeline async support; slicing clamped (safety); warnings.
+          - 0.10.19: derive syntax to attribute; Int/UInt renamed to Int32/UInt32; Float total_compare; extenum changes; byte regex `reb"..."`; declare let; JS Array layout upcoming breaking.
+          Could mention language is still pre-1.0 but compiler stable at RC. This is a lot. We can group by themes:
+          1) Control flow and error handling: errdefer, labelled block break values, defer supports raise/async; Go 1.26 new(expr), self-referential generics; Go 1.27 generic methods, generalized function type inference, field selectors in literals. Go adds generics expressiveness; MoonBit refines safety and ergonomics, removes legacy syntax.
+          2) Pattern matching/data: MoonBit non-exhaustive enums, suberror patterns, byte regex, v128 bitstring; Go doesn't have pattern matching but generic methods and struct literal field selectors.
+          3) Syntax cleanup/migrations: MoonBit deprecates loop, with-pattern parens, trait fn, Int->Int32, derive attributes; Go has compatibility promise and go fix.
 
-          I'll start with a brief overview, then sections for each area, then a summary table, and a conclusion.
+          Need stdlib:
+          MoonBit:
+          - Core: new `moonbitlang/core/async` (experimental, replacing external async), path, compress (deflate/gzip/zlib), archive/zip (ZIP/ZIP64), QuickCheck improvements, diff, lexbuf, JSON moved to core/json, percent-encoding, BigInt wide arithmetic, array cleanup/fill_unused.
+          - Ecosystem `moonbitlang/x`: crypto/jwt, bcrypt, Unicode consolidation.
+          - Async: cancellation semantics, mutex, fs watcher, fd leak checking, headers case-insensitive, reuse_port_lb.
+          Go:
+          - Go 1.26: crypto/hpke, crypto/mlkem/mlkemtest, testing/cryptotest; experimental simd/archsimd, runtime/secret; changes to bytes, crypto, etc.
+          - Go 1.27: encoding/json/v2 and jsontext (v1 backed by v2), crypto/mldsa (FIPS 204), uuid, portable simd and archsimd extensions, net/http/httptest.NewTestServer, compress/flate faster, bytes.CutLast.
+          Comparison: Go stdlib consolidates mature, security-critical primitives (PQC, JSON v2), MoonBit builds breadth and async-first core, with many packages still experimental/unstable. Go maintains backwards compatibility; MoonBit explicit experimental flags and core async API may still change.
 
-          Now, writing the final answer.
+          Toolchain:
+          MoonBit:
+          - New native backend (0.10.0; macOS Apple Silicon, later Linux/Windows), LLVM, C, Wasm, JS.
+          - moon fmt auto migrations; moon fix (1.0 RC); moon check generates `.mbti`; test parallelization; LSP default; debugging new native backend in VS Code; `.mbtx` script mode with permissions; package major versions; conditional imports; experimental package declarations; static library build; moon search/view/deprecate/tree; moonx Wasm execution; moon prove; moon testcli; monorepo? Build system open source, compilation speed.
+          - mooncakes.io registry ~36k packages, agent tooling (SeekMoon).
+          Go:
+          - go fix rewritten as modernizer engine (Go 1.26; more analyzers 1.27); go mod init lower go version; go doc package@version; go test stdversion vet; go mod tidy require block consolidation; response files; Green Tea GC default; faster cgo; stack allocation; size-specialized malloc; goroutine leak profile GA.
+          - Toolchain focuses on compatibility, performance, diagnostics.
+          Comparison: MoonBit pre-1.0 toolchain prioritizes migrations, multi-backend, AI/agent workflows, package registry; Go mature, compatibility-oriented, optimization and diagnostics.
+
+          Need maybe Go 1.27 release notes include standard library "uuid" etc. Good.
+
+          Need perhaps mention MoonBit build system official blog for speed? 1.0 RC links build design. Could cite. But user asked recent developments; enough.
+
+          Need official source links in final. We need link original publications, not search pages. We can embed URLs. Since final answer should cite official sources. We can use inline links. We can mention release notes/blog.
+
+          Need maybe date caveat. As of 2026-12-30. Note Go 1.27.5/1.26.12 released Dec 8 2026 security fixes; not necessary. Could mention Go's latest patch releases as security context? Maybe relevant toolchain. Search result says Go 1.27.5 and 1.26.12. But we might not need. User asked recent developments across features, stdlib, toolchain. We can mention patch cadence but not crucial.
+
+          Need compare more systematically perhaps table. Desired oververbosity 5, answer moderate. Could structure:
+
+          **Scope**
+          - MoonBit: 0.10.x line through v0.10.19 (Nov 5), 1.0 RC (Nov 26) compiler stable, full 1.0 targeted Feb 18 2027.
+          - Go: 1.26 (Feb 10 2026), 1.27 (Aug 19 2026), current patch line 1.27.x.
+
+          Then table columns MoonBit vs Go for each area, with official links in cells. Then "What comparison shows" 3-4 bullets.
+
+          Need be accurate about MoonBit v0.10.19 release date: Nov 5 2026. 1.0 RC Nov 26. Go 1.27 Aug 19. Good.
+
+          Need maybe mention MoonBit 0.10.20 in Nov 2026, but official release notes not found. v0.10.19 release page likely latest official notes; 1.0 RC is latest official publication. We can say "0.10.x notes through v0.10.19 (Nov 5) plus 1.0 RC". But MoonBit 1.0 RC likely includes later 0.10.20 changes? We don't have official 0.10.20 notes. Better not assert. Say "representative recent official notes" rather than exhaustive.
+
+          Need language features details:
+          MoonBit:
+          - `errdefer` and defer/errdefer support raise/async; labelled block break values; guard exhaustiveness; `with` pattern parens; `lexscan` stable, streaming lexbuf; `#non_exhaustive`; `T::_` suberror patterns; byte regex; `declare let`; numeric naming Int32/UInt32 with Int/UInt aliases; float total_compare; derive migration. That's a lot. We can group:
+            - Error/control-flow safety: errdefer, defer/errdefer raising/async, labelled block break value, guard exhaustiveness.
+            - Data/pattern: #non_exhaustive enums, suberror type patterns, byte regex, for..in destructuring, V128 bit patterns.
+            - Syntax/stability: trait/impl `fn` required, derive attributes, Int→Int32, old struct constructors removed, `loop` deprecation? Wait loop deprecation from search line 6 but not in release notes opened. Need verify official. Search result 0 line 6 says "loop 语法已被废弃" maybe from a page. Could mention deprecated `loop` only if official source. Search result 0 is moonbitlang.cn dynamic maybe latest. Let's open? Maybe official dynamic page. But perhaps not necessary.
+            - JS Array layout future breaking; this is language/runtime feature.
+
+          Go:
+          - 1.26: `new(expr)`; self-referential type constraints; Green Tea GC default (runtime not language, but perhaps toolchain/runtime).
+          - 1.27: generic methods; keyed struct literals with promoted fields; generalized function type inference.
+          - Go 1.25 had no language changes. Recent Go is incremental, compatibility-preserving.
+          - Go 1.27 generic methods are concrete methods only, not interface methods.
+
+          Stdlib:
+          MoonBit:
+          - core async consolidation (experimental); path, compress/zip; QuickCheck/diff/lexbuf; JSON in core/json; x/crypto jwt/bcrypt; async cancellation/HTTP headers/fs watcher/Mutex; BigInt wide arithmetic, array cleanup.
+          Go:
+          - 1.26 crypto/hpke, crypto/mlkem test, testing/cryptotest; experimental simd/archsimd, runtime/secret.
+          - 1.27 json/v2 + jsontext, crypto/mldsa, uuid, simd and archsimd, httptest.NewTestServer, bytes.CutLast, flate speed.
+          - Emphasis: Go standard library is expanding into PQC/JSON/SIMD while preserving v1 compatibility; MoonBit is filling foundational packages and async runtime, but some core packages are explicitly unstable.
+
+          Toolchain:
+          MoonBit:
+          - New native backend (0.10.0) and static library build (0.10.19), debugging.
+          - Migrations via moon fmt and moon fix.
+          - `.mbti` generation; parallel tests; LSP; .mbtx permissioned scripts; major-version module paths; conditional imports; experimental packages.
+          - package registry search/view/deprecate/tree; moonx; moon prove; testcli.
+          - 1.0 RC compiler stable; target Feb 18 2027.
+          Go:
+          - go fix rewritten (1.26) and expanded (1.27); go mod init lower version; go doc package@version; go test stdversion vet; go mod tidy consolidation; response files; go tool trace localhost.
+          - runtime/performance: Green Tea GC default (1.26), faster cgo, stack allocation, size-specialized malloc (1.27), goroutine leak profiles GA (1.27).
+          - Compatibility promise, no forced migrations.
+
+          Need perhaps official Go 1.26 release notes and blog links; Go 1.27 release notes and blog links. MoonBit release notes 0.10.0, 0.10.9, 0.10.14, 0.10.19, 1.0 RC. Maybe also MoonBit docs. Link original publications.
+
+          Need answer "Compare recent developments ... using official sources and linking to original publications." We should link each claim. Maybe table with sources. Need avoid unsupported claims. Let's ensure MoonBit claims are in opened sources. 0.10.14 and 0.10.19 opened. 0.10.9 opened. 0.10.0 opened. 1.0 RC opened. Good.
+
+          Need maybe mention MoonBit 1.0 RC core library status: "core packages stable except core/async and core/archive". Good.
+
+          Potential issue: Go 1.27 release date from release notes says August 2026, blog 19 August. Good.
+          Go 1.26 release date Feb 10 2026. Good.
+
+          Need mention Go 1.27.5/1.26.12 Dec 8 security releases? Maybe toolchain patch. Could mention current patch lines but not central. We could say "Both projects are also shipping fixes: Go's Dec 8, 2026 patch releases (1.27.5/1.26.12) were prompted by post-quantum crypto guidance" but that's security, not needed. Actually Go blog Dec 17 says update to 1.27.5 and 1.26.12. But user asks recent developments, maybe standard library crypto. But may complicate.
+
+          Need perhaps compare release cadence and stability:
+          - MoonBit: monthly 0.10.x, compiler stable RC, core stable target Feb 2027. Pre-1.0 means breaking changes with migration tooling. Go: semiannual major releases, 1.x compatibility promise. This is key comparison.
+          - MoonBit is targeting agentic coding, multi-backend; Go is mature, incremental.
+
+          Need maybe mention Go's "Go 1 promise" in contrast to MoonBit's pre-1.0 churn. Official Go 1.27 notes says maintains Go 1 compatibility. MoonBit 1.0 RC says compiler stable but core async/archive may still change. This directly informs adoption risk.
+
+          Need perhaps mention MoonBit's native backend status: 0.10.0 says new native backend can be tried with env var, macOS Apple Silicon only; Linux/Windows gradually. 0.10.19 says static libraries with Native backend, debugging new native backend in VS Code. But by 1.0 RC, two tier-1 backends Native and Wasm. Could say native backend moved from experimental opt-in to production path; static library output and CodeLLDB debugging added. Need exact: 0.10.0 "new MoonBit native backend has been released and can be tried with MOONBIT_NEW_NATIVE=1; currently macOS Apple Silicon only; Linux/Windows gradually." 0.10.19 "Build static libraries with Native backend; output .a or .lib". It doesn't explicitly say native is default. Docs search result says v0.10.4 debug builds use new native backend by default on macOS Apple Silicon, release C. But official docs source not opened. We can avoid strong claim: "added an opt-in new native backend (0.10.0) and extended it to static-library builds/debugging (0.10.19)". Good.
+
+          Need standard library Go 1.26 "three new packages crypto/hpke, crypto/mlkem/mlkemtest, testing/cryptotest" from blog. Go 1.26 release notes also says crypto/hpke includes PQ hybrid KEMs, simd experimental, runtime/secret experimental, goroutineleak profile. Good.
+          Go 1.27 stdlib "crypto/mldsa, uuid, simd, simd/archsimd, json/v2, jsontext, httptest.NewTestServer, bytes.CutLast, compress/flate speed". Good.
+
+          Need perhaps mention Go 1.27 `encoding/json` v1 now backed by v2 and backward compatibility. This is a notable stdlib development. Good.
+
+          Need MoonBit stdlib details from 0.10.19:
+          - New core/async includes all functionality of moonbitlang/async; will become default async runtime; experimental.
+          - path utilities, compress and archive/zip.
+          - Json type moved to core/json.
+          - x/time TZif.
+          - 0.10.14 QuickCheck, diff, lexbuf, percent encoding.
+          - 0.10.0 async 0.19.2 fs watcher, RawFdStream, Mutex, FD leak checking.
+          Need be concise.
+
+          Need perhaps mention MoonBit core "immut/array removed; use immut/vector" maybe not necessary.
+          Need mention MoonBit `moonbitlang/x` jwt/bcrypt crypto. Good.
+
+          Need maybe official MoonBit 0.10.19 release notes in Chinese or English? URL is English `.com/updates`. Lines show English. Good.
+
+          Need maybe cite MoonBit 1.0 RC URL exactly `https://www.moonbitlang.com/blog/moonbit-1-0-rc`. Good.
+
+          Need answer style:
+          "Below I treat 'recent' as the MoonBit 0.10.x series and 1.0 RC (through Nov 26, 2026) and Go 1.26/1.27 (Feb/Aug 2026)."
+
+          Then maybe table:
+
+          | Area | MoonBit | Go |
+          | Language | ... | ... |
+          | Stdlib | ... | ... |
+          | Toolchain | ... | ... |
+
+          But table cells with long text and citations may be unwieldy. Could do sections with subsections and a summary table. Desired oververbosity 5. Maybe:
+
+          1. Release posture
+          2. Language features (bullets MoonBit / Go)
+          3. Standard library (bullets)
+          4. Toolchain (bullets)
+          5. Comparison takeaways (table)
+
+          Need include links inline. Let's draft with concise but substantive paragraphs.
+
+          Let's ensure no unsupported claims:
+          - MoonBit monthly updates: search result shows 2026 releases monthly-ish. We can say "0.10.x series, with official notes for 0.10.0, 0.10.9, 0.10.14, 0.10.19" and 1.0 RC. Avoid "monthly" if not explicit.
+          - MoonBit 1.0 RC: "compiler stable and will receive only bug fixes through full 1.0; target Feb 18, 2027; core stable except core/async and core/archive." Good.
+          - Go 1.26 and 1.27: official.
+          - Go 1.27 patch? Not necessary.
+
+          Let's think if there are other recent MoonBit official publications worth linking: "The MoonBit 1.0 Compiler Is Stable" is a blog, not release notes. Good.
+          Maybe MoonBit v0.10.0 release says "targeting MoonBit 1.0 for Q3" but later delayed. We don't need roadmap.
+          Maybe MoonBit "moon fix" in 1.0 RC. Good.
+          Maybe MoonBit language "loop deprecated" official? We can skip to avoid uncertain source.
+          Maybe MoonBit "V128 type" is experimental built-in, relevant language feature. Mention.
+          Maybe Go 1.26 "Green Tea GC default" is runtime/toolchain, not language. Put under toolchain/runtime.
+          Maybe Go 1.27 "generic methods" is the flagship language feature. Good.
+
+          Need compare language features in a way that highlights differences:
+          - Go adds generics expressiveness within compatibility constraints; MoonBit adds control-flow/error-handling safety and pattern matching, and is willing to make breaking syntax changes.
+          - Go's language changes are small and additive; MoonBit's are more rapid and migration-heavy.
+
+          Standard library:
+          - Go expands mature cryptographic and data-format primitives (PQC, JSON v2, SIMD, UUID) with compatibility.
+          - MoonBit expands core breadth (async, compression, archives, path, testing, lexing) and consolidates external async into core, but signals instability in async/archive.
+
+          Toolchain:
+          - Go focuses on modernization, diagnostics, runtime performance, compatibility.
+          - MoonBit focuses on multi-backend native toolchain, migrations, package registry, agent-oriented scripting/sandboxing, IDE integration.
+
+          Need maybe mention "supply chain safety" MoonBit macros run in WebAssembly, permissioned `.mbtx` scripts. This is toolchain/language ecosystem. Could mention in toolchain: `.mbtx` scripts with permission declarations (fs/process/env) for sandboxing AI-generated scripts. This is interesting and official from 0.10.19. Good.
+          Go has no equivalent, but has module checksum database. Not directly comparable. Could mention MoonBit's agent sandboxing is a differentiator. But avoid overclaiming.
+
+          Need maybe mention "MoonBit compiler written in MoonBit?" Self-hosting? Search results mention Fastcc built with AI, not language compiler. Don't claim.
+
+          Need perhaps include a "Bottom line" with adoption implications:
+          - MoonBit: high velocity, good fit for early adopters/agents/multi-backend, but pre-1.0 API churn and async/core instability.
+          - Go: conservative, predictable, strong for production, with larger incremental gains in generics, JSON, PQC, runtime/tooling.
+
+          Need official source links. Let's collect:
+          MoonBit:
+          1. v0.10.0: https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release
+          2. v0.10.9: https://www.moonbitlang.com/updates/2026/08/19/index
+          3. v0.10.14: https://www.moonbitlang.com/updates/2026/09/21/index
+          4. v0.10.19: https://www.moonbitlang.com/updates/2026/11/05/index
+          5. 1.0 RC: https://www.moonbitlang.com/blog/moonbit-1-0-rc
+          Go:
+          6. Go 1.26 release notes: https://go.dev/doc/go1.26
+          7. Go 1.26 blog: https://go.dev/blog/go1.26
+          8. Go 1.27 release notes: https://go.dev/doc/go1.27
+          9. Go 1.27 blog: https://go.dev/blog/go1.27
+          10. JSON v2 blog: https://go.dev/blog/jsonv2
+          11. Generic methods blog: https://go.dev/blog/generic-methods
+          Maybe Go 1.26 go fix blog: https://go.dev/blog/gofix
+          Maybe Go 1.27 goroutine leak blog: https://go.dev/blog/goroutineleakprofile? Search result URL not shown. Could skip.
+          Maybe Go 1.27 size-specialized malloc blog: https://go.dev/blog/size-specialized-malloc? We don't need.
+
+          Need maybe use links to official release notes more than blog. Blog posts are original publications too. Good.
+
+          Need ensure links are original publications, not mirrors. All official.
+
+          Potential issue: MoonBit `.com` vs `.cn` duplicate. Use `.com` English URLs. v0.10.9 `.com/updates/2026/08/19/index`; search result used `.cn` but `.com` likely works and opened. Good.
+
+          Need maybe mention MoonBit v0.10.19 is "20261105" and 1.0 RC Nov 26. Fine.
+
+          Let's think about date format and user's current date. Today 2026-12-30. The answer can say "as of Dec 30, 2026." Good.
+
+          Need maybe mention Go 1.27.5 and 1.26.12 released Dec 8 2026? Could add in release posture: "Go's current patch levels are 1.27.5 and 1.26.12 (Dec 8, 2026), reflecting its security-patch cadence." But source? Go blog Dec 17 says update to 1.27.5 and 1.26.12. Could link. Is this useful? Maybe not, but shows recent. However, user asks language features/stdlib/toolchain, not security patches. Skip.
+
+          Need maybe mention Go 1.27's new `simd` and `archsimd` experimental, and MoonBit's V128 built-in + SIMD. This is a nice cross-comparison: both are investing in SIMD, but MoonBit has built-in V128 (0.10.0) and Go has experimental portable/arch-specific SIMD packages (1.26/1.27). Good.
+
+          Need maybe mention MoonBit has native/Wasm/JS/C/LLVM backends, Go has broad architecture support but no JS/Wasm GC backend? Go supports wasm but not JS. Not necessary.
+
+          Need perhaps mention MoonBit's `moon prove` formal verification experimental; Go doesn't have built-in formal verification. Could mention in toolchain differentiator, but maybe extra. 1.0 RC mentions experimental moon prove. This is interesting. But user asked compare; can mention "MoonBit also exposes experimental `moon prove` contracts, which Go's official toolchain does not." Need be careful: Go has no official formal verification command, true. But may be too much detail. Could include one line.
+
+          Need perhaps mention MoonBit's compile speed and build system design. 1.0 RC says designed for fast compilation. Go compile speed also a strength. Not necessary.
+
+          Need maybe compare standard library maturity:
+          - Go's stdlib has long-term compatibility and now PQC. MoonBit's core is approaching stability, but async/archive still experimental. This is key.
+          - Go's new `encoding/json/v2` is stable and v1 backed by v2, preserving behavior. MoonBit's core JSON moved to `core/json`, with API changes (`ToJson::to_json(a)` instead of method). This shows different compatibility approaches. Nice specific comparison! 0.10.19 says "Json type and ToJson trait moved to core/json. Some built-in types no longer support a.to_json(); use ToJson::to_json(a) or Json(a)." Go 1.27 keeps v1 behavior while backing it with v2. Could mention this as illustrative.
+          - Similarly Go adds crypto/mldsa while MoonBit adds jwt/bcrypt in x. Different maturity.
+
+          Need maybe compare language migration:
+          - MoonBit: trait/impl syntax now requires `fn`, derive syntax migration, Int→Int32, old struct constructors removed; formatter auto-migrates. Go: `go fix` modernizers, but no breaking changes.
+          This is a strong comparison.
+
+          Need maybe mention Go 1.26 `go mod init` defaults to lower Go version, encouraging compatibility. MoonBit uses major-version module paths and pre-1.0 unsupported v1.0 packages. Interesting but perhaps too niche.
+
+          Let's structure final:
+
+          ```
+          As of 2026-12-30, “recent” means MoonBit 0.10.x through v0.10.19 (5 Nov) and the 1.0 RC (26 Nov), versus Go 1.26 (10 Feb) and 1.27 (19 Aug).
+
+          ## 1. Release posture
+          MoonBit... Go...
+
+          ## 2. Language features
+          **MoonBit — safety/control-flow and syntax cleanup**
+          - errdefer...
+          - labelled blocks...
+          - pattern matching...
+          - syntax migrations...
+          - V128...
+
+          **Go — incremental generics and initialization**
+          - 1.26 new(expr), self-referential constraints...
+          - 1.27 generic methods, keyed literals, inference...
+          - compatibility...
+
+          **Read-across:** ...
+
+          ## 3. Standard libraries
+          **MoonBit**
+          ...
+          **Go**
+          ...
+          **Read-across:** ...
+
+          ## 4. Toolchains
+          **MoonBit**
+          ...
+          **Go**
+          ...
+          **Read-across:** ...
+
+          ## 5. Bottom line
+          Table maybe.
+
+          ```
+
+          Need citations. Use markdown links inline. We can link multiple claims to same source. Example:
+          "MoonBit added `errdefer`, made `defer`/`errdefer` support `raise` and `async`, and added labelled blocks whose `break` can carry a value [v0.10.9 release notes](...)." Good.
+          "Go 1.26 added `new(expr)` and self-referential type constraints [Go 1.26 release notes](...)." Good.
+
+          Need maybe cite 0.10.19 for core/async etc.
+
+          Need not use footnote numbers. Use inline links. The final answer may have many links; that's desired.
+
+          Need maybe table for bottom line:
+
+          | Dimension | MoonBit | Go |
+          |---|---|---|
+          | Change model | pre-1.0, rapid, breaking with migration tools | semiannual, additive, Go 1 compatibility |
+          | Language | control-flow safety, pattern matching, syntax cleanup | generics expressiveness, initialization, inference |
+          | Stdlib | broad async/core expansion; async/archive still unstable | PQC, JSON v2, SIMD, UUID; compatibility-preserving |
+          | Toolchain | native backend, migrations, agent/sandbox, registry | go fix, diagnostics, GC/memory optimizations |
+
+          Need ensure table sources? The sections already cite. Table can be summary.
+
+          Need perhaps mention official MoonBit 1.0 RC is not full 1.0 release. Say "MoonBit 1.0 RC (compiler stable; full 1.0 targeted Feb 18, 2027)." This avoids misrepresenting. Good.
+
+          Potential issue: MoonBit release notes 0.10.19 line 156 says "New moonbitlang/core/async package... in future will become default async runtime, moonbitlang/async gradually deprecated." Good.
+          Potential issue: Go 1.27 release notes says "Go 1.27 now supports generic methods" but methods of interfaces may not declare type parameters. Good.
+
+          Need maybe mention "Go 1.26 no language changes? No, it has two." Good.
+
+          Need maybe mention Go 1.25 had no language changes, but recent scope is 1.26/1.27. Could mention "after a quiet 1.25 language release" but not necessary. Maybe useful context: Go 1.25 (Aug 2025) had no language changes; then 1.26/1.27 added. But user asks recent, and current date 2026. Could say "Go's recent language work is incremental: 1.26 and 1.27 each add a small set of features." Good.
+
+          Need maybe mention MoonBit "loop syntax deprecated" from search result. Could verify official source. Search result 0 says "loop 语法已被废弃" from moonbitlang.cn dynamic page. But not sure exact release. 0.10.14 says `var` warnings, not loop. 0.10.9 says labelled blocks. Maybe loop deprecation occurred earlier. We can skip.
+
+          Need maybe mention MoonBit "moon fmt" auto-migrates code and "moon fix" applies compiler fixes. Good.
+
+          Need maybe mention MoonBit "compiler stable and only bug fixes through 1.0" while still core async/archive may change. This is important nuance: compiler stable, not entire platform. Good.
+
+          Need maybe mention Go's standard library backwards compatibility "v1 API will continue to be supported and users are not required to migrate" for JSON. This contrasts with MoonBit's JSON API movement. Good.
+
+          Let's draft detailed final with citations. Need be careful with line references? The final answer doesn't need line citations, just links. But "using official sources and linking to original publications" means inline links suffice. We can include source list at end for readability. Maybe both inline links and a "Primary sources" list. This helps. The user asked linking, so inline links plus source list.
+
+          Need avoid overlong. Desired oververbosity 5. Maybe ~1200-1700 words. Let's aim concise but comprehensive, around 1400 words.
+
+          Let's formulate.
+
+          Potential nuance: Go 1.27 "encoding/json/v2" is stable generally available, but release notes says "The v1 API will continue to be supported and users are not required to migrate." Good. MoonBit core/json move in 0.10.19 says "Some built-in types no longer support calls in the form a.to_json(). Use ToJson::to_json(a) or Json(a) instead." This is a breaking API change. Nice contrast.
+
+          Potential nuance: MoonBit `moonbitlang/core/async` is experimental and APIs evolving, while `moonbitlang/async` 0.22.7+ can coexist. This is an explicit migration path. Good.
+
+          Potential nuance: Go's `crypto/mldsa` in 1.27 and `crypto/hpke` in 1.26 show PQC push. MoonBit's crypto is in `moonbitlang/x` (jwt, bcrypt) not core. This suggests Go stdlib more security-heavy; MoonBit still building out. But be fair: MoonBit is young. Mention "different maturity, not a quality judgment."
+
+          Potential nuance: MoonBit's native backend and V128; Go's SIMD experimental packages. Both investing in low-level performance. Good.
+
+          Potential nuance: MoonBit's package registry nearly 36,000 packages and agent tooling. This is ecosystem not toolchain, but relevant. Mention in toolchain/ecosystem.
+
+          Need maybe mention "MoonBit has `moon prove` experimental formal verification; Go does not." This is a differentiator, but perhaps less central. Could include one sentence under toolchain.
+
+          Need maybe mention "Go's Green Tea GC" as runtime not toolchain. Put under "toolchain/runtime." Good.
+
+          Let's write.
+
+          Check citations:
+          - MoonBit 0.10.0 link: `https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release`
+          - 0.10.9: `https://www.moonbitlang.com/updates/2026/08/19/index`
+          - 0.10.14: `https://www.moonbitlang.com/updates/2026/09/21/index`
+          - 0.10.19: `https://www.moonbitlang.com/updates/2026/11/05/index`
+          - 1.0 RC: `https://www.moonbitlang.com/blog/moonbit-1-0-rc`
+          - Go 1.26 notes: `https://go.dev/doc/go1.26`
+          - Go 1.26 blog: `https://go.dev/blog/go1.26`
+          - Go 1.27 notes: `https://go.dev/doc/go1.27`
+          - Go 1.27 blog: `https://go.dev/blog/go1.27`
+          - Go JSON blog: `https://go.dev/blog/jsonv2`
+          - Go generic methods: `https://go.dev/blog/generic-methods`
+
+          Need maybe cite Go 1.27 release notes for `go test` stdversion vet, `go doc` etc. Good.
+
+          Need maybe cite MoonBit 0.10.19 for static libraries, `.mbti`, parallel tests, etc. Good.
+
+          Let's produce final with sections and table. Use "MoonBit" and "Go" clearly. Avoid saying "official" too much. Provide "Primary sources" at end.
+
+          Need maybe mention "as of 2026-12-30" explicitly. Good.
+
+          Let's write final.
       - text: |-
-          The recent evolution of MoonBit and Go reflects two very different stages of language maturity. MoonBit, having just stabilized its compiler with a 1.0 release candidate, is rapidly adding expressive features and refining its tooling. Go, now in its 1.27 release cycle, is delivering highly anticipated features like generic methods while continuing its disciplined, compatibility-focused evolution. Below is a comparison of their developments across language features, standard libraries, and toolchains, based on official publications from 2026.
+          As of **2026-12-30**, “recent” means:
 
-          ### 🧬 Language Features
+          - **MoonBit:** the `0.10.x` release series through **v0.10.19** (5 Nov 2026), plus the **1.0 release candidate** (26 Nov 2026). The compiler is now stable, but full 1.0 is targeted for **18 Feb 2027**.
+          - **Go:** **Go 1.26** (10 Feb 2026) and **Go 1.27** (19 Aug 2026), with Go’s usual six-month cadence and Go 1 compatibility promise.
 
-          #### MoonBit: Rapidly Maturing Expressiveness
-          MoonBit’s recent releases focus on making the language more ergonomic, expressive, and suitable for systems programming.
-          *   **Syntactic & Type System Refinements**: The language introduced `errdefer` for robust error-path resource cleanup, stabilized `lexscan` for streaming lexing, and added byte-level regex literals (`reb"..."`) for efficient binary data matching. It also refined floating-point comparison semantics with explicit `total_compare` methods for handling NaN.
-          *   **Generics & Polymorphism**: Trait methods now support their own type parameters, enabling more powerful polymorphic abstractions.
-          *   **Safety & Verification**: The compiler is described as stable, with a sound type system that eliminates runtime type errors. An experimental `moon prove` command allows developers to formally prove properties of their code, such as ensuring a binary search returns the correct index.
-          *   **Performance-Oriented Features**: MoonBit provides built-in SIMD support, value types, and an emphasis on fast compilation and competitive runtime performance (e.g., in zlib benchmarks).
+          The two projects are at very different maturity stages: MoonBit is still pre-1.0 and moving quickly with migration-heavy releases, while Go is adding features conservatively within a long compatibility guarantee.
 
-          #### Go: Incremental, High-Impact Additions
-          Go’s language changes are fewer in number but highly significant, addressing long-standing community requests while maintaining the Go 1 compatibility promise.
-          *   **Generic Methods (Go 1.27)**: A major addition allowing methods to have their own type parameters, reducing boilerplate for functions that operate on various types (e.g., a generic `N` method on `math/rand/v2.Rand`).
-          *   **Expression-Based `new` (Go 1.26)**: The built-in `new` function now accepts an expression to specify the initial value, simplifying code like `ptr := new(int64(300))`.
-          *   **Self-Referential Generic Types (Go 1.26)**: Generic types can now refer to themselves in their type parameter lists, enabling more complex recursive type constraints.
-          *   **Enhanced Struct Literals & Type Inference (Go 1.27)**: Struct literals can use any valid field selector as a key, and function type inference is generalized to all assignment contexts, reducing the need for explicit type arguments.
+          ---
 
-          ### 📚 Standard Libraries
+          ## 1. Language features
 
-          #### MoonBit: Stabilizing the Core and Expanding Domains
-          MoonBit’s standard library (`moonbitlang/core`) is approaching stability alongside the compiler.
-          *   **Core Stability**: Most packages in `moonbitlang/core` are now stable, with the exception of the newer `async` and `archive` packages, which may still receive minor refinements before the full 1.0 release.
-          *   **Async Runtime**: The `moonbitlang/core/async` package is positioned to become the default asynchronous runtime, with the older `moonbitlang/async` being phased out.
-          *   **New & Improved Packages**: Recent updates include enhanced time-zone (`TZif`) support in `moonbitlang/x/time` and a new `moonbitlang/core/path` package for file-path operations. The `lexbuf` package has been optimized for streaming and infinite data sources.
+          ### MoonBit: control-flow safety, pattern matching, and pre-1.0 syntax cleanup
 
-          #### Go: Targeted Additions for Modern Workloads
-          Go’s standard library continues to grow thoughtfully, adding packages that address contemporary needs.
-          *   **JSON Overhaul (Go 1.27)**: The new `encoding/json/v2` and `encoding/json/jsontext` packages provide high-level, configurable JSON processing and low-level streaming, with the existing `encoding/json` now backed by the v2 implementation for better performance.
-          *   **New Utility Packages**: Go 1.27 adds a `uuid` package. Go 1.26 introduced `crypto/hpke`, `crypto/mlkem/mlkemtest`, and `testing/cryptotest`.
-          *   **SIMD Support**: Experimental `simd/archsimd` and platform-agnostic SIMD APIs were introduced, with architecture support expanding from `amd64` to `arm64` and `wasm` in Go 1.27.
-          *   **Security Updates**: The Go team issued urgent recommendations to update to Go 1.27.5 and 1.26.12 (released December 2026) to address post-quantum cryptography advisories.
+          MoonBit’s recent language work is less about adding a single flagship feature and more about tightening error handling, control flow, pattern matching, and cleaning up syntax before 1.0.
 
-          ### 🛠️ Toolchains
+          - **Error handling and control flow.** MoonBit added `errdefer`, made `defer` and `errdefer` support `raise` and `async`, and added **labelled blocks** where `break` can carry a value out of the block. It also made `guard` perform exhaustiveness checking, with `guard!` retaining panic-on-no-match semantics. See the [MoonBit v0.10.9 release notes](https://www.moonbitlang.com/updates/2026/08/19/index).
+          - **Pattern matching and data handling.** Recent releases added `#non_exhaustive` enums, suberror type patterns such as `T::_`, `for..in` destructuring, byte regex literals (`reb"..."`), and `v128le` bitstring patterns. See the [v0.10.9](https://www.moonbitlang.com/updates/2026/08/19/index), [v0.10.14](https://www.moonbitlang.com/updates/2026/09/21/index), and [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index) notes.
+          - **Syntax migration before 1.0.** Trait and `impl` definitions now require the `fn` keyword; derive syntax moved from `derive(...)` to attributes; `Int`/`UInt` were renamed to `Int32`/`UInt32` with old names kept as aliases; the old struct-constructor syntax was removed. MoonBit provides `moon fmt` migrations for much of this, and the 1.0 RC points users to `moon fix`. See [v0.10.0](https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release), [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index), and [the 1.0 RC announcement](https://www.moonbitlang.com/blog/moonbit-1-0-rc).
+          - **SIMD and low-level data.** MoonBit introduced an experimental built-in `V128` type in v0.10.0, with WASM and native lowering. This is part of MoonBit’s pitch that it offers high-level ergonomics plus value types and SIMD. See [v0.10.0](https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release) and [the 1.0 RC post](https://www.moonbitlang.com/blog/moonbit-1-0-rc).
 
-          #### MoonBit: Building a Cohesive, Fast Developer Experience
-          MoonBit’s toolchain is designed for speed and is tightly integrated with the language’s goals, including support for AI-assisted coding.
-          *   **Compiler & Backends**: The compiler is stable, with tier-1 backends for Native and Wasm, plus a JS backend optimized for browsers. A new native backend was introduced in v0.10.0.
-          *   **Automated Migration**: The `moon fmt` tool can automatically migrate code for many language changes, such as the new derive syntax and renamed integer types. The `moon fix` tool applies compiler-suggested fixes.
-          *   **New Commands**: Experimental profiling support was added via `moon run --profile` and `moon test --profile`. The `moon add` command’s behavior was refined to be less aggressive with version updates.
+          The trade-off is clear: MoonBit is willing to make breaking syntax changes before 1.0 and supplies automated migration tools. That is very different from Go’s model.
 
-          #### Go: Modernizing and Streamlining
-          Go’s toolchain updates focus on automating code modernization and improving the developer workflow.
-          *   **Revamped `go fix`**: Go 1.26 completely rewrote `go fix` as a collection of “modernizers” built on the Go analysis framework, and Go 1.27 added more analyzers (e.g., `atomictypes`, `embedlit`).
-          *   **Command Improvements**: `go doc` now supports `package@version` queries, and `go mod tidy` automatically consolidates `require` blocks. The `go mod init` default version was adjusted to encourage module compatibility.
-          *   **Editor & IDE Support**: The `gopls` language server gained interactive refactoring capabilities, bringing dynamic, multi-step refactorings into editors.
+          ### Go: incremental generics and initialization improvements
 
-          ### 💎 Summary Comparison
+          Go’s recent language changes are smaller, additive, and compatibility-preserving.
 
-          | Dimension | MoonBit (Recent Developments) | Go (Recent Developments) |
-          | :--- | :--- | :--- |
-          | **Language Features** | `errdefer`, byte regex (`reb"..."`), polymorphic trait methods, `total_compare` for NaN, formal verification (`moon prove`) | Generic methods (1.27), expression-based `new` (1.26), self-referential generics (1.26), generalized type inference (1.27) |
-          | **Standard Library** | Core packages stabilizing; `async` becoming default; new `path` and improved `time` packages | `encoding/json/v2`, `uuid` package (1.27); `crypto/hpke` (1.26); experimental SIMD APIs |
-          | **Toolchain** | Stable compiler; `moon fmt` auto-migration; `moon fix`; profiling commands; new native backend | Revamped `go fix` with modernizers; `go doc` version queries; `gopls` interactive refactoring; `go mod tidy` consolidation |
+          - **Go 1.26** added:
+            - `new(expr)`, allowing the built-in `new` to take an initialization expression, useful for optional pointer fields in serialization.
+            - Self-referential generic type constraints, e.g. `type Adder[A Adder[A]] interface { Add(A) A }`.
+            See the [Go 1.26 release notes](https://go.dev/doc/go1.26) and [release announcement](https://go.dev/blog/go1.26).
+          - **Go 1.27** added:
+            - **Generic methods** on concrete types, e.g. `func (r *Rand) N[Int intType](n Int) Int`.
+            - Struct literal keys that can be any valid field selector, including promoted fields.
+            - Generalized function type inference in assignment, conversion, composite-literal, and channel-send contexts.
+            See the [Go 1.27 release notes](https://go.dev/doc/go1.27), [release announcement](https://go.dev/blog/go1.27), and the [“Generic Methods” blog post](https://go.dev/blog/generic-methods).
 
-          ### 💡 Conclusion
+          Go still does **not** allow generic interface methods, and the Go 1.27 generic-methods post explains the implementation reasons. Overall, Go’s language changes improve generics ergonomics and initialization but remain deliberately narrow.
 
-          MoonBit is in an **accelerated maturation phase**, rapidly filling out its language features (especially around expressiveness and safety) and stabilizing its core ecosystem. Its toolchain is built for speed and tight integration, aiming to offer a modern, high-performance alternative with a cohesive developer experience.
+          **Comparison:** MoonBit is improving control-flow safety, pattern matching, and low-level data features while cleaning up pre-1.0 syntax. Go is steadily extending generics and type inference, but only in ways that preserve the existing language and compatibility promise.
 
-          Go is in a **phase of thoughtful enhancement**, delivering high-value features that the community has long requested (like generic methods) while rigorously maintaining its backward-compatibility promise. Its toolchain improvements focus on automating the adoption of these new features and streamlining the module ecosystem.
+          ---
 
-          In short, MoonBit is building a feature-rich, modern language platform from the ground up, while Go is carefully evolving a proven, stable platform to meet new challenges.
+          ## 2. Standard libraries
 
-          I hope this comparison provides a clear picture of their recent trajectories. If you'd like to dive deeper into any specific area, feel free to ask.
+          ### MoonBit: building breadth and an async-first core
+
+          MoonBit’s standard-library work is expansive and still stabilizing.
+
+          - **Async as a core concern.** A new `moonbitlang/core/async` package was introduced in v0.10.19. It includes the functionality of the external `moonbitlang/async` package, with subpackages such as `core/async/http`. The plan is for `core/async` to become the default async runtime and for `moonbitlang/async` to be gradually deprecated. However, `core/async` is explicitly experimental and its APIs are still evolving. See [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index).
+          - **New core packages.** Recent releases added:
+            - `core/path` for file-path operations.
+            - `core/compress` for DEFLATE, gzip, and zlib.
+            - `core/archive/zip` for ZIP and ZIP64.
+            - `core/diff` with Myers and Patience diff algorithms.
+            - `core/lexbuf` for `StringScanner`, `Lexbuf`, and `AsyncLexbuf`.
+            - Improvements to QuickCheck, including unbiased generation, BigInt generators, and `derive(Shrink)`.
+            See [v0.10.9](https://www.moonbitlang.com/updates/2026/08/19/index), [v0.10.14](https://www.moonbitlang.com/updates/2026/09/21/index), and [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index).
+          - **JSON API churn.** The `Json` type and `ToJson` trait moved to `moonbitlang/core/json`; some built-in types no longer support `a.to_json()` and must use `ToJson::to_json(a)` or `Json(a)`. This is a concrete example of pre-1.0 API movement. See [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index).
+          - **Ecosystem cryptography.** `moonbitlang/x` gained `jwt` support for HS256 and a `bcrypt` package; Unicode implementations were consolidated. See [v0.10.14](https://www.moonbitlang.com/updates/2026/09/21/index).
+
+          The 1.0 RC says core library packages are stable **except** `core/async` and `core/archive`, which may still receive minor API refinements. That is an important caveat for adopters. See [the 1.0 RC post](https://www.moonbitlang.com/blog/moonbit-1-0-rc).
+
+          ### Go: security, JSON v2, SIMD, and compatibility-preserving expansion
+
+          Go’s standard-library changes are concentrated in security-critical primitives, data formats, and performance.
+
+          - **Go 1.26** added:
+            - `crypto/hpke` for Hybrid Public Key Encryption, including post-quantum hybrid KEMs.
+            - `testing/cryptotest` and `crypto/mlkem/mlkemtest`.
+            - Experimental `simd/archsimd` for architecture-specific SIMD.
+            - Experimental `runtime/secret` for erasing secret-bearing temporaries.
+            See the [Go 1.26 release notes](https://go.dev/doc/go1.26) and [release announcement](https://go.dev/blog/go1.26).
+          - **Go 1.27** added:
+            - `encoding/json/v2` and `encoding/json/jsontext`, with stricter defaults, streaming support, and variadic options. The existing `encoding/json` v1 package is now backed by the v2 implementation while preserving v1 behavior; users are not required to migrate.
+            - `crypto/mldsa` implementing FIPS 204 ML-DSA post-quantum signatures, integrated with `crypto/x509` and `crypto/tls`.
+            - A new `uuid` package.
+            - A portable experimental `simd` package, plus expanded `simd/archsimd` support.
+            - `net/http/httptest.NewTestServer`, `bytes.CutLast`, and faster `compress/flate`.
+            See the [Go 1.27 release notes](https://go.dev/doc/go1.27) and the detailed [“A new Go API for JSON” post](https://go.dev/blog/jsonv2).
+
+          **Comparison:** Go’s standard library is expanding into post-quantum cryptography, JSON v2, UUID, and SIMD while keeping old APIs working. MoonBit is filling in foundational packages—async, compression, archives, paths, testing, lexing—but several important packages, especially async and archive, are still explicitly unstable. Go is optimizing mature APIs; MoonBit is still establishing its API surface.
+
+          ---
+
+          ## 3. Toolchains
+
+          ### MoonBit: multi-backend native tooling, migrations, and agent-oriented workflows
+
+          MoonBit’s toolchain work is closely tied to its pre-1.0 transition and its multi-backend strategy.
+
+          - **Native backend progress.** v0.10.0 introduced an opt-in new native backend, initially macOS Apple Silicon, with Linux and Windows planned. v0.10.19 added static-library output with the native backend (`.a` or `.lib`) and VS Code debugging for the new native backend. See [v0.10.0](https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release) and [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index).
+          - **Migration and code-quality tooling.** `moon fmt` performs syntax migrations; `moon check` now generates `.mbti` interface summaries automatically; `moon fix` applies compiler-suggested fixes; doc-comment tests and parallel test execution were improved. See [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index) and [the 1.0 RC post](https://www.moonbitlang.com/blog/moonbit-1-0-rc).
+          - **Packaging and scripts.** MoonBit added:
+            - Major-version module paths such as `owner/library/v{n}`.
+            - Conditional imports via `#cfg`.
+            - Experimental package declarations.
+            - Permissioned `.mbtx` scripts with runtime-enforced file, process, and environment restrictions.
+            - `moon search`, `moon view`, `moon deprecate`, and `moon tree`.
+            See [v0.10.19](https://www.moonbitlang.com/updates/2026/11/05/index).
+          - **Agent and verification tooling.** The 1.0 RC highlights an experimental `moon prove` command for code contracts, a sandboxed code-agent workflow, and a package registry with nearly 36,000 packages. See [the 1.0 RC post](https://www.moonbitlang.com/blog/moonbit-1-0-rc).
+
+          MoonBit’s toolchain is unusually focused on automated migration, multi-backend delivery, and agent/sandbox use cases. That is a differentiator, but it also reflects the project’s pre-1.0 need to move APIs quickly.
+
+          ### Go: modernization, diagnostics, and runtime performance
+
+          Go’s toolchain work is about making large existing codebases easier to modernize and making the runtime faster.
+
+          - **`go fix` as the modernization engine.** Go 1.26 completely rewrote `go fix` around the Go analysis framework and added dozens of modernizers plus a source-level inliner driven by `//go:fix inline`. Go 1.27 added more modernizers, including `atomictypes`, `embedlit`, `slicesbackward`, and `unsafefuncs`. See the [Go 1.26 release notes](https://go.dev/doc/go1.26), [Go 1.26 announcement](https://go.dev/blog/go1.26), and [Go 1.27 release notes](https://go.dev/doc/go1.27).
+          - **Module and documentation tooling.** Go 1.26 made `go mod init` default to a lower Go version to encourage compatibility. Go 1.27 added `go doc package@version`, made `go test` run the `stdversion` vet check by default, and made `go mod tidy` consolidate duplicate `require` blocks. See [Go 1.26 notes](https://go.dev/doc/go1.26) and [Go 1.27 notes](https://go.dev/doc/go1.27).
+          - **Runtime and performance.** Go 1.26 enabled the Green Tea garbage collector by default, reduced cgo call overhead by roughly 30%, and increased stack allocation of slice backing stores. Go 1.27 added size-specialized allocation for objects under 80 bytes and made the goroutine-leak profile generally available. See the [Go 1.26 release notes](https://go.dev/doc/go1.26) and [Go 1.27 release notes](https://go.dev/doc/go1.27).
+
+          **Comparison:** MoonBit is building a multi-backend toolchain with first-class migration commands, sandboxed scripting, and agent-oriented workflows. Go is investing in compatibility-safe modernization, better diagnostics, and runtime performance. Go’s tooling assumes a stable language and large existing codebases; MoonBit’s assumes rapid pre-1.0 evolution and multiple compilation targets.
+
+          ---
+
+          ## Bottom line
+
+          | Dimension | MoonBit | Go |
+          |---|---|---|
+          | **Change model** | Pre-1.0, rapid, breaking changes with `moon fmt`/`moon fix` migrations | Six-month releases, additive changes, Go 1 compatibility promise |
+          | **Language focus** | Error handling, control flow, pattern matching, syntax cleanup, SIMD/value types | Generics expressiveness, initialization, type inference, struct literals |
+          | **Standard library** | Broad async/core expansion; async and archive still unstable | PQC crypto, JSON v2, UUID, SIMD; old APIs preserved |
+          | **Toolchain** | Native backend, multi-backend builds, migrations, agent/sandbox tooling, registry | `go fix`, diagnostics, module tooling, GC and allocation performance |
+
+          MoonBit is the more dynamic and faster-moving of the two, with notable work in error-handling ergonomics, async infrastructure, multi-backend native compilation, and agent-oriented tooling. Go is much more conservative, but its recent releases deliver meaningful generics improvements, a major JSON overhaul, post-quantum cryptography, and runtime/toolchain performance work without breaking existing programs.
+
+          ---
+
+          ### Primary official sources
+
+          **MoonBit**
+          - [MoonBit v0.10.0 Release](https://www.moonbitlang.com/updates/2026/06/08/moonbit-0-10-0-release)
+          - [MoonBit v0.10.9 Release](https://www.moonbitlang.com/updates/2026/08/19/index)
+          - [MoonBit v0.10.14 Release](https://www.moonbitlang.com/updates/2026/09/21/index)
+          - [MoonBit v0.10.19 Release](https://www.moonbitlang.com/updates/2026/11/05/index)
+          - [The MoonBit 1.0 Compiler Is Stable](https://www.moonbitlang.com/blog/moonbit-1-0-rc)
+
+          **Go**
+          - [Go 1.26 Release Notes](https://go.dev/doc/go1.26)
+          - [Go 1.26 is released](https://go.dev/blog/go1.26)
+          - [Go 1.27 Release Notes](https://go.dev/doc/go1.27)
+          - [Go 1.27 is released](https://go.dev/blog/go1.27)
+          - [A new Go API for JSON](https://go.dev/blog/jsonv2)
+          - [Generic Methods](https://go.dev/blog/generic-methods)
 

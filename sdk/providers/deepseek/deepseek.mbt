@@ -12,15 +12,6 @@ fn deepseek_base_url() -> String {
 }
 
 ///|
-/// Marks an attempt failure the retry loop may absorb: the SSE idle timeout
-/// and retryable HTTP statuses (429, 5xx). Carries the already-formatted
-/// public failure message so an exhausted budget re-raises the same text a
-/// non-retrying call would have produced; the type never escapes.
-priv suberror RetryableApiError {
-  RetryableApiError(String)
-}
-
-///|
 /// Total attempts for the provider-level retry window (connection through the
 /// first SSE event): 1 initial attempt + 2 retries.
 const RETRY_ATTEMPTS : Int32 = 3
@@ -51,17 +42,28 @@ fn retryable_status(code : Int32) -> Bool {
 /// seam exists this field likely moves to per-request options.
 struct DeepSeekProvider {
   api_key : String
+  base_url : String
 }
 
 ///|
+/// Creates a DeepSeek provider.
+/// - `api_key`: bearer token for the provider.
+/// - `base_url`: optional endpoint override; when absent the constructor
+///   resolves `DEEPSEEK_BASE_URL` and then the public DeepSeek API.
 pub fn DeepSeekProvider::DeepSeekProvider(
   api_key~ : String,
+  base_url? : String,
 ) -> DeepSeekProvider {
-  { api_key, }
+  let base_url = match base_url {
+    Some(url) if !url.trim().is_empty() =>
+      url.trim().trim_end(chars="/").to_owned()
+    _ => deepseek_base_url()
+  }
+  { api_key, base_url, }
 }
 
 ///|
-pub impl LLMProvider for DeepSeekProvider with fn new_llm(
+pub impl @providers.LLMProvider for DeepSeekProvider with fn new_llm(
   self,
   model_id,
   thinking~ : String = "high",
@@ -74,11 +76,12 @@ pub impl LLMProvider for DeepSeekProvider with fn new_llm(
       "deepseek-v4-flash" | "deepseek-flash" => true
       _ => false
     },
+    base_url=self.base_url,
   )
 }
 
 ///|
-pub extend DeepSeekProvider with LLMProvider::{new_llm}
+pub extend DeepSeekProvider with @providers.LLMProvider::{new_llm}
 
 ///|
 struct DeepSeekResponsesAPILLM {
@@ -90,16 +93,22 @@ struct DeepSeekResponsesAPILLM {
   /// transcript's image blocks are downgraded to placeholder text before
   /// encoding (see `transform_messages`).
   supports_images : Bool
+  base_url : String
 }
 
 ///|
+/// Creates a DeepSeek Responses LLM with an explicit endpoint.
+/// - `base_url`: endpoint base URL; the LLM never reads environment variables.
+///   Use `DeepSeekProvider` when `DEEPSEEK_BASE_URL` resolution is wanted.
 pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(
   api_key : String,
   model_id~ : String = "deepseek-v4-flash",
   thinking~ : String = "high",
   supports_images~ : Bool = false,
+  base_url~ : String,
 ) -> DeepSeekResponsesAPILLM {
-  { api_key, model_id, thinking, supports_images, }
+  let base_url = base_url.trim().trim_end(chars="/").to_owned()
+  { api_key, model_id, thinking, supports_images, base_url, }
 }
 
 ///|
@@ -124,7 +133,7 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
   context : @agent_loop.Context,
   sink~ : async (@agent_loop.GenerationEvent) -> Unit,
 ) -> @agent_loop.GenerationMessage {
-  let input = encode_responses_input(
+  let input = @providers.encode_responses_input(
     context,
     supports_images=self.supports_images,
     provider="deepseek",
@@ -225,7 +234,7 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
     fatal_error=error => produced || error is Failure::Failure(_),
     () => {
       // Each attempt is a fresh request and a fresh SSE stream.
-      let client = @http.post_stream("\{deepseek_base_url()}/v1/responses", headers={
+      let client = @http.post_stream("\{self.base_url}/v1/responses", headers={
         "Content-Type": "application/json",
         "Authorization": "Bearer \{self.api_key}",
         "Accept-Encoding": "identity", // disable gzip for streaming
@@ -237,11 +246,11 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
         let detail = client.text.read_all() catch { _ => "" }
         let message = "DeepSeek API error \{resp.code}: \{detail}"
         if retryable_status(resp.code) {
-          raise RetryableApiError(message)
+          raise @providers.RetryableApiError(message)
         }
         fail(message)
       }
-      read_responses_sse_stream(
+      @providers.read_responses_sse_stream(
         client,
         sink=attempt_sink,
         api="openai-responses",
@@ -253,7 +262,7 @@ pub impl @agent_loop.LLM for DeepSeekResponsesAPILLM with fn generate(
   ) catch {
     // Budget exhausted (or bailed): surface the same message a non-retrying
     // call would have produced, via plain failure so the marker never escapes.
-    RetryableApiError(message) => fail(message)
+    @providers.RetryableApiError(message) => fail(message)
     error => raise error
   }
 }
