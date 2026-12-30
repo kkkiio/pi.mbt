@@ -268,6 +268,7 @@ test "from_messages renders hosted web search and web fetch calls" {
             "title": "Example Domain",
             "page": {
               "published_at": "2026-11-04T16:00:00+00:00",
+              "time": "12:34:56",
               "links": [],
               "next": null,
             },
@@ -323,6 +324,7 @@ test "from_messages renders hosted web search and web fetch calls" {
       #|          url: https://example.com
       #|          page:
       #|            next: null
+      #|            time: "12:34:56"
       #|            links: []
       #|            published_at: "2026-11-04T16:00:00+00:00"
       #|          title: Example Domain
@@ -629,4 +631,61 @@ test "snapshot preserves trailing newlines and quotes YAML-resolved schema keys"
       }
     None => fail("missing user message\n\{yaml}")
   }
+}
+
+///|
+test "structured tool arguments preserve YAML-like strings and nested arrays" {
+  let snapshot = @trajectory_snapshot.Snapshot::new(messages=[
+    Assistant({
+      content: [
+        ToolCall(
+          {
+            id: "schedule",
+            name: "schedule",
+            arguments: {
+              "rows": [
+                ["12:34:56", "on", "off", "yes", "no", true, false, null, 2],
+                [{ "start": "01:02", "end": "03:04" }, {}, []],
+              ],
+            },
+            provider_executed: false,
+          },
+          signature=null,
+        ),
+      ],
+      api: "openai-responses",
+      provider: "deepseek",
+      model: "deepseek-v4-flash",
+      stop_reason: ToolUse,
+      error_message: None,
+      usage: None,
+      timestamp: 1,
+    }),
+  ])
+  inspect(
+    snapshot.to_yaml(),
+    content=(
+      #|messages:
+      #|  - assistant:
+      #|      - tool_call: schedule
+      #|        args:
+      #|          rows:
+      #|            -
+      #|              - "12:34:56"
+      #|              - "on"
+      #|              - "off"
+      #|              - "yes"
+      #|              - "no"
+      #|              - true
+      #|              - false
+      #|              - null
+      #|              - 2
+      #|            -
+      #|              - end: "03:04"
+      #|                start: "01:02"
+      #|              - {}
+      #|              - []
+      #|
+    ),
+  )
 }

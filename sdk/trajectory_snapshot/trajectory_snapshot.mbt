@@ -541,7 +541,7 @@ fn is_yaml_non_string_scalar(value : String) -> Bool {
     | "~") {
     return true
   }
-  if value =~ re"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}" {
+  if value =~ re"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}" || value =~ re"^[0-9][0-9_]*:" {
     return true
   }
   if value.has_prefix("+") || value.has_prefix("0x") || value.has_prefix("0o") {
