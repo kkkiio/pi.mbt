@@ -435,10 +435,10 @@ fn parse_legacy_hosted_call(
       Json::empty_object()
     }
     [
-      ToolCall({ id, name, arguments, provider_executed: true, }, signature={
-        "type": "web_search_call",
-        "id": id,
-      }),
+      ToolCall(
+        { id, name, arguments, provider_executed: true, },
+        signature=null,
+      ),
       HostedToolResult({ tool_call_id: id, tool_name: name, result: signature, }),
     ]
   } else {

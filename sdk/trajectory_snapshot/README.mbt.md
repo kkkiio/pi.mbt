@@ -9,6 +9,7 @@ Raw session journals and message structs contain volatile or noisy fields—time
 - **Deterministic**: Omits timestamps, IDs, signatures, and usage metadata so snapshots stay stable across runs.
 - **Model-facing context**: Shows the assembled `system_prompt`, the `tools` exposed to the model (`kind: function` with name/description/parameters and `kind: hosted`), and the conversation `messages` in order.
 - **Readable multi-line blocks**: Renders markdown replies, `thinking` traces, `codemode` JavaScript source (`code: |-`), and tool outputs as literal YAML blocks instead of escaped JSON strings.
+- **Structured tool data**: Tool arguments and hosted results render as native YAML values, including nested objects and arrays.
 - **Codemode-aware**: Extracts `codemode` `{ "code": "..." }` arguments into a `code` block and summarizes nested sandbox tool calls (`name(args) -> status`) under `calls:`.
 - **Journal-aware**: `Snapshot::from_entries` automatically applies `ContextEdit` omissions (such as discarded auto-retry turns) before rendering.
 - **Compact**: Collapses plain single-block assistant replies to `- assistant: ...` and replaces inline image payloads with `![image](<mime_type>)`.
@@ -41,7 +42,8 @@ test "agent trajectory snapshot" {
       #|
       #|  - assistant:
       #|      - tool_call: bash
-      #|        args: {"command":"exit 2"}
+      #|        args:
+      #|          command: exit 2
       #|
       #|  - tool_result: bash
       #|    is_error: true

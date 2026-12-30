@@ -341,13 +341,14 @@ fn merge_terminal_output(
       continue
     }
     let content_index = content.search_by(block => {
-      let signature = match block {
+      match block {
+        ToolCall(call, ..) if call.provider_executed => call.id == id
         Text(_, signature~)
         | Thinking(_, signature~)
-        | ToolCall(_, signature~) => signature
-        HostedToolResult(_) => null
+        | ToolCall(_, signature~) =>
+          signature is { "id": String(block_id), .. } && block_id == id
+        HostedToolResult(_) => false
       }
-      signature is { "id": String(block_id), .. } && block_id == id
     })
     match content_index {
       Some(position) => {
