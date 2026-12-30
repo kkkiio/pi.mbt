@@ -221,7 +221,8 @@ test "from_entries respects context_edit and surfaces tool_result is_error and a
       #|
       #|  - assistant:
       #|      - tool_call: bash
-      #|        args: {"command":"exit 2"}
+      #|        args:
+      #|          command: exit 2
       #|
       #|  - tool_result: bash
       #|    is_error: true
@@ -255,7 +256,7 @@ test "from_messages renders hosted web search and web fetch calls" {
             arguments: { "type": "open_page", "url": "https://example.com" },
             provider_executed: true,
           },
-          signature={ "type": "web_search_call", "id": "srvtoolu_rl_1" },
+          signature=null,
         ),
         @agent_loop.GenerationMessageContent::HostedToolResult({
           tool_call_id: "srvtoolu_rl_1",
@@ -265,6 +266,11 @@ test "from_messages renders hosted web search and web fetch calls" {
             "status": "completed",
             "url": "https://example.com",
             "title": "Example Domain",
+            "page": {
+              "published_at": "2026-11-04T16:00:00+00:00",
+              "links": [],
+              "next": null,
+            },
           },
         }),
         @agent_loop.GenerationMessageContent::ToolCall(
@@ -274,7 +280,7 @@ test "from_messages renders hosted web search and web fetch calls" {
             arguments: { "type": "search", "queries": ["example.com"] },
             provider_executed: true,
           },
-          signature={ "type": "web_search_call", "id": "ws_1" },
+          signature=null,
         ),
         @agent_loop.GenerationMessageContent::HostedToolResult({
           tool_call_id: "ws_1",
@@ -308,15 +314,33 @@ test "from_messages renders hosted web search and web fetch calls" {
       #|
       #|  - assistant:
       #|      - tool_call: web_fetch
-      #|        args: {"type":"open_page","url":"https://example.com"}
+      #|        args:
+      #|          url: https://example.com
+      #|          type: open_page
       #|      - hosted_tool_result: web_fetch
-      #|        result: |-
-      #|          {"id":"srvtoolu_rl_1","status":"completed","url":"https://example.com","title":"Example Domain"}
+      #|        result:
+      #|          id: srvtoolu_rl_1
+      #|          url: https://example.com
+      #|          page:
+      #|            next: null
+      #|            links: []
+      #|            published_at: "2026-11-04T16:00:00+00:00"
+      #|          title: Example Domain
+      #|          status: completed
       #|      - tool_call: web_search
-      #|        args: {"type":"search","queries":["example.com"]}
+      #|        args:
+      #|          type: search
+      #|          queries:
+      #|            - example.com
       #|      - hosted_tool_result: web_search
-      #|        result: |-
-      #|          {"id":"ws_1","status":"failed","error_code":"unavailable","action":{"type":"search","queries":["example.com"]}}
+      #|        result:
+      #|          id: ws_1
+      #|          action:
+      #|            type: search
+      #|            queries:
+      #|              - example.com
+      #|          status: failed
+      #|          error_code: unavailable
       #|      - text: The example.com domain is reserved for documentation.
       #|
     ),
