@@ -1,8 +1,7 @@
 ///|
 /// Decode a hosted `web_search_call` item into its tool call. `kind ==
 /// "read_link"` marks URL reading (`web_fetch`); everything else is search
-/// activity (`web_search`). `arguments` is the item's `action` payload,
-/// kept opaque.
+/// activity (`web_search`). Search sources belong only to the result.
 ///
 /// - `item`: one `web_search_call` output item.
 /// - Returns: the hosted call, or `None` when the item has no `id` to key
@@ -15,6 +14,8 @@ fn decode_hosted_call(item : Json) -> @agent_loop.ToolCall? {
   }
   let name = if kind == "read_link" { "web_fetch" } else { "web_search" }
   let arguments : Json = match item {
+    { "action": Object(fields), .. } if fields.contains("sources") =>
+      Json::object(fields.filter((key, _) => key != "sources"))
     { "action": action, .. } => action
     _ => Json::empty_object()
   }

@@ -164,10 +164,68 @@ async test "late hosted done does not corrupt concurrent text slots" {
   ])
   guard reply.content
     is [
-      ToolCall({ id: "ws_late_0", name: "web_search", .. }, ..),
+      ToolCall({ id: "ws_late_0", name: "web_search", arguments, .. }, ..),
       HostedToolResult({ tool_call_id: "ws_late_0", .. }),
       Text("hi", ..),
     ] else {
     fail("expected the hosted pair followed by the intact text block")
   }
+  assert_eq(arguments, { "type": "search", "queries": ["late"] })
+}
+
+///|
+async test "search sources stay on results even without streamed calls" {
+  let response =
+    #|event: response.output_item.done
+    #|data: {"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"done","status":"completed","action":{"type":"search","queries":["Go"],"sources":[{"url":"https://go.dev/"}]}}}
+    #|
+    #|event: response.completed
+    #|data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"web_search_call","id":"terminal","status":"completed","action":{"type":"search","queries":["MoonBit"],"sources":[{"url":"https://www.moonbitlang.com/"}]}}]}}
+    #|
+  let calls : Array[Json] = []
+  let results : Array[Json] = []
+  let reply = @providers.read_responses_sse_stream(
+    @io.MemoryReader::MemoryReader(async fn(w) {
+      w.write(@utf8.encode(response))
+    }),
+    sink=event => {
+      match event {
+        HostedToolExecutionStart(tool_call~, ..)
+        | ToolCallEnd(tool_call~, ..) => calls.push(tool_call.arguments)
+        HostedToolExecutionEnd(result~, ..) => results.push(result.result)
+        _ => ()
+      }
+    },
+    api="openai-responses",
+    provider="deepseek",
+    model="deepseek-v4-flash",
+  )
+  let args : Json = { "type": "search", "queries": ["Go"] }
+  assert_eq(calls, [args, args])
+  guard reply.content
+    is [
+      ToolCall(done, ..),
+      HostedToolResult(first),
+      ToolCall(terminal, ..),
+      HostedToolResult(second),
+    ] else {
+    fail("expected both search pairs")
+  }
+  assert_eq(done.arguments, args)
+  assert_eq(terminal.arguments, { "type": "search", "queries": ["MoonBit"] })
+  assert_eq(results, [first.result])
+  assert_true(
+    first.result
+    is { "action": { "sources": [{ "url": "https://go.dev/", .. }], .. }, .. },
+  )
+  assert_true(
+    second.result
+    is {
+      "action": {
+        "sources": [{ "url": "https://www.moonbitlang.com/", .. }],
+        ..
+      },
+      ..
+    },
+  )
 }
