@@ -296,9 +296,13 @@ fn handle_notification(
 }
 
 ///|
-/// Serves one ACP v2 agent connection over this process's stdio.
-pub async fn serve(spec : AgentSpec) -> Unit {
-  let transport = stdio_transport()
+/// Serves one ACP v2 agent connection over transport, or over this process's
+/// stdio when transport is omitted. A supplied transport is owned by the caller.
+pub async fn serve(spec : AgentSpec, transport? : &@jsonrpc.Transport) -> Unit {
+  let transport = match transport {
+    Some(transport) => transport
+    None => stdio_transport()
+  }
   @async.with_task_group(group => {
     let client = @jsonrpc.Client(transport, reject_batches=true)
     let state = ServerState::ServerState(spec)

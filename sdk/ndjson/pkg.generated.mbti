@@ -1,0 +1,25 @@
+// Generated file, DON'T EDIT IT
+package "KKKIIO/pi/sdk/ndjson"
+
+import {
+  "KKKIIO/pi/sdk/jsonrpc",
+  "moonbitlang/core/async/io",
+  "moonbitlang/core/json",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct NdjsonTransport {
+  reader : &@io.TextReader
+  writer : &@io.TextWriter
+  on_close : () -> Unit
+}
+pub fn NdjsonTransport::NdjsonTransport(&@io.TextReader, &@io.TextWriter, on_close~ : () -> Unit) -> Self
+pub impl @jsonrpc.Transport for NdjsonTransport
+
+// Type aliases
+
+// Traits

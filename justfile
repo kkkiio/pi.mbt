@@ -34,7 +34,7 @@ cram:
 
 integration:
     moon build
-    node scripts/test-integration.mjs
+    PIM_E2E=1 moon test tests/integration
 
 acp-tck:
     moon build

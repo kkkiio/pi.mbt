@@ -1,10 +1,9 @@
 import {
   "KKKIIO/pi/sdk/jsonrpc",
+  "KKKIIO/pi/sdk/ndjson",
   "moonbitlang/core/async",
   "moonbitlang/core/async/stdio",
-  "moonbitlang/core/async/io",
   "moonbitlang/core/async/aqueue",
-  "moonbitlang/core/json",
 }
 
 supported_targets = "+native"
@@ -13,7 +12,6 @@ options(
   "allow-experimental-packages": [
     "moonbitlang/core/async",
     "moonbitlang/core/async/stdio",
-    "moonbitlang/core/async/io",
     "moonbitlang/core/async/aqueue",
     "moonbitlang/core/async/aqueue",
   ],
