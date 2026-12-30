@@ -32,6 +32,7 @@ priv struct Options {
   provider : String
   model : String
   thinking : String
+  hosted_tools : Array[String]
   prompt : String
 }
 
@@ -60,6 +61,7 @@ fn parse_options(args : Array[String]) -> Options raise {
   let mut provider : String? = None
   let mut model : String? = None
   let mut thinking : String? = None
+  let mut hosted_tools_arg : String? = None
   let words : Array[String] = []
   let mut index = 0
   while index < args.length() {
@@ -77,6 +79,13 @@ fn parse_options(args : Array[String]) -> Options raise {
     } else if arg == "--thinking" || arg.has_prefix("--thinking=") {
       thinking = Some(flag_value(args, index, "--thinking").unwrap())
       if arg == "--thinking" {
+        index += 1
+      }
+    } else if arg == "--hosted-tools" || arg.has_prefix("--hosted-tools=") {
+      hosted_tools_arg = Some(
+        flag_value(args, index, "--hosted-tools").unwrap(),
+      )
+      if arg == "--hosted-tools" {
         index += 1
       }
     } else if arg.has_prefix("--") {
@@ -118,8 +127,38 @@ fn parse_options(args : Array[String]) -> Options raise {
       "Unsupported thinking level '\{thinking}' for \{provider} (expected \{allowed_thinking.join(", ")})",
     )
   }
+  let hosted_tools = match hosted_tools_arg {
+    Some(raw) => {
+      let names : Array[String] = []
+      for part in raw.split(",") {
+        let name = part.trim().to_owned()
+        if name.is_empty() {
+          continue
+        }
+        guard name is ("web_search" | "web_fetch") else {
+          fail(
+            "Unsupported hosted tool '\{name}' (expected web_search or web_fetch)",
+          )
+        }
+        names.push(name)
+      }
+      guard !names.is_empty() else {
+        fail("--hosted-tools requires at least one tool name")
+      }
+      names
+    }
+    None =>
+      if provider == "deepseek" {
+        ["web_search", "web_fetch"]
+      } else {
+        ["web_search"]
+      }
+  }
+  if provider == "openai-codex" && hosted_tools.contains("web_fetch") {
+    fail("Hosted web fetch is unsupported for openai-codex")
+  }
   let prompt = if words.is_empty() { default_prompt } else { words.join(" ") }
-  { provider, model, thinking, prompt, }
+  { provider, model, thinking, hosted_tools, prompt, }
 }
 
 ///|
@@ -164,11 +203,13 @@ async fn main {
   }
   let options = parse_options(rest_args) catch { err => fail(err.to_string()) }
   let llm = resolve_llm(options) catch { err => fail(err.to_string()) }
-  let hosted_tools : Array[@agent_loop.HostedTool] = if options.provider ==
-    "deepseek" {
-    [WebSearch, WebFetch]
-  } else {
-    [WebSearch]
+  let hosted_tools : Array[@agent_loop.HostedTool] = []
+  for name in options.hosted_tools {
+    match name {
+      "web_search" => hosted_tools.push(WebSearch)
+      "web_fetch" => hosted_tools.push(WebFetch)
+      _ => ()
+    }
   }
   let now = @env.now()
   let today = @agent_session.format_journal_timestamp(now)[:10]
