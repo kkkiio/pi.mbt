@@ -14,7 +14,6 @@
 ├── scripts/
 │   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
 │   ├── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
-│   ├── test-integration.mjs  # tests/integration 离线契约 runner
 │   └── test-acp-tck.mjs      # pinned uvx ACP TCK v2 conformance runner
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
@@ -24,6 +23,7 @@
 ├── sdk/
 │   ├── acp_agent/            # pim ACP v2 adapter: session/prompt 队列、事件翻译、持久化
 │   ├── acp_v2/               # 原生 ACP v2 protocol 类型/编解码
+│   ├── ndjson/               # NDJSON 行分帧的 jsonrpc Transport
 │   ├── agent_loop/           # agent 事件循环与消息类型
 │   ├── agent_session/        # 会话、journal、listener、tool registry
 │   ├── bgjobs/               # 后台 job registry: id/状态/日志/watcher/等待与停止
@@ -43,9 +43,9 @@
 └── tests/
     ├── cram/                 # 直接调用 pim.exe 的 CLI 使用/参数契约转录
     │   └── cli.md
-    ├── integration/          # 需要 mock provider/ACP client/MCP 子进程的离线契约
-    │   ├── fixtures/         # 隔离配置、XDG 与附件 fixture
-    │   └── cli-harness.mjs   # native pim 进程与 mock Responses API harness
+    ├── integration/          # MoonBit 离线端到端包: mock provider/ACP client/MCP 子进程
+    │   ├── support_*_test.mbt # harness: 沙箱、子进程、ACP 客户端、mock provider、SSE
+    │   └── *_test.mbt        # 按主题划分的离线契约(需 PIM_E2E=1 才运行)
     └── live/                 # 真实 provider 测试转录(opt-in,需 DEEPSEEK_API_KEY)
         └── deepseek.md
 ```
@@ -67,7 +67,6 @@
 ### Black-Box Test Policy
 
 只写黑盒测试: 通过公共 API 或 CLI 行为验证.
-不要为了可测性, 添加 `_for_test` 公开符号、暴露私有类型、扩大 facade .
 
 ### CLI Contract Test Policy
 
@@ -75,7 +74,8 @@ CLI 的使用方式与本地参数契约由 `tests/cram/` 下的 `mooncram` 转�
 
 - 转录是面向使用者的示例,必须直接调用 `pim.exe`(`moon cram test` 会把 native 产物目录放入 `PATH`),不要包一层 `moon run` 或测试驱动程序.
 - 在对应的转录文件(`tests/cram/cli.md` 等)中同步行为.
-- 需要 mock provider、ACP client、MCP 子进程或异步协议编排的离线契约放在 `tests/integration/`,由 `node scripts/test-integration.mjs` 运行;不要把它们伪装成 cram 使用示例.
+- ACP agent 的协议语义(版本矩阵、usage、队列/取消、hosted 翻译、job 提醒、会话列表与回放)在 `sdk/acp_agent` 的测试里进程内覆盖: `serve(config, transport=...)` 注入内存 transport 和脚本化 LLM,不启动进程.
+- `tests/integration/` 只放必须跨进程的离线契约(print 模式与 `--mode json`、provider 路由、MCP 子进程生命周期、ACP over stdio 冒烟),由 `PIM_E2E=1 moon test tests/integration` 运行(`just integration` 会先 `moon build`);不要把它们伪装成 cram 使用示例.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
 - 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
 

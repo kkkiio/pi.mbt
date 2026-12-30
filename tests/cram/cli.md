@@ -219,3 +219,24 @@ $ PIM_CONFIG_DIR=auth-absent DEEPSEEK_API_KEY=sk-fake pim.exe --no-session -p hi
 Error: File not found: */missing.png (glob)
 [1]
 ```
+
+## config.json
+
+`config.json` 是可选配置(例如 bash 转后台的阈值);损坏时在调用模型之前
+报错退出,不静默忽略:
+
+```mooncram
+$ mkdir -p config-invalid-json
+```
+
+```mooncram
+$ cat > config-invalid-json/config.json <<'EOF'
+> { nope
+> EOF
+```
+
+```mooncram {output_stream: stderr}
+$ PIM_CONFIG_DIR=config-invalid-json DEEPSEEK_API_KEY=sk-fake pim.exe --no-session -p hi
+Error: config-invalid-json/config.json is not valid JSON: Invalid character 'n' at line 1, column 2
+[1]
+```

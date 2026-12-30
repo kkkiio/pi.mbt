@@ -22,37 +22,16 @@ fn ServerState::ServerState(config : AcpConfig) -> ServerState {
 async fn ServerState::tools_for(
   self : ServerState,
   cwd : String,
-  session_id : String,
 ) -> Array[@tools.ToolDefinition] {
-  let tools = match self.config.tools_provider {
+  match self.config.tools_provider {
     Some(provider) => provider(cwd)
     None => self.config.tools.copy()
   }
-  let has_plan_tool = {
-    let mut found = false
-    for tool in tools {
-      if tool.name == PLAN_TOOL_NAME {
-        found = true
-        break
-      }
-    }
-    found
-  }
-  if !has_plan_tool {
-    tools.push(
-      new_plan_tool_definition((self.config.session_dir)(cwd), session_id),
-    )
-  }
-  tools
 }
 
 ///|
 fn ServerState::session_tool_names(self : ServerState) -> Array[String] {
-  let names = self.config.active_tools.copy()
-  if !names.contains(PLAN_TOOL_NAME) {
-    names.push(PLAN_TOOL_NAME)
-  }
-  names
+  self.config.active_tools.copy()
 }
 
 ///|
@@ -72,7 +51,7 @@ async fn ServerState::new_session(
   let cwd = params.cwd
   let id = self.new_session_id(cwd)
   self.last_cwd = Some(cwd)
-  let tools = self.tools_for(cwd, id)
+  let tools = self.tools_for(cwd)
   let session_dir = (self.config.session_dir)(cwd)
   let (journal, close_journal) : (&@agent_session.SessionJournal, () -> Unit) = match
     session_dir {
@@ -106,7 +85,6 @@ async fn ServerState::new_session(
     session,
     journal~,
     close_journal,
-    plan_dir=plans_dir_path(session_dir, id),
     jobs=Some(jobs),
     context_window=model_info.context_window,
   )
@@ -142,7 +120,6 @@ fn ServerState::cancel(
 async fn replay_history(
   entries : ArrayView[@agent_session.SessionEntry],
   context : @acp_v2.SessionContext,
-  plans_dir : String?,
 ) -> Unit {
   let open_tools : Map[String, @agent_loop.ToolCall] = Map([])
   let user_bindings = acp_user_message_bindings(entries)
@@ -258,7 +235,6 @@ async fn replay_history(
       @agent_session.SessionEntryContent::Message(
         @agent_loop.AgentMessage::ToolResult(result),
       ) => {
-        let call = open_tools.get(result.tool_call_id)
         open_tools.remove(result.tool_call_id)
         let contents = tool_contents(result.content)
         context.session_update(
@@ -282,12 +258,6 @@ async fn replay_history(
             raw_output=patch_json(result.details),
           ),
         )
-        if call is Some(call) &&
-          call.name == PLAN_TOOL_NAME &&
-          parse_plan_args(call.arguments) is Some((title, content)) &&
-          !result.is_error {
-          context.session_update(plan_session_update(plans_dir, title, content))
-        }
       }
       _ => ()
     }
@@ -381,7 +351,7 @@ async fn ServerState::resume_session(
       )
   }
   let journal = file as &@agent_session.SessionJournal
-  let tools = self.tools_for(cwd, session_id)
+  let tools = self.tools_for(cwd)
   let llm = (self.config.llm_factory)(session_id)
   let model_info = llm.model_info()
   let jobs = self.new_jobs(Some(dir))
@@ -399,14 +369,13 @@ async fn ServerState::resume_session(
     agent_session,
     journal~,
     () => file.close(),
-    plan_dir=plans_dir_path(Some(dir), session_id),
     jobs=Some(jobs),
     context_window=model_info.context_window,
   )
   errdefer file.close()
   let entries = file.get_entries()
   if params.replay_from is Some(@acp_v2.ReplayFrom::ReplayFromStart) {
-    replay_history(entries, context, plans_dir_path(Some(dir), session_id))
+    replay_history(entries, context)
     context.session_update(@acp_v2.SessionUpdate::ReplayComplete)
   }
   let (title, updated_at) = session_info_snapshot(entries)
@@ -542,10 +511,10 @@ async fn ServerState::close_all(self : ServerState) -> Unit {
 }
 
 ///|
-/// Serves one ACP v2 agent connection over this process's stdio.
-pub async fn serve(config : AcpConfig) -> Unit {
-  let state = ServerState::ServerState(config)
-  let spec = @acp_v2.agent_spec(
+/// Builds the ACP agent spec bound to this server state.
+fn ServerState::spec(self : ServerState) -> @acp_v2.AgentSpec {
+  let state = self
+  @acp_v2.agent_spec(
     info={ name: "pim", title: Some("pim"), version: state.config.version, },
     prompt_image=state.config.prompt_image,
     prompt_embedded_context=true,
@@ -567,5 +536,15 @@ pub async fn serve(config : AcpConfig) -> Unit {
     cancel=fn(context, params) { state.cancel(context, params) },
     on_close=async fn() { state.close_all() },
   )
-  @acp_v2.serve(spec)
+}
+
+///|
+/// Serves one ACP agent connection over transport, or over this process's
+/// stdio when transport is omitted. A supplied transport is owned by the caller.
+pub async fn serve(
+  config : AcpConfig,
+  transport? : &@jsonrpc.Transport,
+) -> Unit {
+  let state = ServerState::ServerState(config)
+  @acp_v2.serve(state.spec(), transport?)
 }

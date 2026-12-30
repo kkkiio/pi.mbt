@@ -1,1 +1,0 @@
-Global guidance from XDG.

@@ -41,7 +41,7 @@ runs:
         moon test
         moon build
         moon cram test tests/cram
-        node scripts/test-integration.mjs
+        PIM_E2E=1 moon test tests/integration
         node scripts/test-acp-tck.mjs
 
     - name: Inspect Mooncakes package contents

@@ -1,0 +1,24 @@
+import {
+  "KKKIIO/pi/sdk/jsonrpc",
+  "KKKIIO/pi/sdk/ndjson",
+  "KKKIIO/pi/sdk/xfs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/http" @core_http,
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+} for "test"
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/http",
+    "moonbitlang/core/async/process",
+    "moonbitlang/core/async/socket",
+  ],
+)
