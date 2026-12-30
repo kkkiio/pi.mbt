@@ -1,8 +1,10 @@
 ///|
-/// Encode the replay-safe input array for a Responses request: the transcript
-/// normalized by `transform_messages` (which downgrades image blocks when
-/// `supports_images` is false) mapped to Responses input items.
-fn encode_responses_input(
+/// Encodes the replay-safe Responses input array for a context.
+/// - `context`: conversation context; messages are normalized by transform_messages.
+/// - `supports_images`: downgrade image blocks to placeholders when false.
+/// - `provider`: provider id deciding which hosted tool results are replayed.
+/// - Returns: Responses input items in conversation order.
+pub fn encode_responses_input(
   context : @agent_loop.Context,
   supports_images~ : Bool,
   provider~ : String,

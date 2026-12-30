@@ -30,8 +30,8 @@ Options:
   --session-dir <session_dir>  directory to store session JSONL files (default: <config>/sessions/<cwd>) [env: PIM_SESSION_DIR]
   --mode <mode>                output mode: text or json (default text)
   --thinking <thinking>        thinking effort level: low, high (default), or max [env: PIM_THINKING]
-  --provider <provider>        provider: deepseek, opencode, or opencode-go (default deepseek) [env: PIM_PROVIDER]
-  --model <model>              model id (default deepseek-v4-flash or glm-5.3) [env: PIM_MODEL]
+  --provider <provider>        provider: deepseek, opencode, opencode-go, or openai-codex (default deepseek) [env: PIM_PROVIDER]
+  --model <model>              model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra) [env: PIM_MODEL]
   --tools <tools>              comma-separated tools to enable (default: bash,codemode,web_search,web_fetch) [env: PIM_TOOLS]
 ```
 
@@ -47,8 +47,8 @@ configure it to launch `pim acp`.
 Sessions are stored under the config directory, keyed by the session's
 working directory. Configuration is read from flags or the environment:
 
-  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go
-  --model, PIM_MODEL         model id (default deepseek-v4-flash or glm-5.3)
+  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go, openai-codex
+  --model, PIM_MODEL         model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra)
   --thinking, PIM_THINKING   thinking effort: low, high, or max
   PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
   PIM_TOOLS                  comma-separated tools (default bash,codemode,web_search,web_fetch)
@@ -206,6 +206,67 @@ $ cat > auth-empty-key/auth.json <<'EOF'
 $ PIM_CONFIG_DIR=auth-empty-key pim.exe -p hi
 Error: auth-empty-key/auth.json: "deepseek" is not an api_key credential (expected {"type": "api_key", "key": "sk-..."})
 [1]
+```
+
+## openai-codex 登录
+
+pim login openai-codex 用 ChatGPT 账号做 OAuth PKCE 登录,凭证写进
+<config>/auth.json 的 openai-codex 条目;帮助不触网:
+
+```mooncram
+$ pim.exe login --help
+Usage: pim login openai-codex [--manual]
+
+Sign in with ChatGPT for the openai-codex provider and save OAuth
+credentials to <config>/auth.json.
+
+  --manual    print the authorization URL and read the pasted redirect
+              URL or authorization code from stdin
+  -h, --help  show this help
+```
+
+不支持的 login/logout 目标直接拒绝:
+
+```mooncram {output_stream: stderr}
+$ pim.exe login
+Error: login supports only 'pim login openai-codex [--manual]'
+[1]
+```
+
+```mooncram {output_stream: stderr}
+$ pim.exe logout
+Error: logout supports only 'pim logout openai-codex'
+[1]
+```
+
+pim logout openai-codex 只删 openai-codex 条目,保留其他 provider:
+
+```mooncram
+$ mkdir -p auth-codex
+```
+
+```mooncram
+$ cat > auth-codex/auth.json <<'EOF'
+> {
+>   "deepseek": {"type": "api_key", "key": "sk-fake"},
+>   "openai-codex": {"type": "oauth", "access": "a", "refresh": "r", "expires": 1, "accountId": "acct"}
+> }
+> EOF
+```
+
+```mooncram
+$ PIM_CONFIG_DIR=auth-codex pim.exe logout openai-codex
+Removed OpenAI OAuth credentials from auth-codex/auth.json.
+```
+
+```mooncram
+$ cat auth-codex/auth.json
+{
+  "deepseek": {
+    "type": "api_key",
+    "key": "sk-fake"
+  }
+}
 ```
 
 ## @file 附件

@@ -4,4 +4,4 @@ import {
   "moonbitlang/core/env",
 }
 
-supported_targets = "+native+js"
+supported_targets = "+native"

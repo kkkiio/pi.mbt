@@ -1,7 +1,7 @@
 ///|
 async fn main {
   let api_key = resolve_deepseek_api_key()
-  let llm = @providers.DeepSeekProvider(api_key~).new_llm(
+  let llm = @deepseek.DeepSeekProvider(api_key~).new_llm(
     "deepseek-v4-flash",
     thinking="low",
   )
