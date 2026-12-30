@@ -4,7 +4,7 @@
 /// `output_item.added`, three state events follow, the done item carries
 /// the verbatim payload, and the terminal output also contains a
 /// terminal-only item reconciled without streaming events.
-async test "deepseek hosted web search streams execution events" {
+async test "hosted search reconciles streamed and terminal calls by ID without signatures" {
   let response = @xfs.read_text_file(
     "sdk/providers/testdata/deepseek_hosted_search.sse",
   )
@@ -22,7 +22,12 @@ async test "deepseek hosted web search streams execution events" {
         ThinkingStart(..) => "thinking_start"
         ThinkingDelta(..) => "thinking_delta"
         ThinkingEnd(..) => "thinking_end"
-        ToolCallStart(..) => "toolcall_start"
+        ToolCallStart(content_index~, partial~) => {
+          assert_true(
+            partial.content[content_index] is ToolCall(_, signature=Null),
+          )
+          "toolcall_start"
+        }
         ToolCallDelta(..) => "toolcall_delta"
         ToolCallEnd(..) => "toolcall_end"
         HostedToolExecutionStart(..) => "hosted_start"
@@ -53,7 +58,7 @@ async test "deepseek hosted web search streams execution events" {
           },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {
@@ -74,7 +79,7 @@ async test "deepseek hosted web search streams execution events" {
           arguments: { "type": "open_page", .. },
           provider_executed: true,
         },
-        ..
+        signature=Null,
       ),
       HostedToolResult(
         {
@@ -159,10 +164,68 @@ async test "late hosted done does not corrupt concurrent text slots" {
   ])
   guard reply.content
     is [
-      ToolCall({ id: "ws_late_0", name: "web_search", .. }, ..),
+      ToolCall({ id: "ws_late_0", name: "web_search", arguments, .. }, ..),
       HostedToolResult({ tool_call_id: "ws_late_0", .. }),
       Text("hi", ..),
     ] else {
     fail("expected the hosted pair followed by the intact text block")
   }
+  assert_eq(arguments, { "type": "search", "queries": ["late"] })
+}
+
+///|
+async test "search sources stay on results even without streamed calls" {
+  let response =
+    #|event: response.output_item.done
+    #|data: {"type":"response.output_item.done","output_index":0,"item":{"type":"web_search_call","id":"done","status":"completed","action":{"type":"search","queries":["Go"],"sources":[{"url":"https://go.dev/"}]}}}
+    #|
+    #|event: response.completed
+    #|data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"web_search_call","id":"terminal","status":"completed","action":{"type":"search","queries":["MoonBit"],"sources":[{"url":"https://www.moonbitlang.com/"}]}}]}}
+    #|
+  let calls : Array[Json] = []
+  let results : Array[Json] = []
+  let reply = @providers.read_responses_sse_stream(
+    @io.MemoryReader::MemoryReader(async fn(w) {
+      w.write(@utf8.encode(response))
+    }),
+    sink=event => {
+      match event {
+        HostedToolExecutionStart(tool_call~, ..)
+        | ToolCallEnd(tool_call~, ..) => calls.push(tool_call.arguments)
+        HostedToolExecutionEnd(result~, ..) => results.push(result.result)
+        _ => ()
+      }
+    },
+    api="openai-responses",
+    provider="deepseek",
+    model="deepseek-v4-flash",
+  )
+  let args : Json = { "type": "search", "queries": ["Go"] }
+  assert_eq(calls, [args, args])
+  guard reply.content
+    is [
+      ToolCall(done, ..),
+      HostedToolResult(first),
+      ToolCall(terminal, ..),
+      HostedToolResult(second),
+    ] else {
+    fail("expected both search pairs")
+  }
+  assert_eq(done.arguments, args)
+  assert_eq(terminal.arguments, { "type": "search", "queries": ["MoonBit"] })
+  assert_eq(results, [first.result])
+  assert_true(
+    first.result
+    is { "action": { "sources": [{ "url": "https://go.dev/", .. }], .. }, .. },
+  )
+  assert_true(
+    second.result
+    is {
+      "action": {
+        "sources": [{ "url": "https://www.moonbitlang.com/", .. }],
+        ..
+      },
+      ..
+    },
+  )
 }

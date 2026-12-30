@@ -169,12 +169,7 @@ fn render_messages(
                 buf.write_string(
                   "    - hosted_tool_result: \{result.tool_name}\n",
                 )
-                write_yaml_field(
-                  buf,
-                  "      result",
-                  result.result.stringify(),
-                  8,
-                )
+                write_yaml_json_entry(buf, "      ", "result", result.result, 6)
               }
               @agent_loop.GenerationMessageContent::ToolCall(call, ..) => {
                 buf.write_string("    - tool_call: \{call.name}\n")
@@ -185,8 +180,12 @@ fn render_messages(
                   write_yaml_field(buf, "      code", code, 8)
                 } else if !(call.arguments is Object(fields) &&
                   fields.is_empty()) {
-                  buf.write_string(
-                    "      args: \{call.arguments.stringify()}\n",
+                  write_yaml_json_entry(
+                    buf,
+                    "      ",
+                    "args",
+                    call.arguments,
+                    6,
                   )
                 }
               }
@@ -332,7 +331,8 @@ fn write_yaml_json_array(
         if inner.is_empty() {
           buf.write_string("\{pad}- []\n")
         } else {
-          buf.write_string("\{pad}- \{item.stringify()}\n")
+          buf.write_string("\{pad}-\n")
+          write_yaml_json_array(buf, inner, indent + 2)
         }
       Json::Object(fields) =>
         if fields.is_empty() {
@@ -409,7 +409,7 @@ fn write_yaml_field(
     buf.write_string("\{key}: \{value}\n")
     return
   }
-  if can_block_yaml(value) {
+  if value.contains("\n") && can_block_yaml(value) {
     buf.write_string("\{key}: ")
     write_yaml_block_tail(buf, value, block_indent)
     return
@@ -432,7 +432,7 @@ fn write_yaml_list_item(
     buf.write_string("\{pad}- \{value}\n")
     return
   }
-  if can_block_yaml(value) {
+  if value.contains("\n") && can_block_yaml(value) {
     buf.write_string("\{pad}- ")
     write_yaml_block_tail(buf, value, indent + 2)
     return
@@ -526,7 +526,22 @@ fn is_yaml_non_string_scalar(value : String) -> Bool {
     | "null"
     | "Null"
     | "NULL"
+    | "yes"
+    | "Yes"
+    | "YES"
+    | "no"
+    | "No"
+    | "NO"
+    | "on"
+    | "On"
+    | "ON"
+    | "off"
+    | "Off"
+    | "OFF"
     | "~") {
+    return true
+  }
+  if value =~ re"^[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}" || value =~ re"^[0-9][0-9_]*:" {
     return true
   }
   if value.has_prefix("+") || value.has_prefix("0x") || value.has_prefix("0o") {
