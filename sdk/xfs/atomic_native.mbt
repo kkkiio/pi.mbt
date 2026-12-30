@@ -14,7 +14,7 @@ pub async fn write_text_file_atomic(
   let file = @fs.create(temp, allow_existing=false, permission~) catch {
     error => raise FsError("cannot create temporary file \{temp}: \{error}")
   }
-  errdefer (@fs.remove(temp, allow_missing=true) catch { _ => () })
+  errdefer (remove_file(temp) catch { _ => () })
   {
     defer file.close()
     file.write(@utf8.encode(content)) catch {

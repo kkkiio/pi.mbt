@@ -97,12 +97,15 @@ struct DeepSeekResponsesAPILLM {
 }
 
 ///|
+/// Creates a DeepSeek Responses LLM with an explicit endpoint.
+/// - `base_url`: endpoint base URL; the LLM never reads environment variables.
+///   Use `DeepSeekProvider` when `DEEPSEEK_BASE_URL` resolution is wanted.
 pub fn DeepSeekResponsesAPILLM::DeepSeekResponsesAPILLM(
   api_key : String,
   model_id~ : String = "deepseek-v4-flash",
   thinking~ : String = "high",
   supports_images~ : Bool = false,
-  base_url~ : String = BASE_URL,
+  base_url~ : String,
 ) -> DeepSeekResponsesAPILLM {
   let base_url = base_url.trim().trim_end(chars="/").to_owned()
   { api_key, model_id, thinking, supports_images, base_url, }
