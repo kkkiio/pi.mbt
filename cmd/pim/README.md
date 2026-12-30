@@ -40,7 +40,7 @@ pim -c -p "How do I install it?"
 
 Use `-c` to continue the latest session, `-r <prefix>` to resume a session by filename prefix, or `--no-session` to run without saving the conversation.
 
-For scripts, `--mode json` streams one JSON object per line, from `agent_start` through `agent_end`.
+For scripts, `--mode json` streams one JSON object per line, from `agent_start` through `agent_settled`.
 
 ```bash
 pim --no-session --mode json -p "Summarize the latest commit."

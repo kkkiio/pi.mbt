@@ -21,11 +21,12 @@ fn ServerState::ServerState(config : AcpConfig) -> ServerState {
 ///|
 async fn ServerState::tools_for(
   self : ServerState,
+  session_id : String,
   cwd : String,
-) -> Array[@tools.ToolDefinition] {
-  match self.config.tools_provider {
-    Some(provider) => provider(cwd)
-    None => self.config.tools.copy()
+) -> SessionTools {
+  match self.config.session_tools_provider {
+    Some(provider) => provider(session_id, cwd)
+    None => { tools: self.config.tools.copy(), close: None, }
   }
 }
 
@@ -51,7 +52,6 @@ async fn ServerState::new_session(
   let cwd = params.cwd
   let id = self.new_session_id(cwd)
   self.last_cwd = Some(cwd)
-  let tools = self.tools_for(cwd)
   let session_dir = (self.config.session_dir)(cwd)
   let (journal, close_journal) : (&@agent_session.SessionJournal, () -> Unit) = match
     session_dir {
@@ -68,14 +68,16 @@ async fn ServerState::new_session(
     }
     None => (@agent_session.InMemorySessionJournal(), () => ())
   }
+  errdefer close_journal()
   let llm = (self.config.llm_factory)(id)
   let model_info = llm.model_info()
   let jobs = self.new_jobs(session_dir)
+  let session_tools = self.tools_for(id, cwd)
   let session = @coding_agent.new_coding_session(
     llm,
     cwd~,
     journal~,
-    tools~,
+    tools=session_tools.tools,
     active_tools=self.session_tool_names(),
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
@@ -87,6 +89,7 @@ async fn ServerState::new_session(
     close_journal,
     jobs=Some(jobs),
     context_window=model_info.context_window,
+    close_tools=session_tools.close,
   )
   self.sessions.set(id, acp_session)
   { session_id: id, available_commands: None, }
@@ -351,15 +354,16 @@ async fn ServerState::resume_session(
       )
   }
   let journal = file as &@agent_session.SessionJournal
-  let tools = self.tools_for(cwd)
+  errdefer file.close()
   let llm = (self.config.llm_factory)(session_id)
   let model_info = llm.model_info()
   let jobs = self.new_jobs(Some(dir))
+  let session_tools = self.tools_for(session_id, cwd)
   let agent_session = @coding_agent.new_coding_session(
     llm,
     cwd~,
     journal~,
-    tools~,
+    tools=session_tools.tools,
     active_tools=self.session_tool_names(),
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
@@ -371,8 +375,8 @@ async fn ServerState::resume_session(
     () => file.close(),
     jobs=Some(jobs),
     context_window=model_info.context_window,
+    close_tools=session_tools.close,
   )
-  errdefer file.close()
   let entries = file.get_entries()
   if params.replay_from is Some(@acp_v2.ReplayFrom::ReplayFromStart) {
     replay_history(entries, context)

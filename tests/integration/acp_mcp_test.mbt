@@ -1,5 +1,5 @@
 ///|
-async test "acp v2 shares one MCP server per session cwd and cleans it up" {
+async test "acp v2 gives each session its own MCP server and cleans it up" {
   guard e2e_enabled() else { return }
   @async.with_timeout(120000, () => {
     @async.with_task_group(group => {
@@ -67,7 +67,7 @@ async test "acp v2 shares one MCP server per session cwd and cleans it up" {
       let session_id = first.wait()
       let race_session = second.wait()
       assert_true(session_id != race_session)
-      assert_eq(non_empty_lines(@xfs.read_text_file(start_log)).length(), 1)
+      assert_eq(non_empty_lines(@xfs.read_text_file(start_log)).length(), 2)
       ignore(client.prompt(session_id, "offline-acp with-mcp-1"))
       client.wait_idle(session_id)
       assert_true(
@@ -107,7 +107,12 @@ async test "acp v2 shares one MCP server per session cwd and cleans it up" {
       }
       let code = client.shutdown()
       assert_eq(code, 0)
-      assert_eq(non_empty_lines(@xfs.read_text_file(start_log)).length(), 1)
+      let starts = non_empty_lines(@xfs.read_text_file(start_log))
+      assert_eq(starts.length(), 3)
+      for line in starts {
+        let pid = @string.parse_int(line)
+        assert_false(process_alive(pid))
+      }
       let pid = @string.parse_int(@xfs.read_text_file(pid_file).trim())
       assert_false(process_alive(pid))
       assert_eq(

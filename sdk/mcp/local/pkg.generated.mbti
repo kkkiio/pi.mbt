@@ -28,6 +28,8 @@ pub(all) struct LocalMcpServerConfig {
   args : Array[String]
   env : Map[String, String]
   cwd : String?
+  exposure : @mcp.McpExposure
+  tool_exposure : Map[String, @mcp.McpExposure]
 }
 
 // Type aliases

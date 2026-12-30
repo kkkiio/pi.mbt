@@ -1475,6 +1475,7 @@ async test "auto-retry window resets after each successful response" {
       #|{"type":"auto_retry_end","success":true,"attempt":1,"finalError":null}
       #|{"type":"turn_end","message":{"role":"assistant","content":[{"type":"text","text":"done"}],"api":"faux","provider":"faux","model":"faux-1","stopReason":"stop","usage":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"totalTokens":0,"cost":{"input":0,"output":0,"cacheRead":0,"cacheWrite":0,"total":0}},"timestamp":0},"toolResults":[]}
       #|{"type":"agent_end"}
+      #|{"type":"agent_settled","aborted":false}
     ),
   )
 }
@@ -1806,4 +1807,64 @@ impl @agent_loop.LLM for ToolCapturingLLM with fn model_info(_) {
 ///|
 impl @agent_loop.LLM for ContextCapturingLLM with fn model_info(_) {
   @agent_loop.ModelInfo::ModelInfo()
+}
+
+///|
+async test "agent settled fires once after retries and queued follow-ups" {
+  let llm = @faux.FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [],
+      stop_reason=@agent_loop.StopReason::Error,
+      error_message=Some("overloaded_error"),
+    ),
+    @faux.faux_message([@faux.faux_text("first answer")]),
+    @faux.faux_message([@faux.faux_text("second answer")]),
+  ])
+  let session = @agent_session.AgentSession(
+    llm,
+    retry_settings=fast_retry_settings(),
+  )
+  let settled : Array[Bool] = []
+  let mut queued = false
+  session.subscribe(event => {
+    match event {
+      AgentSettled(aborted~) => settled.push(aborted)
+      Loop(MessageStart(Assistant(_))) if !queued => {
+        queued = true
+        ignore(session.follow_up(user_message("queued follow-up")))
+      }
+      _ => ()
+    }
+  })
+  session.prompt([user_message("go")])
+  assert_eq(llm.pending_responses(), 0)
+  assert_eq(settled, [false])
+}
+
+///|
+async test "agent settled reports aborted after user abort" {
+  let llm = @faux.FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [@faux.faux_text("partial answer")],
+      stop_reason=@agent_loop.StopReason::Stop,
+    ),
+  ])
+  let session = @agent_session.AgentSession(llm)
+  let settled : Array[Bool] = []
+  let mut aborted = false
+  session.subscribe(event => {
+    match event {
+      AgentSettled(aborted~) => settled.push(aborted)
+      Loop(MessageStart(Assistant(_))) if !aborted => {
+        aborted = true
+        session.abort()
+      }
+      _ => ()
+    }
+  })
+  session.prompt([user_message("go")])
+  assert_true(aborted)
+  assert_eq(settled, [true])
 }

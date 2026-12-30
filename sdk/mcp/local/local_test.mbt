@@ -174,6 +174,8 @@ fn stdio_config(
     args: [script],
     env,
     cwd: None,
+    exposure: @mcp.McpExposure::Codemode,
+    tool_exposure: {},
   }
 }
 
@@ -342,6 +344,8 @@ async test "mcp connection timeout skips failed server without blocking others" 
     ],
     env: {},
     cwd: None,
+    exposure: @mcp.McpExposure::Codemode,
+    tool_exposure: {},
   }
   let failing_env : Map[String, String] = { "MOCK_MCP_FAIL": "1" }
   let failing = stdio_config("failing", script, failing_env, 5.0)
@@ -453,6 +457,8 @@ async test "mcp stdio follows tools/list pagination" {
     args: [script],
     env: {},
     cwd: None,
+    exposure: @mcp.McpExposure::Codemode,
+    tool_exposure: {},
   }
   @async.with_task_group(group => {
     let manager = @local.LocalMcpManager::connect([config], group~)

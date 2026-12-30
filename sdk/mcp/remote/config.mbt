@@ -8,4 +8,8 @@ pub(all) struct RemoteMcpServerConfig {
   timeout_seconds : Double
   url : String
   headers : Array[(String, String)]
+  /// Exposure of the server's tools; defaults to `Codemode`.
+  exposure : @mcp.McpExposure
+  /// Per-tool exposure overrides keyed by tool name or `*` pattern.
+  tool_exposure : Map[String, @mcp.McpExposure]
 }

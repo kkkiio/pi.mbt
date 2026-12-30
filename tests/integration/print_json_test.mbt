@@ -37,7 +37,9 @@ async test "print json mode streams the agent event contract" {
       let events = parse_jsonl(out.stdout)
       assert_true(events.length() > 0)
       assert_eq(json_str(events[0], "type"), "agent_start")
-      assert_eq(json_str(events[events.length() - 1], "type"), "agent_end")
+      let last = events[events.length() - 1]
+      assert_eq(json_str(last, "type"), "agent_settled")
+      assert_true(last is { "aborted": False, .. })
       let replies : Array[Json] = []
       let tool_results : Array[Json] = []
       let mut saw_tool_start = false
