@@ -1,6 +1,6 @@
 ///|
 let default_prompt =
-  #|Review the latest official release notes for MoonBit and Go, compare changes to language features, standard libraries, and toolchains, and link to the original sources.
+  #|Compare recent developments in MoonBit and Go across language features, standard libraries, and toolchains, using official sources and linking to the original publications.
 
 ///|
 async fn trace(event : @agent_session.AgentSessionEvent) -> Unit {

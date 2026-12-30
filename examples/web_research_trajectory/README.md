@@ -1,6 +1,6 @@
 # web_research_trajectory
 
-Compare recent MoonBit and Go releases with DeepSeek V4 Flash.
+Use DeepSeek V4 Flash to compare recent developments in MoonBit and Go using official sources.
 The system prompt includes the current UTC date at the start of each run.
 The session enables only the provider-hosted `web_search` and `web_fetch` tools.
 
