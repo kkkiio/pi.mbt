@@ -689,3 +689,41 @@ test "structured tool arguments preserve YAML-like strings and nested arrays" {
     ),
   )
 }
+
+///|
+test "block scalars preserve tabs and trailing whitespace" {
+  let content = "first line\n\tindented\tcolumn\ntrailing space \ntrailing tab\t\n   leading spaces\n\nlast line"
+  let messages : Array[@agent_loop.AgentMessage] = [
+    @agent_loop.AgentMessage::ToolResult({
+      tool_call_id: "call_1",
+      tool_name: "js",
+      content: [@agent_loop.InputMessageContent::Text(content)],
+      details: None,
+      usage: None,
+      is_error: false,
+      timestamp: 1,
+    }),
+  ]
+  let yaml = @trajectory_snapshot.Snapshot::new(messages~).to_yaml()
+  assert_true(yaml.contains("output: |-"), msg=yaml)
+  let docs = @yaml.Yaml::load_from_string(yaml) catch {
+    _ => fail("invalid YAML\n\{yaml}")
+  }
+  guard docs is [doc] else { fail("expected one YAML document\n\{yaml}") }
+  let root = yaml_map(doc)
+  let messages_yaml = match root.get("messages") {
+    Some(@yaml.Yaml::Array(items)) => items
+    _ => fail("missing messages\n\{yaml}")
+  }
+  guard messages_yaml is [tool_yaml] else {
+    fail("expected one tool result\n\{yaml}")
+  }
+  let tool_map = yaml_map(tool_yaml)
+  match tool_map.get("output") {
+    Some(value) =>
+      if yaml_string(value) != content {
+        fail("output mismatch\n\{yaml}")
+      }
+    None => fail("missing output\n\{yaml}")
+  }
+}

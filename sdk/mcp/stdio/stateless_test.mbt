@@ -68,6 +68,37 @@ async test "stdio falls back for varied legacy discovery errors and a silent pro
 }
 
 ///|
+async test "stdio falls back to initialize when discovery lists only legacy versions" {
+  let script =
+    #|read -r line
+    #|case "$line" in *server/discover*) ;; *) exit 1;; esac
+    #|printf '{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","supportedVersions":["2024-11-05","2025-11-25"],"capabilities":{"tools":{}}}}\n'
+    #|read -r line
+    #|case "$line" in *initialize*2025-11-25*) ;; *) exit 2;; esac
+    #|printf '{"jsonrpc":"2.0","id":2,"result":{"protocolVersion":"2025-11-25","serverInfo":{"name":"legacy-only","version":"1"}}}\n'
+    #|read -r line
+    #|case "$line" in *notifications/initialized*) ;; *) exit 3;; esac
+    #|read -r line
+    #|case "$line" in *tools/list*) ;; *) exit 4;; esac
+    #|printf '{"jsonrpc":"2.0","id":3,"result":{"tools":[]}}\n'
+    #|read -r line
+  @async.with_task_group(group => {
+    let connection = @stdio.connect(
+      group,
+      command="sh",
+      args=["-c", script],
+      client_name="test",
+      client_version="1",
+      handshake_timeout_ms=2000,
+    )
+    defer connection.shutdown()
+    assert_eq(connection.init().protocol_version, "2025-11-25")
+    assert_eq(connection.init().server_name, Some("legacy-only"))
+    assert_eq(connection.client().list_tools().length(), 0)
+  })
+}
+
+///|
 async test "stdio recognized modern error does not fall back to initialize" {
   let script =
     #|read -r line

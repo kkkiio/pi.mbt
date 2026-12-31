@@ -26,8 +26,18 @@ pub async fn McpClient::discover(
       "server/discover result needs supportedVersions and capabilities",
     )
   }
-  guard versions.all(v => v is String(_)) &&
-    versions.contains(Json(@wire.ModernVersion)) else {
+  guard versions.all(v => v is String(_)) else {
+    raise Protocol("server/discover supportedVersions must contain strings")
+  }
+  guard versions.contains(Json(@wire.ModernVersion)) else {
+    let legacy = versions
+      .iter()
+      .any(v => {
+        v is String(version) && @wire.is_supported_legacy_version(version)
+      })
+    if legacy {
+      raise LegacyOnly("server/discover lists only legacy protocol versions")
+    }
     raise Protocol(
       "server/discover offers no supported stateless protocol version",
     )
@@ -74,6 +84,26 @@ fn check_complete(result : Json) -> Unit raise {
 }
 
 ///|
+fn merge_request_meta(metadata : Json, call_meta : Json?) -> Json {
+  let merged : Map[String, Json] = Map([])
+  match metadata {
+    Object(fields) =>
+      for key, value in fields {
+        merged.set(key, value)
+      }
+    _ => ()
+  }
+  match call_meta {
+    Some(Object(fields)) =>
+      for key, value in fields {
+        merged.set(key, value)
+      }
+    _ => ()
+  }
+  Json::object(merged)
+}
+
+///|
 async fn McpClient::request(
   self : McpClient,
   method_~ : String,
@@ -82,7 +112,11 @@ async fn McpClient::request(
   let params = match (self.metadata, params) {
     (Some(metadata), Object(fields)) => {
       let fields = fields.copy()
-      fields["_meta"] = metadata
+      let call_meta = match fields.get("_meta") {
+        Some(value) => Some(value)
+        None => None
+      }
+      fields["_meta"] = merge_request_meta(metadata, call_meta)
       Json(fields)
     }
     _ => params

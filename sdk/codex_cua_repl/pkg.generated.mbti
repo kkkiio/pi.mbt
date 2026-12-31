@@ -1,0 +1,55 @@
+// Generated file, DON'T EDIT IT
+package "KKKIIO/pi/sdk/codex_cua_repl"
+
+import {
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/tools",
+  "moonbitlang/core/async",
+}
+
+// Values
+pub fn discover_runtime(options? : CuaReplOptions) -> CuaReplRuntime raise CuaReplError
+
+pub async fn open_session(group~ : @async.TaskGroup, session_id~ : String, options? : CuaReplOptions) -> CuaReplSession
+
+pub fn stdio_command(CuaReplRuntime, shim_mode? : CuaReplShimMode) -> (String, Array[String])
+
+// Errors
+pub suberror CuaReplError {
+  CuaReplError(String)
+}
+
+// Types and methods
+pub(all) struct CuaReplOptions {
+  app_path : String?
+  codex_home : String?
+  chrome_only_backends : Bool
+  timeout_seconds : Double
+  shim_mode : CuaReplShimMode
+  env_overrides : Map[String, String]
+  on_error : async (String) -> Unit
+}
+pub fn CuaReplOptions::new(app_path? : String?, codex_home? : String?, chrome_only_backends? : Bool, timeout_seconds? : Double, shim_mode? : CuaReplShimMode, env_overrides? : Map[String, String], on_error? : async (String) -> Unit) -> Self
+
+pub struct CuaReplRuntime {
+  node_path : String
+  node_repl_path : String
+  args : Array[String]
+  env : Map[String, String]
+  plugin_version : String?
+}
+
+pub struct CuaReplSession {
+  tools : Array[@tools.ToolDefinition]
+  close : (async () -> Unit)?
+  listener : (async (@agent_session.AgentSessionEvent) -> Unit)?
+}
+
+pub(all) enum CuaReplShimMode {
+  Inline
+  Direct
+}
+
+// Type aliases
+
+// Traits

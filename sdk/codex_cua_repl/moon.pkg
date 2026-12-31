@@ -1,0 +1,24 @@
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/mcp",
+  "KKKIIO/pi/sdk/mcp/local" @mcp_local,
+  "KKKIIO/pi/sdk/tools",
+  "KKKIIO/pi/sdk/xfs",
+  "moonbitlang/core/async",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+  "moonbitlang/core/random",
+  "moonbitlang/core/string",
+}
+
+supported_targets = "+native"
+
+options(
+  "allow-experimental-packages": [ "moonbitlang/core/async" ],
+)
+
+import {
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/encoding/utf8",
+} for "test"

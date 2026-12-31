@@ -22,6 +22,7 @@ import {
   "KKKIIO/pi/sdk/mcp/config" @mcp_config,
   "KKKIIO/pi/sdk/mcp/local" @mcp_local,
   "KKKIIO/pi/sdk/mcp/remote" @mcp_remote,
+  "KKKIIO/pi/sdk/codex_cua_repl",
   "KKKIIO/pi/sdk/tools",
 }
 

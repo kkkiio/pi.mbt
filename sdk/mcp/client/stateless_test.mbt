@@ -64,6 +64,60 @@ async test "stateless discovery and every paginated tool request carry metadata 
 }
 
 ///|
+async test "stateless tools/call merges per-call metadata with discovery metadata" {
+  @async.with_task_group(group => {
+    let seen : Array[Json] = []
+    let client = fake_client(group, request => {
+      seen.push(request)
+      let result : Json = match request {
+        { "method": "server/discover", .. } => discovery_result()
+        _ => { "resultType": "complete", "content": [] }
+      }
+      Some(success(request, result))
+    })
+    client.discover(client_name="test", client_version="1") |> ignore
+    let meta : Json = { "x-codex-turn-metadata": { "turn_id": "turn-1" } }
+    client.call_tool(name="echo", arguments={}, meta~) |> ignore
+    assert_eq(seen.length(), 2)
+    assert_true(
+      seen[1]
+      is {
+        "params": {
+          "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "x-codex-turn-metadata": { "turn_id": "turn-1", .. },
+            ..
+          },
+          ..
+        },
+        ..
+      },
+    )
+  })
+}
+
+///|
+async test "discovery identifies a legacy-only discovery response" {
+  @async.with_task_group(group => {
+    let client = fake_client(
+      group,
+      answers("server/discover", request => {
+        success(request, {
+          "supportedVersions": ["2024-11-05", "2025-11-25"],
+          "capabilities": {},
+        })
+      }),
+    )
+    try client.discover(client_name="test", client_version="1") catch {
+      @client.LegacyOnly(_) => ()
+      error => raise error
+    } noraise {
+      _ => fail("expected legacy-only discovery to be identified")
+    }
+  })
+}
+
+///|
 async test "discovery rejects malformed success and incompatible stateless versions" {
   for
     result in [

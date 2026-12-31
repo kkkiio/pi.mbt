@@ -1,6 +1,6 @@
 ///|
 /// Session-level events delivered to `AgentSession::subscribe` listeners.
-pub enum AgentSessionEvent {
+pub(all) enum AgentSessionEvent {
   Loop(@agent_loop.AgentEvent)
   /// Emitted before the backoff sleep of each auto-retry attempt.
   AutoRetryStart(

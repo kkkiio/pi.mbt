@@ -364,6 +364,42 @@ async fn McpManagers::close(self : McpManagers) -> Unit {
 }
 
 ///|
+fn merge_cua_repl_session(
+  base : @acp_agent.SessionTools,
+  cua : @codex_cua_repl.CuaReplSession,
+) -> @acp_agent.SessionTools {
+  let tools = base.tools.copy()
+  tools.append(cua.tools)
+  let base_close = base.close
+  let cua_close = cua.close
+  let base_listener = base.listener
+  let cua_listener = cua.listener
+  {
+    tools,
+    close: Some(async fn() {
+      match base_close {
+        Some(close) => close()
+        None => ()
+      }
+      match cua_close {
+        Some(close) => close()
+        None => ()
+      }
+    }),
+    listener: Some(async fn(event) {
+      match base_listener {
+        Some(listener) => listener(event)
+        None => ()
+      }
+      match cua_listener {
+        Some(listener) => listener(event)
+        None => ()
+      }
+    }),
+  }
+}
+
+///|
 async fn report_mcp_config_errors(config : @mcp_config.McpConfig) -> Unit {
   for message in config.errors {
     write_stderr(message)
@@ -389,6 +425,9 @@ async fn run_acp(args : Array[String]) -> Unit {
   let background_after_s = bash_background_after_s() catch {
     PimConfigError(message) => fatal("Error: \{message}")
   }
+  let cua_repl = cua_repl_config() catch {
+    PimConfigError(message) => fatal("Error: \{message}")
+  }
   let (active_tools, hosted_tools_raw) = partition_tools(acp_enabled_tools())
   let hosted_tools = provider_hosted_tools(selection.provider, hosted_tools_raw)
   let session_dir_override = match @env.get_env_var("PIM_SESSION_DIR") {
@@ -397,7 +436,7 @@ async fn run_acp(args : Array[String]) -> Unit {
   }
   @async.with_task_group(group => {
     let open_managers : Map[String, McpManagers] = Map([])
-    let load_tools : @acp_agent.SessionToolsProvider = async fn(
+    let base_load_tools : @acp_agent.SessionToolsProvider = async fn(
       session_id,
       cwd,
     ) {
@@ -415,6 +454,31 @@ async fn run_acp(args : Array[String]) -> Unit {
           open_managers.remove(session_id)
           managers.close()
         }),
+        listener: None,
+      }
+    }
+    let cua_options : @codex_cua_repl.CuaReplOptions? = if cua_repl.enabled {
+      Some(
+        @codex_cua_repl.CuaReplOptions::new(
+          app_path=cua_repl.app_path,
+          codex_home=cua_repl.codex_home,
+          on_error=write_stderr,
+        ),
+      )
+    } else {
+      None
+    }
+    let load_tools : @acp_agent.SessionToolsProvider = async fn(
+      session_id,
+      cwd,
+    ) {
+      let base_tools = base_load_tools(session_id, cwd)
+      match cua_options {
+        None => base_tools
+        Some(options) => {
+          let cua = @codex_cua_repl.open_session(group~, session_id~, options~)
+          merge_cua_repl_session(base_tools, cua)
+        }
       }
     }
     let llm_factory : @acp_agent.LlmFactory = fn(session_id) raise {
@@ -504,6 +568,7 @@ fn acp_usage() -> String {
     #|  PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
     #|  PIM_TOOLS                  comma-separated tools (default bash,write,edit,codemode,web_search,web_fetch)
     #|  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
+    #|  PIM_CUA_REPL               set 1 to enable cua_repl (overrides config.json)
     #|  XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
     #|  DEEPSEEK_API_KEY           API key used when auth.json has none
     #|  OPENCODE_API_KEY           API key for opencode / opencode-go
@@ -668,6 +733,9 @@ async fn main {
   let background_after_s = bash_background_after_s() catch {
     PimConfigError(message) => fatal("Error: \{message}")
   }
+  let cua_repl = cua_repl_config() catch {
+    PimConfigError(message) => fatal("Error: \{message}")
+  }
   let print_session_id = "pim-print-\{@env.now()}-\{@random.Rand().uint64()}"
   let llm = create_llm(selection, api_key, print_session_id) catch {
     err => fatal("Error: \{clean_error_message(err.to_string())}")
@@ -782,6 +850,25 @@ async fn main {
   @async.with_task_group(group => {
     let managers = McpManagers::connect(mcp_config, group)
     let custom_tools = managers.tools()
+    let cua_session : @codex_cua_repl.CuaReplSession? = if cua_repl.enabled {
+      Some(
+        @codex_cua_repl.open_session(
+          group~,
+          session_id=print_session_id,
+          options=@codex_cua_repl.CuaReplOptions::new(
+            app_path=cua_repl.app_path,
+            codex_home=cua_repl.codex_home,
+            on_error=write_stderr,
+          ),
+        ),
+      )
+    } else {
+      None
+    }
+    match cua_session {
+      Some(cua) => custom_tools.append(cua.tools)
+      None => ()
+    }
     let jobs = @bgjobs.BgJobs::new(background_after_s~)
     ignore(jobs.bind(group))
     let session = @coding_agent.new_coding_session(
@@ -795,6 +882,14 @@ async fn main {
       jobs=Some(jobs),
       repeat_job_reminder=true,
     )
+    match cua_session {
+      Some(cua) =>
+        match cua.listener {
+          Some(listener) => session.subscribe(listener)
+          None => ()
+        }
+      None => ()
+    }
     if mode is Json {
       // JSONL 模式:每个 AgentSessionEvent 一行 JSON 输出到 stdout(对齐 pi --mode json)。
       session.subscribe(event => {
@@ -844,6 +939,14 @@ async fn main {
       Err(err) => failure = Some(err)
     }
     jobs.shutdown()
+    match cua_session {
+      Some(cua) =>
+        match cua.close {
+          Some(close) => close()
+          None => ()
+        }
+      None => ()
+    }
     managers.close()
   })
   match failure {

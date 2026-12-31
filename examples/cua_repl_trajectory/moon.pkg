@@ -1,0 +1,26 @@
+import {
+  "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/agent_session",
+  "KKKIIO/pi/sdk/coding_agent",
+  "KKKIIO/pi/sdk/codex_cua_repl",
+  "KKKIIO/pi/sdk/openai_oauth",
+  "KKKIIO/pi/sdk/providers/deepseek",
+  "KKKIIO/pi/sdk/providers/openai_codex",
+  "KKKIIO/pi/sdk/tools",
+  "KKKIIO/pi/sdk/trajectory_snapshot",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/async",
+    "moonbitlang/core/async/stdio",
+  ],
+)

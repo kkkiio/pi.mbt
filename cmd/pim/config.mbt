@@ -242,3 +242,83 @@ fn bash_background_after_s() -> Int32 raise PimConfigError {
   }
   300
 }
+
+///|
+struct CuaReplConfig {
+  enabled : Bool
+  codex_home : String?
+  app_path : String?
+}
+
+///|
+fn empty_cua_repl_config() -> CuaReplConfig {
+  { enabled: false, codex_home: None, app_path: None, }
+}
+
+///|
+fn optional_config_string(
+  section : Map[String, Json],
+  key : String,
+  path : String,
+) -> String? raise PimConfigError {
+  match section.get(key) {
+    None => None
+    Some(String(value)) if !value.trim().is_empty() => Some(value)
+    Some(String(_)) => None
+    Some(_) =>
+      raise PimConfigError(
+        "\{display_path(path)}: cuaRepl.\{key} must be a string",
+      )
+  }
+}
+
+///|
+fn read_config_cua_repl() -> CuaReplConfig raise PimConfigError {
+  let path = config_json_path()
+  if !@xfs.path_exists(path) {
+    return empty_cua_repl_config()
+  }
+  let text = @xfs.read_text_file(path) catch {
+    err => raise PimConfigError("cannot read \{display_path(path)}: \{err}")
+  }
+  let json = @json.parse(text) catch {
+    err =>
+      raise PimConfigError("\{display_path(path)} is not valid JSON: \{err}")
+  }
+  guard json is Object(root) else {
+    raise PimConfigError("\{display_path(path)} must be a JSON object")
+  }
+  match root.get("cuaRepl") {
+    None => empty_cua_repl_config()
+    Some(Object(section)) => {
+      let enabled = match section.get("enabled") {
+        None => false
+        Some(True) => true
+        Some(False) => false
+        Some(_) =>
+          raise PimConfigError(
+            "\{display_path(path)}: cuaRepl.enabled must be a boolean",
+          )
+      }
+      let codex_home = optional_config_string(section, "codex_home", path)
+      let app_path = optional_config_string(section, "app_path", path)
+      { enabled, codex_home, app_path, }
+    }
+    Some(_) =>
+      raise PimConfigError("\{display_path(path)}: cuaRepl must be an object")
+  }
+}
+
+///|
+fn cua_repl_config() -> CuaReplConfig raise PimConfigError {
+  let config = read_config_cua_repl()
+  match @env.get_env_var("PIM_CUA_REPL") {
+    Some(raw) if !raw.trim().is_empty() =>
+      match raw.trim() {
+        "1" | "true" | "TRUE" | "yes" => { ..config, enabled: true, }
+        "0" | "false" | "FALSE" | "no" => { ..config, enabled: false, }
+        _ => raise PimConfigError("PIM_CUA_REPL must be 1/0 (got '\{raw}')")
+      }
+    _ => config
+  }
+}
