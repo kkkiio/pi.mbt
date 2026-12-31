@@ -112,6 +112,16 @@ Each provider/model combination is a separate agent profile. For example, config
 
 Open the Agent Panel, start a thread with the desired profile, and send a prompt. If Zed cannot find `pim`, set `command` to the absolute path printed by `command -v pim`. Model/provider is fixed per session; switching models means selecting another profile and starting a new session.
 
+Zed negotiates ACP v1 by default; `pim acp` answers through its v1 compatibility layer, so no extra flags are needed for stock Zed.
+
+Any other ACP client works the same way. For example, drive pim headlessly with [acpx](https://github.com/openclaw/acpx):
+
+```console
+$ acpx --agent 'pim acp --provider deepseek --model deepseek-v4-flash' exec 'summarize this repository'
+$ acpx --agent 'pim acp --provider deepseek --model deepseek-v4-flash' sessions new
+$ acpx --agent 'pim acp --provider deepseek --model deepseek-v4-flash' 'continue the review'
+```
+
 ## Configuration
 
 ### Authentication
