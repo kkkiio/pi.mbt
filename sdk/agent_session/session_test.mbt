@@ -1843,6 +1843,36 @@ async test "agent settled fires once after retries and queued follow-ups" {
 }
 
 ///|
+async test "agent start fires per loop attempt while settled fires once" {
+  let llm = @faux.FauxLLM()
+  llm.set_responses([
+    @faux.faux_message(
+      [],
+      stop_reason=@agent_loop.StopReason::Error,
+      error_message=Some("overloaded_error"),
+    ),
+    @faux.faux_message([@faux.faux_text("done")]),
+  ])
+  let session = @agent_session.AgentSession(
+    llm,
+    retry_settings=fast_retry_settings(),
+  )
+  let events : Array[String] = []
+  session.subscribe(event => {
+    match event {
+      Loop(AgentStart) => events.push("loop_start")
+      AgentSettled(aborted~) =>
+        events.push(if aborted { "settled:aborted" } else { "settled" })
+      _ => ()
+    }
+  })
+  session.prompt([user_message("go")])
+  assert_eq(events.filter(e => e == "loop_start").length(), 2)
+  assert_eq(events.filter(e => e == "settled").length(), 1)
+  assert_eq(events[events.length() - 1], "settled")
+}
+
+///|
 async test "agent settled reports aborted after user abort" {
   let llm = @faux.FauxLLM()
   llm.set_responses([

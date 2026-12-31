@@ -408,7 +408,7 @@ async fn AcpSession::handle_event(
         ),
       )
     }
-    @agent_session.AgentSessionEvent::AgentSettled(_) => ()
+    @agent_session.AgentSessionEvent::AgentSettled(..) => ()
     @agent_session.AgentSessionEvent::AutoRetryEnd(
       attempt~,
       success~,

@@ -70,7 +70,7 @@ pub fn AgentSession::subscribe(Self, async (AgentSessionEvent) -> Unit) -> Unit
 pub fn AgentSession::system_prompt(Self) -> String
 pub fn AgentSession::tool_definitions(Self) -> Array[@agent_loop.ToolDefinition] raise
 
-pub enum AgentSessionEvent {
+pub(all) enum AgentSessionEvent {
   Loop(@agent_loop.AgentEvent)
   AutoRetryStart(attempt~ : Int32, max_attempts~ : Int32, delay_ms~ : Int32, error_message~ : String)
   AutoRetryEnd(attempt~ : Int32, success~ : Bool, final_error~ : String?)

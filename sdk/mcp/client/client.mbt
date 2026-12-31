@@ -108,15 +108,20 @@ pub async fn McpClient::list_tools(self : McpClient) -> Array[McpTool] {
 /// Invoke a tool by its server-side name. A JSON-RPC error reply (e.g. unknown
 /// tool, invalid params) raises `@jsonrpc.ResponseError`; a tool-level failure
 /// comes back as a normal result with `is_error = true`.
+/// `meta` is merged into the request's `_meta` alongside stateless discovery metadata.
 pub async fn McpClient::call_tool(
   self : McpClient,
   name~ : String,
   arguments~ : Json,
+  meta? : Json,
 ) -> CallToolResult {
   if self.metadata is Some(_) && self.list_before_call && !self.tools_listed {
     self.list_tools() |> ignore
   }
-  let params : Json = { "name": Json(name), "arguments": arguments }
+  let params : Json = match meta {
+    Some(meta) => { "name": Json(name), "arguments": arguments, "_meta": meta }
+    None => { "name": Json(name), "arguments": arguments }
+  }
   let result = self.request(method_="tools/call", params~)
   decode_call_result(result)
 }

@@ -238,6 +238,45 @@ async test "call_tool returns text content and renders it" {
 }
 
 ///|
+async test "call_tool sends per-call metadata" {
+  @async.with_task_group(group => {
+    let seen : Array[Json] = []
+    let client = fake_client(group, request => {
+      seen.push(request)
+      match method_of(request) {
+        "initialize" => Some(success(request, stock_initialize_result()))
+        "tools/call" => Some(success(request, { "content": [] }))
+        _ => None
+      }
+    })
+    client.initialize(client_name="pim", client_version="1") |> ignore
+    let meta : Json = {
+      "callId": "call-1",
+      "x-codex-turn-metadata": { "turn_id": "turn-1" },
+    }
+    client.call_tool(name="echo", arguments={}, meta~) |> ignore
+    let calls = seen.filter(request => method_of(request) == "tools/call")
+    guard calls.length() == 1 else {
+      fail("expected one tools/call, got \{calls.length()}")
+    }
+    assert_true(
+      calls[0]
+      is {
+        "params": {
+          "_meta": {
+            "callId": "call-1",
+            "x-codex-turn-metadata": { "turn_id": "turn-1", .. },
+            ..
+          },
+          ..
+        },
+        ..
+      },
+    )
+  })
+}
+
+///|
 async test "call_tool surfaces a tool-level error as is_error" {
   @async.with_task_group(group => {
     let call_result : Json = {

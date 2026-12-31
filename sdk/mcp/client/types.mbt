@@ -7,12 +7,16 @@ pub suberror McpError {
   /// The server's response did not match the expected MCP shape; the string
   /// says what was wrong.
   Protocol(String)
+  /// `server/discover` succeeded but only listed legacy protocol versions.
+  LegacyOnly(String)
 }
 
 ///|
 impl Show for McpError with fn output(self, logger) {
   match self {
     Protocol(message) => logger.write_string("mcp protocol error: \{message}")
+    LegacyOnly(message) =>
+      logger.write_string("mcp legacy-only server: \{message}")
   }
 }
 

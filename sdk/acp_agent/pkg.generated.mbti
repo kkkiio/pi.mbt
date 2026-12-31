@@ -3,6 +3,7 @@ package "KKKIIO/pi/sdk/acp_agent"
 
 import {
   "KKKIIO/pi/sdk/agent_loop",
+  "KKKIIO/pi/sdk/agent_session",
   "KKKIIO/pi/sdk/jsonrpc",
   "KKKIIO/pi/sdk/tools",
 }
@@ -21,6 +22,7 @@ pub fn AcpConfig::llm_factory(Self) -> (String) -> &@agent_loop.LLM raise
 pub(all) struct SessionTools {
   tools : Array[@tools.ToolDefinition]
   close : (async () -> Unit)?
+  listener : (async (@agent_session.AgentSessionEvent) -> Unit)?
 }
 
 // Type aliases

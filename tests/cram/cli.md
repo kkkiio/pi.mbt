@@ -55,6 +55,7 @@ working directory. Configuration is read from flags or the environment:
   PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
   PIM_TOOLS                  comma-separated tools (default bash,write,edit,codemode,web_search,web_fetch)
   PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
+  PIM_CUA_REPL               set 1 to enable cua_repl (overrides config.json)
   XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
   DEEPSEEK_API_KEY           API key used when auth.json has none
   OPENCODE_API_KEY           API key for opencode / opencode-go
@@ -301,5 +302,21 @@ $ cat > config-invalid-json/config.json <<'EOF'
 ```mooncram {output_stream: stderr}
 $ PIM_CONFIG_DIR=config-invalid-json DEEPSEEK_API_KEY=sk-fake pim.exe --no-session -p hi
 Error: config-invalid-json/config.json is not valid JSON: Invalid character 'n' at line 1, column 2
+[1]
+```
+
+```mooncram
+$ mkdir -p config-invalid-cua
+```
+
+```mooncram
+$ cat > config-invalid-cua/config.json <<'EOF'
+> { "cuaRepl": { "enabled": "yes" } }
+> EOF
+```
+
+```mooncram {output_stream: stderr}
+$ PIM_CONFIG_DIR=config-invalid-cua DEEPSEEK_API_KEY=sk-fake pim.exe --no-session -p hi
+Error: config-invalid-cua/config.json: cuaRepl.enabled must be a boolean
 [1]
 ```

@@ -72,6 +72,7 @@ pub async fn connect(
         }
         mcp_client.initialize(client_name~, client_version~)
       }
+      @mcp.LegacyOnly(_) => mcp_client.initialize(client_name~, client_version~)
       error => raise error
     }
   })

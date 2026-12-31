@@ -123,6 +123,7 @@ pub async fn connect(
         }
         None
       }
+      @mcp.LegacyOnly(_) => None
       error => raise error
     }
     match discovered {

@@ -585,22 +585,17 @@ fn can_block_yaml(value : String) -> Bool {
     return false
   }
   for c in content {
-    if c != '\n' && c.is_ascii_control() {
+    if c != '\n' && c != '\t' && c.is_ascii_control() {
       return false
     }
   }
   let mut seen_non_empty = false
   for line in content.split("\n") {
-    if !line.is_empty() {
-      if line.has_suffix(" ") || line.has_suffix("\t") {
+    if !line.is_empty() && !seen_non_empty {
+      if line.has_prefix(" ") || line.has_prefix("\t") {
         return false
       }
-      if !seen_non_empty {
-        if line.has_prefix(" ") || line.has_prefix("\t") {
-          return false
-        }
-        seen_non_empty = true
-      }
+      seen_non_empty = true
     }
   }
   true

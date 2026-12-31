@@ -18,6 +18,8 @@ type PimConfigError
 type ProviderConfigError
 
 // Types and methods
+type CuaReplConfig
+
 #derive(Eq)
 type OutputMode
 
