@@ -1,0 +1,33 @@
+// Generated file, DON'T EDIT IT
+package "KKKIIO/pi/sdk/tools/fs_tool"
+
+import {
+  "KKKIIO/pi/sdk/tools",
+}
+
+// Values
+pub const EDIT_TOOL_NAME : String = "edit"
+
+pub const WRITE_TOOL_NAME : String = "write"
+
+pub fn new_edit_tool_definition(cwd? : String) -> @tools.ToolDefinition
+
+pub fn new_write_tool_definition(cwd? : String) -> @tools.ToolDefinition
+
+pub fn parent_dir(String) -> String
+
+pub fn resolve_to_cwd(String, String) -> String
+
+// Errors
+pub(all) suberror EditError {
+  EditError(String)
+}
+pub fn EditError::output(Self, &Logger) -> Unit
+pub fn EditError::to_string(Self) -> String
+pub impl Show for EditError
+
+// Types and methods
+
+// Type aliases
+
+// Traits

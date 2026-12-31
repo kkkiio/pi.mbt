@@ -2,6 +2,7 @@ import {
   "KKKIIO/pi/sdk/bgjobs",
   "KKKIIO/pi/sdk/xfs",
   "KKKIIO/pi/sdk/tools/bash_tool",
+  "KKKIIO/pi/sdk/tools/fs_tool",
   "KKKIIO/pi/sdk/tools/bg_job_tool",
   "KKKIIO/pi/sdk/agent_loop",
   "KKKIIO/pi/sdk/agent_session",
