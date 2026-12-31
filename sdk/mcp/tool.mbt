@@ -53,6 +53,14 @@ fn mcp_tool_description(server : String, tool : @mcp_sdk.McpTool) -> String {
 }
 
 ///|
+/// Builds the per-call `_meta` object for a tool invocation.
+pub type McpCallMetaProvider = (String, String) -> Json?
+
+///|
+/// Builds the per-call `_meta` object for a server, tool, and call id.
+pub type McpServerMetaProvider = (String, String, String) -> Json?
+
+///|
 /// One MCP tool together with its server metadata and a caller that invokes it.
 pub(all) struct McpToolBinding {
   server : String
@@ -60,7 +68,7 @@ pub(all) struct McpToolBinding {
   tool : @mcp_sdk.McpTool
   /// Tool exposure registered for this tool; defaults to `Codemode`.
   exposure : @tools.ToolExposure
-  /// Sends a tools/call request for the tool and its JSON arguments.
+  /// Sends a tools/call request for the tool with the call id and JSON arguments.
   call : async (String, Json) -> @mcp_sdk.CallToolResult
 }
 
@@ -78,9 +86,9 @@ fn new_mcp_tool_definition(
     parameters=normalize_input_schema(tool.input_schema),
     output_schema=Some(create_mcp_result_schema(tool.output_schema)),
     exposure=binding.exposure,
-    execute=(_, input, _) => {
+    execute=(call_id, input, _) => {
       let outcome : Result[@mcp_sdk.CallToolResult, Error] = Ok(
-        (binding.call)(tool.name, input),
+        (binding.call)(call_id, input),
       ) catch {
         err if @async.is_being_cancelled() => raise err
         err => Err(err)
@@ -151,6 +159,7 @@ pub fn bind_tools(
   timeout_ms~ : Int32 = 60000,
   exposure~ : McpExposure = McpExposure::Codemode,
   tool_exposure~ : Map[String, McpExposure] = Map([]),
+  meta~ : McpCallMetaProvider = fn(_, _) { None },
 ) -> Array[McpToolBinding] {
   tools.map(tool => McpToolBinding::{
     server,
@@ -161,9 +170,10 @@ pub fn bind_tools(
       tool_exposures=tool_exposure,
       tool_name=tool.name,
     ).to_tool_exposure(),
-    call: async fn(tool_name, input) {
+    call: async fn(call_id, input) {
+      let meta_json = meta(tool.name, call_id)
       @async.with_timeout(timeout_ms, () => {
-        client.call_tool(name=tool_name, arguments=input)
+        client.call_tool(name=tool.name, arguments=input, meta?=meta_json)
       })
     },
   })

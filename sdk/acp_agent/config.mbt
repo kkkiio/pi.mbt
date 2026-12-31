@@ -10,6 +10,8 @@ pub(all) struct SessionTools {
   /// Releases resources owned by the session's tools when the session closes;
   /// `None` when the tools own nothing to release.
   close : (async () -> Unit)?
+  /// Session event listener installed after the session is created.
+  listener : (async (@agent_session.AgentSessionEvent) -> Unit)?
 }
 
 ///|

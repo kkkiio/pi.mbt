@@ -92,6 +92,7 @@ async fn run_connection(connection : LocalConnection) -> Unit {
 ///|
 fn build_bindings(
   connections : Array[LocalConnection],
+  meta : @mcp.McpServerMetaProvider,
 ) -> Array[@mcp.McpToolBinding] {
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
@@ -105,6 +106,9 @@ fn build_bindings(
             timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
             exposure=connection.config.exposure,
             tool_exposure=connection.config.tool_exposure,
+            meta=fn(tool_name, call_id) {
+              meta(connection.config.name, tool_name, call_id)
+            },
           ),
         )
       None => ()
@@ -120,6 +124,7 @@ fn build_bindings(
 pub async fn LocalMcpManager::connect(
   configs : ArrayView[LocalMcpServerConfig],
   group~ : @async.TaskGroup,
+  meta~ : @mcp.McpServerMetaProvider = fn(_, _, _) { None },
 ) -> LocalMcpManager {
   let connections : Array[LocalConnection] = []
   let tasks : Array[@async.Task[Unit]] = []
@@ -143,7 +148,7 @@ pub async fn LocalMcpManager::connect(
       None => ()
     }
   }
-  let bindings = build_bindings(connections)
+  let bindings = build_bindings(connections, meta)
   {
     connections,
     tasks,

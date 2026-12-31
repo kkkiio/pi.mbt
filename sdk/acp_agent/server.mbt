@@ -26,7 +26,7 @@ async fn ServerState::tools_for(
 ) -> SessionTools {
   match self.config.session_tools_provider {
     Some(provider) => provider(session_id, cwd)
-    None => { tools: self.config.tools.copy(), close: None, }
+    None => { tools: self.config.tools.copy(), close: None, listener: None, }
   }
 }
 
@@ -84,6 +84,10 @@ async fn ServerState::new_session(
     jobs=Some(jobs),
     additional_system_prompt=self.config.append_system_prompt,
   )
+  match session_tools.listener {
+    Some(listener) => session.subscribe(listener)
+    None => ()
+  }
   let acp_session = AcpSession::AcpSession(
     session,
     journal~,
@@ -371,6 +375,10 @@ async fn ServerState::resume_session(
     jobs=Some(jobs),
     additional_system_prompt=self.config.append_system_prompt,
   )
+  match session_tools.listener {
+    Some(listener) => agent_session.subscribe(listener)
+    None => ()
+  }
   let acp_session = AcpSession::AcpSession(
     agent_session,
     journal~,

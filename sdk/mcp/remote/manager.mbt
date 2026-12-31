@@ -25,6 +25,7 @@ struct RemoteMcpManager {
 ///|
 fn build_bindings(
   connections : Array[RemoteConnection],
+  meta : @mcp.McpServerMetaProvider,
 ) -> Array[@mcp.McpToolBinding] {
   let bindings : Array[@mcp.McpToolBinding] = []
   for connection in connections {
@@ -38,6 +39,9 @@ fn build_bindings(
             timeout_ms=@mcp.mcp_timeout_ms(connection.config.timeout_seconds),
             exposure=connection.config.exposure,
             tool_exposure=connection.config.tool_exposure,
+            meta=fn(tool_name, call_id) {
+              meta(connection.config.name, tool_name, call_id)
+            },
           ),
         )
       None => ()
@@ -55,6 +59,7 @@ pub async fn RemoteMcpManager::connect(
   configs : ArrayView[RemoteMcpServerConfig],
   group~ : @async.TaskGroup,
   requester_for~ : (RemoteMcpServerConfig) -> @mcp_http.Requester? = _ => None,
+  meta~ : @mcp.McpServerMetaProvider = fn(_, _, _) { None },
 ) -> RemoteMcpManager {
   let connections : Array[RemoteConnection] = []
   for config in configs {
@@ -101,7 +106,7 @@ pub async fn RemoteMcpManager::connect(
       None => ()
     }
   }
-  let bindings = build_bindings(connections)
+  let bindings = build_bindings(connections, meta)
   {
     connections,
     bindings,

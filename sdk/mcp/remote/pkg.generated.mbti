@@ -6,6 +6,7 @@ import {
   "KKKIIO/pi/sdk/tools",
   "moonbitlang/core/async",
   "moonbitlang/core/async/http",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -16,7 +17,7 @@ import {
 type RemoteMcpManager
 pub fn RemoteMcpManager::bindings(Self) -> Array[@mcp.McpToolBinding]
 pub fn RemoteMcpManager::close(Self) -> Unit
-pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig], group~ : @async.TaskGroup, requester_for? : (RemoteMcpServerConfig) -> (async (@http.RequestMethod, String, Map[@http.CaseInsensitiveString, String]) -> @http.ClientConnection)?) -> Self
+pub async fn RemoteMcpManager::connect(ArrayView[RemoteMcpServerConfig], group~ : @async.TaskGroup, requester_for? : (RemoteMcpServerConfig) -> (async (@http.RequestMethod, String, Map[@http.CaseInsensitiveString, String]) -> @http.ClientConnection)?, meta? : (String, String, String) -> @json.Json?) -> Self
 pub fn RemoteMcpManager::errors(Self) -> Array[String]
 pub fn RemoteMcpManager::tools(Self) -> Array[@tools.ToolDefinition]
 

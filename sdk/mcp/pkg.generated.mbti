@@ -9,7 +9,7 @@ import {
 }
 
 // Values
-pub fn bind_tools(@client.McpClient, ArrayView[@client.McpTool], server~ : String, timeout_ms? : Int32, exposure? : McpExposure, tool_exposure? : Map[String, McpExposure]) -> Array[McpToolBinding]
+pub fn bind_tools(@client.McpClient, ArrayView[@client.McpTool], server~ : String, timeout_ms? : Int32, exposure? : McpExposure, tool_exposure? : Map[String, McpExposure], meta? : (String, String) -> @json.Json?) -> Array[McpToolBinding]
 
 pub fn build_mcp_tool_definitions(ArrayView[McpToolBinding]) -> Array[@tools.ToolDefinition]
 
@@ -42,5 +42,8 @@ pub(all) struct McpToolBinding {
 }
 
 // Type aliases
+pub type McpCallMetaProvider = (String, String) -> @json.Json?
+
+pub type McpServerMetaProvider = (String, String, String) -> @json.Json?
 
 // Traits
