@@ -55,6 +55,7 @@ priv struct DiffGroup {
 
 ///|
 fn diff_groups(
+  base : String,
   spans : Array[LineSpan],
   replacements : Array[TextReplacement],
 ) -> Array[DiffGroup] {
@@ -74,7 +75,39 @@ fn diff_groups(
       groups.push({ start_line, end_line, replacements: [replacement], })
     }
   }
+  let mut i = 0
+  while i < groups.length() {
+    extend_group_for_join(base, spans, groups[i])
+    if i + 1 < groups.length() && groups[i].end_line >= groups[i + 1].start_line {
+      let merged = groups[i]
+      let next = groups.remove(i + 1)
+      merged.end_line = @cmp.maximum(merged.end_line, next.end_line)
+      for replacement in next.replacements {
+        merged.replacements.push(replacement)
+      }
+      continue
+    }
+    i = i + 1
+  }
   groups
+}
+
+///|
+/// Widen `group` while its replacement result does not end with a line
+/// terminator: the following line merges into the edit and belongs to the
+/// hunk, and merging with the next group keeps such joins in one hunk.
+fn extend_group_for_join(
+  base : String,
+  spans : Array[LineSpan],
+  group : DiffGroup,
+) -> Unit {
+  while group.end_line + 1 < spans.length() {
+    let (_, new_block) = group_blocks(base, spans, group)
+    if new_block.has_suffix("\n") {
+      break
+    }
+    group.end_line = group.end_line + 1
+  }
 }
 
 ///|
@@ -108,7 +141,7 @@ fn generate_display_diff(
   replacements : Array[TextReplacement],
 ) -> (String, Int32?) {
   let spans = line_spans(base)
-  let groups = diff_groups(spans, replacements)
+  let groups = diff_groups(base, spans, replacements)
   let mut total_delta = 0
   let deltas : Array[Int32] = []
   for group in groups {
@@ -164,7 +197,7 @@ fn generate_display_diff(
     }
     for i in 0..<prefix {
       output.push(
-        " \{pad_line_number(group.start_line + i + 1, width)} \{old_lines[i]}",
+        " \{pad_line_number(group.start_line + i + 1, width)} \{line_text(old_lines[i])}",
       )
     }
     let new_start = group.start_line + delta_before
@@ -177,17 +210,17 @@ fn generate_display_diff(
     }
     for i in prefix..<(old_lines.length() - suffix) {
       output.push(
-        "-\{pad_line_number(group.start_line + i + 1, width)} \{old_lines[i]}",
+        "-\{pad_line_number(group.start_line + i + 1, width)} \{line_text(old_lines[i])}",
       )
     }
     for i in prefix..<(new_lines.length() - suffix) {
       output.push(
-        "+\{pad_line_number(new_start + i + 1, width)} \{new_lines[i]}",
+        "+\{pad_line_number(new_start + i + 1, width)} \{line_text(new_lines[i])}",
       )
     }
     for i in 0..<suffix {
       output.push(
-        " \{pad_line_number(group.start_line + old_lines.length() - suffix + i + 1, width)} \{old_lines[old_lines.length() - suffix + i]}",
+        " \{pad_line_number(group.start_line + old_lines.length() - suffix + i + 1, width)} \{line_text(old_lines[old_lines.length() - suffix + i])}",
       )
     }
     next_line = group.end_line + 1
@@ -248,8 +281,9 @@ fn count_lf(text : StringView) -> Int32 {
 }
 
 ///|
-/// Split `text` into lines without their terminating LF; an empty text has no
-/// lines, and a trailing LF adds no empty line.
+/// Split `text` into lines, each keeping its terminating LF so a
+/// terminator-only change still counts as a difference; an empty text has no
+/// lines.
 fn split_lines(text : String) -> Array[String] {
   if text.is_empty() {
     return []
@@ -259,7 +293,7 @@ fn split_lines(text : String) -> Array[String] {
   let mut i = 0
   while i < text.length() {
     if text[i] == '\n' {
-      lines.push(text[start:i].to_owned())
+      lines.push(text[start:i + 1].to_owned())
       start = i + 1
     }
     i = i + 1
@@ -268,6 +302,16 @@ fn split_lines(text : String) -> Array[String] {
     lines.push(text[start:].to_owned())
   }
   lines
+}
+
+///|
+/// A diff line entry without its terminating LF, for display.
+fn line_text(line : String) -> StringView {
+  if line.has_suffix("\n") {
+    line[:line.length() - 1]
+  } else {
+    line
+  }
 }
 
 ///|

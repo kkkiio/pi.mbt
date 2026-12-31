@@ -393,3 +393,41 @@ async test "edit tool writes through a symlink and keeps the link" {
     fail("link.txt is no longer a symlink")
   }
 }
+
+///|
+async test "edit tool reports a join when a line terminator is removed" {
+  let cwd = file_with("join.txt", "a\nb")
+  let result = (edit_tool(cwd).execute)(
+    "call-21",
+    { "path": "join.txt", "edits": [{ "oldText": "a\n", "newText": "a" }] },
+    (_, _) => (),
+  )
+  assert_false(result.is_error)
+  inspect(
+    result_text(result),
+    content="Successfully replaced 1 block(s) in join.txt.\n\n-1 a\n-2 b\n+1 ab",
+  )
+  inspect(@xfs.read_text_file("\{cwd}/join.txt"), content="ab")
+}
+
+///|
+async test "edit tool reports a terminator-only change at end of file" {
+  let cwd = file_with("term.txt", "a\nb")
+  let result = (edit_tool(cwd).execute)(
+    "call-22",
+    { "path": "term.txt", "edits": [{ "oldText": "b", "newText": "b\n" }] },
+    (_, _) => (),
+  )
+  assert_false(result.is_error)
+  inspect(
+    result_text(result),
+    content="Successfully replaced 1 block(s) in term.txt.\n\n 1 a\n-2 b\n+2 b",
+  )
+  json_inspect(result.structured_content.unwrap(), content={
+    "path": "term.txt",
+    "applied": 1,
+    "diff": " 1 a\n-2 b\n+2 b",
+    "first_changed_line": 2,
+  })
+  inspect(@xfs.read_text_file("\{cwd}/term.txt"), content="a\nb\n")
+}
