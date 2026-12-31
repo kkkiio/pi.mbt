@@ -880,6 +880,7 @@ fn test_config(
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
   prompt_image~ : Bool = true,
   bash_background_after_s~ : Int32 = 300,
+  append_system_prompt~ : String? = None,
 ) -> @acp_agent.AcpConfig {
   let dir = session_dir
   let dirs = session_dirs
@@ -894,6 +895,7 @@ fn test_config(
     prompt_image~,
     global_agents_path=None,
     bash_background_after_s~,
+    append_system_prompt~,
   )
 }
 

@@ -82,6 +82,7 @@ async fn ServerState::new_session(
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
     jobs=Some(jobs),
+    additional_system_prompt=self.config.append_system_prompt,
   )
   let acp_session = AcpSession::AcpSession(
     session,
@@ -368,6 +369,7 @@ async fn ServerState::resume_session(
     hosted_tools=self.config.hosted_tools,
     global_agents_path=self.config.global_agents_path,
     jobs=Some(jobs),
+    additional_system_prompt=self.config.append_system_prompt,
   )
   let acp_session = AcpSession::AcpSession(
     agent_session,

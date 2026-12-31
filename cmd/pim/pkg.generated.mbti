@@ -9,6 +9,8 @@ pub async fn write_stderr(String) -> Unit
 pub async fn write_stdout(String) -> Unit
 
 // Errors
+type AppendSystemPromptError
+
 type AuthConfigError
 
 type PimConfigError
