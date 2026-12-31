@@ -32,7 +32,7 @@ Options:
   --thinking <thinking>        thinking effort level: low, high (default), or max [env: PIM_THINKING]
   --provider <provider>        provider: deepseek, opencode, opencode-go, or openai-codex (default deepseek) [env: PIM_PROVIDER]
   --model <model>              model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra) [env: PIM_MODEL]
-  --tools <tools>              comma-separated tools to enable (default: bash,codemode,web_search,web_fetch) [env: PIM_TOOLS]
+  --tools <tools>              comma-separated tools to enable (default: bash,write,edit,codemode,web_search,web_fetch) [env: PIM_TOOLS]
 ```
 
 `pim acp --help` 在进入 stdio 循环前打印 ACP 用法并以 0 退出,不读凭证、不碰网络:
@@ -53,7 +53,7 @@ working directory. Configuration is read from flags or the environment:
   --append-system-prompt <text>  extra text appended after the built-in system prompt
   --append-system-prompt-file <path>  read the extra system prompt from a file
   PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
-  PIM_TOOLS                  comma-separated tools (default bash,codemode,web_search,web_fetch)
+  PIM_TOOLS                  comma-separated tools (default bash,write,edit,codemode,web_search,web_fetch)
   PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
   XDG_CONFIG_HOME            base directory for the global AGENTS.md (default ~/.config)
   DEEPSEEK_API_KEY           API key used when auth.json has none

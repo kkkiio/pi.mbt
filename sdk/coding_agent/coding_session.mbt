@@ -146,7 +146,12 @@ pub fn new_coding_session(
   cwd~ : String,
   journal~ : &@agent_session.SessionJournal = @agent_session.InMemorySessionJournal(),
   tools~ : ArrayView[@tools.ToolDefinition] = [],
-  active_tools~ : ArrayView[String] = [BASH_TOOL_NAME, CODEMODE_TOOL_NAME],
+  active_tools~ : ArrayView[String] = [
+    BASH_TOOL_NAME,
+    @fs_tool.WRITE_TOOL_NAME,
+    @fs_tool.EDIT_TOOL_NAME,
+    CODEMODE_TOOL_NAME,
+  ],
   hosted_tools~ : ArrayView[@agent_loop.HostedTool] = [],
   global_agents_path~ : String? = None,
   jobs~ : @bgjobs.BgJobs? = None,
@@ -155,12 +160,14 @@ pub fn new_coding_session(
 ) -> CodingSession {
   let tool_registry = @tools.ToolRegistry()
   let bash_tool = new_bash_tool_definition(cwd~, jobs~)
+  let write_tool = @fs_tool.new_write_tool_definition(cwd~)
+  let edit_tool = @fs_tool.new_edit_tool_definition(cwd~)
   let job_tools : Array[@tools.ToolDefinition] = match jobs {
     Some(jobs) => @bg_job_tool.new_job_tool_definitions(jobs)
     None => []
   }
   let all_tools : Array[@tools.ToolDefinition] = [
-    bash_tool, ..job_tools, ..tools,
+    bash_tool, write_tool, edit_tool, ..job_tools, ..tools,
   ]
   let active : Array[String] = active_tools.to_owned()
   for tool in job_tools {
