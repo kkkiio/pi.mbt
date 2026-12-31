@@ -11,7 +11,7 @@ fn image_block(data : String, mime_type : String) -> @acp_v2.ContentBlock {
 ///|
 fn tool_kind(name : String) -> @acp_v2.ToolKind {
   match name {
-    "bash" => @acp_v2.ToolKind::ToolExecute
+    "bash" | "codemode" => @acp_v2.ToolKind::ToolExecute
     "read" => @acp_v2.ToolKind::ToolRead
     "edit" | "write" => @acp_v2.ToolKind::ToolEdit
     _ => @acp_v2.ToolKind::ToolOther
@@ -20,17 +20,47 @@ fn tool_kind(name : String) -> @acp_v2.ToolKind {
 
 ///|
 fn tool_title(name : String, args : @json.Json?) -> String {
-  if name == @coding_agent.BASH_TOOL_NAME {
-    match args {
-      Some(Object(fields)) =>
-        match fields.get("command") {
-          Some(String(command)) => command
-          _ => name
-        }
-      _ => name
-    }
+  match name {
+    _ if name == @coding_agent.BASH_TOOL_NAME =>
+      match args {
+        Some(Object(fields)) =>
+          match fields.get("command") {
+            Some(String(command)) => command
+            _ => name
+          }
+        _ => name
+      }
+    _ if name == @coding_agent.CODEMODE_TOOL_NAME =>
+      match args {
+        Some(Object(fields)) =>
+          match fields.get("code") {
+            Some(String(code)) => codemode_call_title(code)
+            _ => name
+          }
+        _ => name
+      }
+    _ => name
+  }
+}
+
+///|
+/// One-line title for a codemode call, taken from the first non-blank line of its code.
+///
+/// `code` is the raw script body. Returns `codemode` when `code` has no non-blank line; otherwise the first non-blank line, truncated to 80 characters.
+fn codemode_call_title(code : String) -> String {
+  let first = code
+    .split("\n")
+    .iter()
+    .filter(line => line.trim() != "")
+    .next()
+    .map(line => line.trim().to_owned())
+    .unwrap_or("")
+  if first == "" {
+    @coding_agent.CODEMODE_TOOL_NAME
+  } else if first.length() > 80 {
+    first[0:80].to_owned() + "…"
   } else {
-    name
+    first
   }
 }
 
