@@ -14,7 +14,8 @@
 ├── scripts/
 │   ├── codemode-sidecar.mjs  # Node codemode sandbox sidecar (SDK use)
 │   ├── extract-codemode-prelude.mjs  # 从上游 pi-codemode 提取 embedded prelude
-│   └── test-acp-tck.mjs      # pinned uvx ACP TCK v2 conformance runner
+│   ├── test-acp-tck.mjs      # pinned uvx ACP TCK v2 conformance runner
+│   └── test-acpx.mjs         # pinned acpx 真实客户端 ACP e2e(mock provider)
 ├── cmd/
 │   └── pim/                  # native pim 可执行入口: ACP agent + print 模式
 │       ├── main.mbt
@@ -75,7 +76,7 @@ CLI 的使用方式与本地参数契约由 `tests/cram/` 下的 `mooncram` 转�
 - 转录是面向使用者的示例,必须直接调用 `pim.exe`(`moon cram test` 会把 native 产物目录放入 `PATH`),不要包一层 `moon run` 或测试驱动程序.
 - 在对应的转录文件(`tests/cram/cli.md` 等)中同步行为.
 - ACP agent 的协议语义(版本矩阵、usage、队列/取消、hosted 翻译、job 提醒、会话列表与回放)在 `sdk/acp_agent` 的测试里进程内覆盖: `serve(config, transport=...)` 注入内存 transport 和脚本化 LLM,不启动进程.
-- `tests/integration/` 只放必须跨进程的离线契约(print 模式与 `--mode json`、provider 路由、MCP 子进程生命周期、ACP over stdio 冒烟),由 `PIM_E2E=1 moon test tests/integration` 运行(`just integration` 会先 `moon build`);不要把它们伪装成 cram 使用示例.
+- `tests/integration/` 只放必须跨进程且需要手术刀控制的离线契约(print 模式与 `--mode json`、provider 路由、MCP 子进程生命周期、协议版本降级协商),由 `PIM_E2E=1 moon test tests/integration` 运行(`just integration` 会先 `moon build`);不要把它们伪装成 cram 使用示例. 正常使用旅程(一次性 exec、跨进程会话 resume)由 `scripts/test-acpx.mjs` 用真实 ACP 客户端 acpx 驱动(pinned 版本, mock provider),不要为此扩展 integration 的自写 ACP client.
 - 涉及凭证的用例必须把 `PIM_CONFIG_DIR` 指向隔离目录,避免开发机的 `~/.pim/auth.json` 影响结果.
 - 离线 provider 测试通过 `DEEPSEEK_BASE_URL` 指向本地 mock HTTP server,不用真实网络.
 

@@ -131,25 +131,6 @@ async fn wait_until(
 }
 
 ///|
-fn update_is(update : Json, kind : String) -> Bool {
-  match update {
-    { "sessionUpdate": String(k), .. } => k == kind
-    _ => false
-  }
-}
-
-///|
-fn updates_of(updates : Array[Json], kind : String) -> Array[Json] {
-  let out : Array[Json] = []
-  for update in updates {
-    if update_is(update, kind) {
-      out.push(update)
-    }
-  }
-  out
-}
-
-///|
 fn is_idle_update(update : Json) -> Bool {
   match update {
     { "sessionUpdate": "state_update", "state": "idle", .. } => true
@@ -248,17 +229,6 @@ fn json_str(value : Json, key : String) -> String raise {
 }
 
 ///|
-/// True when some update has status equal to status.
-fn has_status(updates : Array[Json], status : String) -> Bool {
-  for update in updates {
-    if update is { "status": String(found), .. } && found == status {
-      return true
-    }
-  }
-  false
-}
-
-///|
 /// True when some update has status completed and content mentioning text.
 fn has_completed_content(updates : Array[Json], text : String) -> Bool {
   for update in updates {
@@ -279,18 +249,6 @@ fn first_idle(updates : Array[Json]) -> Json raise {
     }
   }
   fail("no idle state update")
-}
-
-///|
-/// True when some state update reports the given state.
-fn has_state(updates : Array[Json], state : String) -> Bool {
-  for update in updates {
-    if update is { "sessionUpdate": "state_update", "state": String(found), .. } &&
-      found == state {
-      return true
-    }
-  }
-  false
 }
 
 ///|
