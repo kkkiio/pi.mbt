@@ -127,3 +127,22 @@ async test "write tool resolves absolute and home-relative paths" {
   assert_false(result.is_error)
   inspect(@xfs.read_text_file("\{cwd}/abs.txt"), content="abs")
 }
+
+///|
+/// 原地写入跟随符号链接:写 link.txt 更新目标文件,链接本身不被替换。
+async test "write tool writes through a symlink and keeps the link" {
+  let cwd = @xfs.create_temp_dir("pim-fs-tool-")
+  @xfs.write_bytes_file("\{cwd}/real.txt", @utf8.encode("old\n"))
+  @core_fs.symlink("\{cwd}/link.txt", target="\{cwd}/real.txt")
+  let result = (write_tool(cwd).execute)(
+    "call-8",
+    { "path": "link.txt", "content": "new\n" },
+    (_, _) => (),
+  )
+  assert_false(result.is_error)
+  inspect(@xfs.read_text_file("\{cwd}/real.txt"), content="new\n")
+  guard @core_fs.kind("\{cwd}/link.txt", follow_symlink=false)
+    is @core_fs.FileKind::SymLink else {
+    fail("link.txt is no longer a symlink")
+  }
+}

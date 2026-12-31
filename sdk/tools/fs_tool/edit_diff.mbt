@@ -182,7 +182,7 @@ fn generate_display_diff(
     }
     for i in prefix..<(new_lines.length() - suffix) {
       output.push(
-        "+\{pad_line_number(new_start + prefix + i + 1, width)} \{new_lines[i]}",
+        "+\{pad_line_number(new_start + i + 1, width)} \{new_lines[i]}",
       )
     }
     for i in 0..<suffix {

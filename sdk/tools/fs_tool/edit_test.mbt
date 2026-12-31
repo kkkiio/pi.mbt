@@ -333,3 +333,63 @@ async test "edit tool errors when the path is a directory" {
     content="Could not edit file: somedir. Not a regular file.",
   )
 }
+
+///|
+async test "edit tool numbers added lines after an unchanged prefix" {
+  let cwd = file_with("prefix.txt", "one\ntwo\n")
+  let result = (edit_tool(cwd).execute)(
+    "call-18",
+    {
+      "path": "prefix.txt",
+      "edits": [{ "oldText": "one\ntwo", "newText": "one\nTWO" }],
+    },
+    (_, _) => (),
+  )
+  assert_false(result.is_error)
+  inspect(
+    result_text(result),
+    content="Successfully replaced 1 block(s) in prefix.txt.\n\n 1 one\n-2 two\n+2 TWO",
+  )
+  json_inspect(result.structured_content.unwrap(), content={
+    "path": "prefix.txt",
+    "applied": 1,
+    "diff": " 1 one\n-2 two\n+2 TWO",
+    "first_changed_line": 2,
+  })
+  inspect(@xfs.read_text_file("\{cwd}/prefix.txt"), content="one\nTWO\n")
+}
+
+///|
+async test "edit tool rejects an oldText with overlapping occurrences" {
+  let cwd = file_with("amb.txt", "banana\n")
+  let result = (edit_tool(cwd).execute)(
+    "call-19",
+    { "path": "amb.txt", "edits": [{ "oldText": "ana", "newText": "x" }] },
+    (_, _) => (),
+  )
+  assert_true(result.is_error)
+  inspect(
+    result_text(result),
+    content="Found 2 occurrences of the text in amb.txt. The text must be unique. Please provide more context to make it unique.",
+  )
+  inspect(@xfs.read_text_file("\{cwd}/amb.txt"), content="banana\n")
+}
+
+///|
+/// 原地写入跟随符号链接:编辑 link.txt 更新目标文件,链接本身不被替换。
+async test "edit tool writes through a symlink and keeps the link" {
+  let cwd = @xfs.create_temp_dir("pim-fs-tool-")
+  @xfs.write_bytes_file("\{cwd}/real.txt", @utf8.encode("hello\n"))
+  @core_fs.symlink("\{cwd}/link.txt", target="\{cwd}/real.txt")
+  let result = (edit_tool(cwd).execute)(
+    "call-20",
+    { "path": "link.txt", "edits": [{ "oldText": "hello", "newText": "hi" }] },
+    (_, _) => (),
+  )
+  assert_false(result.is_error)
+  inspect(@xfs.read_text_file("\{cwd}/real.txt"), content="hi\n")
+  guard @core_fs.kind("\{cwd}/link.txt", follow_symlink=false)
+    is @core_fs.FileKind::SymLink else {
+    fail("link.txt is no longer a symlink")
+  }
+}

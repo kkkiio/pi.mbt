@@ -48,7 +48,8 @@ fn normalize_to_lf(text : String) -> String {
 }
 
 ///|
-/// Number of non-overlapping occurrences of `needle` in `text`.
+/// Number of occurrences of `needle` in `text`, including overlapping ones,
+/// so an ambiguous match such as `ana` in `banana` counts twice.
 fn count_occurrences(text : String, needle : String) -> Int32 {
   if needle.is_empty() {
     return 0
@@ -60,7 +61,7 @@ fn count_occurrences(text : String, needle : String) -> Int32 {
       None => break
       Some(i) => {
         count = count + 1
-        from = from + i + needle.length()
+        from = from + i + 1
       }
     }
   }

@@ -104,14 +104,16 @@ async fn execute_write_tool(
 }
 
 ///|
-/// Create parent directories as needed and write `content` to `absolute`
-/// atomically. Raises `FsError` on I/O failure. The caller holds the file's
-/// lock, so the created/overwritten distinction cannot race.
-async fn write_file(
+/// Create parent directories as needed and write `content` to `absolute` in
+/// place, like pi's `fsWriteFile`: an existing destination keeps its
+/// permissions, and a symlink target receives the write. Raises `FsError` on
+/// I/O failure. The caller holds the file's lock, so the
+/// created/overwritten distinction cannot race.
+fn write_file(
   absolute : String,
   path : String,
   content : String,
-) -> @agent_loop.ToolResult {
+) -> @agent_loop.ToolResult raise {
   let created = !@xfs.path_exists(absolute)
   if created {
     let parent = parent_dir(absolute)
@@ -119,7 +121,7 @@ async fn write_file(
       @xfs.create_dir(parent)
     }
   }
-  @xfs.write_text_file_atomic(absolute, content)
+  @xfs.write_bytes_file(absolute, @utf8.encode(content))
   let bytes = @utf8.encode(content).length()
   let lines = count_lines(content)
   let status = if created {

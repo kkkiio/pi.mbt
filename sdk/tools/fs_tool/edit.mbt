@@ -155,13 +155,15 @@ async fn execute_edit_tool(
 
 ///|
 /// Read the file at `absolute`, validate and apply `edits`, and write the
-/// result back atomically. Returns the success tool result; raises
-/// `EditError` for invalid edits and `FsError` for I/O failures.
-async fn apply_edits_to_file(
+/// result back in place, like pi's `fsWriteFile`: an existing destination
+/// keeps its permissions, and a symlink target receives the write. Returns
+/// the success tool result; raises `EditError` for invalid edits and
+/// `FsError` for I/O failures.
+fn apply_edits_to_file(
   absolute : String,
   path : String,
   edits : Array[EditInput],
-) -> @agent_loop.ToolResult {
+) -> @agent_loop.ToolResult raise {
   if !@xfs.path_exists(absolute) {
     raise EditError("Could not edit file: \{path}. File does not exist.")
   }
@@ -188,7 +190,7 @@ async fn apply_edits_to_file(
   } else {
     apply_replacements_to_original(content, replacements)
   }
-  @xfs.write_text_file_atomic(absolute, "\{bom}\{final_content}")
+  @xfs.write_bytes_file(absolute, @utf8.encode("\{bom}\{final_content}"))
   let structured : Map[String, Json] = {
     "path": Json::string(path),
     "applied": Json(edits.length()),
