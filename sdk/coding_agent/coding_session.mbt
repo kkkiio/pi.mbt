@@ -151,6 +151,7 @@ pub fn new_coding_session(
   global_agents_path~ : String? = None,
   jobs~ : @bgjobs.BgJobs? = None,
   repeat_job_reminder~ : Bool = false,
+  additional_system_prompt~ : String? = None,
 ) -> CodingSession {
   let tool_registry = @tools.ToolRegistry()
   let bash_tool = new_bash_tool_definition(cwd~, jobs~)
@@ -197,6 +198,10 @@ pub fn new_coding_session(
       skills_system_prompt_contributor(cwd~),
       cwd_system_prompt_contributor(cwd~),
       @codemode_tool.codemode_system_prompt_contributor(tool_registry),
+      ..match additional_system_prompt {
+        Some(prompt) => [additional_system_prompt_contributor(prompt~)]
+        None => []
+      },
     ],
     journal~,
     tool_registry~,

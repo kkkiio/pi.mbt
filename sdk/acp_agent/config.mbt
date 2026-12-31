@@ -34,6 +34,7 @@ struct AcpConfig {
   prompt_image : Bool
   global_agents_path : String?
   bash_background_after_s : Int32
+  append_system_prompt : String?
 }
 
 ///|
@@ -53,6 +54,7 @@ pub fn AcpConfig::AcpConfig(
   prompt_image~ : Bool = true,
   global_agents_path~ : String? = None,
   bash_background_after_s~ : Int32 = 300,
+  append_system_prompt~ : String? = None,
 ) -> AcpConfig {
   {
     llm_factory,
@@ -66,6 +68,7 @@ pub fn AcpConfig::AcpConfig(
     prompt_image,
     global_agents_path,
     bash_background_after_s,
+    append_system_prompt,
   }
 }
 
