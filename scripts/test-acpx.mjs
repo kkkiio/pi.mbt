@@ -209,9 +209,13 @@ async function scenarioExec() {
     assert.equal(mock.requests.length, 2, "expected two provider calls");
     assert.ok(mock.requests[0].body.instructions.includes("Global guidance from acpx e2e."), "expected global AGENTS.md in the system prompt");
     assert.equal(mock.requests[0].body.stream, true);
+    const toolOutput = mock.requests[1].body.input.find(
+      (item) => item.type === "function_call_output" && item.call_id === "call_codemode",
+    );
+    assert.ok(toolOutput, "expected a function_call_output for call_codemode in the second provider call");
     assert.ok(
-      JSON.stringify(mock.requests[1].body.input).includes("acpx evidence"),
-      "expected the tool output in the second provider call",
+      JSON.stringify(toolOutput.output).includes("acpx evidence"),
+      "expected the tool result payload in the function_call_output",
     );
 
     const journals = journalFiles(scenario.configDir);
@@ -243,7 +247,7 @@ async function scenarioPersistentSession() {
     const sessionId = ensured.acpxSessionId;
     assert.ok(sessionId, "expected an acpxSessionId");
 
-    for (const promptText of ["first turn", "second turn"]) {
+    const promptTurn = async (promptText) => {
       const run = await runAcpx(acpxArgs(["prompt", promptText]), {
         env: scenarioEnv(scenario, mock),
         cwd: scenario.workspace,
@@ -261,9 +265,30 @@ async function scenarioPersistentSession() {
         `expected the ${promptText} agent message`,
       );
       assert.ok(messages.some((m) => m.result?.stopReason === "end_turn"), "expected end_turn");
-    }
+    };
+
+    await promptTurn("first turn");
+
+    // Retire the warm queue owner (default TTL keeps the agent alive for 300s)
+    // without closing the logical session, so the next prompt has to restore the
+    // session from pim's journal in a fresh subprocess.
+    const resumed = await runAcpx(acpxArgs(["sessions", "new", "--resume-session", ensured.acpxRecordId]), {
+      env: scenarioEnv(scenario, mock),
+      cwd: scenario.workspace,
+    });
+    assert.equal(resumed.code, 0, `resume exited ${resumed.code}\n${resumed.stdout}\n${resumed.stderr}`);
+    const reopened = parseJsonLines(resumed.stdout).find((m) => m.action === "session_ensured");
+    assert.ok(reopened, "expected the reopened record");
+    assert.equal(reopened.acpxRecordId, ensured.acpxRecordId, "expected the same acpx record");
+    assert.equal(reopened.acpxSessionId, sessionId, "expected the same pim session after resume");
+
+    await promptTurn("second turn");
 
     assert.equal(mock.requests.length, 2, "expected one provider call per turn");
+    assert.ok(
+      JSON.stringify(mock.requests[1].body.input).includes("first turn done"),
+      "expected the restored first turn in the second provider call",
+    );
     const journals = journalFiles(scenario.configDir);
     assert.equal(journals.length, 1, "expected one persisted journal across invocations");
     const journal = readFileSync(journals[0], "utf8");
