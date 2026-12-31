@@ -303,3 +303,36 @@ async test "real sandbox output is byte deterministic with an injected clock" {
   }
   assert_eq(header, "Script completed\nWall time 0.0 seconds\nOutput:\n")
 }
+
+///|
+/// 脚本通过 `tools.write`/`tools.edit` 操作工作区文件,写工具的结构化返回
+/// (output_schema)直接成为脚本里的对象;文件内容真实落盘。
+async test "codemode scripts write and edit workspace files through the fs tools" {
+  let cwd = @xfs.create_temp_dir("pim-fs-tool-")
+  let tool = @coding_agent.new_codemode_tool_definition(
+    tools=[
+      @fs_tool.new_write_tool_definition(cwd~),
+      @fs_tool.new_edit_tool_definition(cwd~),
+    ],
+    declared=Ref(["write", "edit"]),
+  )
+  let result = run_codemode(
+    tool,
+    (
+      #|const w = await tools.write({ path: 'notes.txt', content: 'alpha\nbeta\n' });
+      #|const e = await tools.edit({ path: 'notes.txt', edits: [{ oldText: 'beta', newText: 'BETA' }] });
+      #|text(`created=${w.created} lines=${w.lines} applied=${e.applied} first=${e.first_changed_line}`);
+    ),
+  )
+  assert_false(result.is_error)
+  guard result.content
+    is [
+      @agent_loop.InputMessageContent::Text(summary),
+      @agent_loop.InputMessageContent::Text(text),
+    ] else {
+    fail("unexpected \{Json(result.content).stringify()}")
+  }
+  assert_true(summary.has_prefix("Script completed\nWall time"))
+  inspect(text, content="created=true lines=2 applied=1 first=2")
+  inspect(@xfs.read_text_file("\{cwd}/notes.txt"), content="alpha\nBETA\n")
+}
