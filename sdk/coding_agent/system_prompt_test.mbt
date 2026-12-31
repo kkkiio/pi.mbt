@@ -327,3 +327,45 @@ async test "direct and model-only custom tools activate on registration" {
   assert_true(names.contains("direct_tool"))
   assert_true(names.contains("model_only_tool"))
 }
+
+///|
+async test "additional system prompt lands after the built-in prompt" {
+  let cwd = @xfs.create_temp_dir("pim-additional-prompt-")
+  defer @xfs.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    active_tools=[],
+    additional_system_prompt=Some(
+      "You are in interactive mode. Ask clarifying questions before acting.",
+    ),
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_true(prompt.contains("expert coding assistant"))
+  assert_true(
+    prompt.contains("You are in interactive mode. Ask clarifying questions"),
+  )
+  guard prompt.split_once("Current working directory:") is Some((_, rest)) else {
+    fail("missing cwd line")
+  }
+  assert_true(rest.contains("You are in interactive mode"))
+}
+
+///|
+async test "whitespace-only additional system prompt is dropped" {
+  let cwd = @xfs.create_temp_dir("pim-additional-prompt-blank-")
+  defer @xfs.remove_dir(cwd)
+  let llm = PromptCapturingLLM::{ cwd, prompts: [], requests: [], }
+  let session = @coding_agent.new_coding_session(
+    llm,
+    cwd~,
+    active_tools=[],
+    additional_system_prompt=Some("  \n\t"),
+  )
+  session.prompt([user_message("hi")])
+  let prompt = llm.prompts[0]
+  assert_false(prompt.contains("  \n"))
+  assert_true(prompt.has_prefix("You are an expert coding assistant"))
+}

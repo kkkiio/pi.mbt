@@ -20,6 +20,8 @@ pub const BASH_TOOL_NAME : String = "bash"
 
 pub const CODEMODE_TOOL_NAME : String = "codemode"
 
+pub fn additional_system_prompt_contributor(prompt~ : String) -> (ArrayView[String]) -> String
+
 pub fn coding_assistant_system_prompt_contributor() -> (ArrayView[String]) -> String
 
 pub fn current_working_directory_system_prompt(String) -> String
@@ -48,7 +50,7 @@ pub fn new_bash_tool_definition(cwd? : String, exec? : async (@bash_tool.BashExe
 
 pub fn new_codemode_tool_definition(tools~ : ArrayView[@tools.ToolDefinition], journal? : &@agent_session.SessionJournal?, sidecar_path? : String, timeout_ms? : Int32, vm_launcher? : (async () -> &@codemode.VmChannel)?, now? : () -> Int64, declared? : @ref.Ref[Array[String]]) -> @tools.ToolDefinition
 
-pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, jobs? : @bgjobs.BgJobs?, repeat_job_reminder? : Bool) -> CodingSession
+pub fn new_coding_session(&@agent_loop.LLM, cwd~ : String, journal? : &@agent_session.SessionJournal, tools? : ArrayView[@tools.ToolDefinition], active_tools? : ArrayView[String], hosted_tools? : ArrayView[@agent_loop.HostedTool], global_agents_path? : String?, jobs? : @bgjobs.BgJobs?, repeat_job_reminder? : Bool, additional_system_prompt? : String?) -> CodingSession
 
 pub fn parse_frontmatter(String, String) -> SkillFrontmatter
 

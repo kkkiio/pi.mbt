@@ -1,4 +1,15 @@
 ///|
+/// Wraps caller-supplied text as a system prompt contributor appended after the built-in contributors.
+///
+/// `prompt` is included verbatim. A whitespace-only `prompt` yields an empty string so it is dropped from the assembled prompt.
+pub fn additional_system_prompt_contributor(
+  prompt~ : String,
+) -> (ArrayView[String]) -> String {
+  let text : String = prompt.trim().to_owned()
+  _ => if text == "" { "" } else { text + "\n" }
+}
+
+///|
 pub fn coding_assistant_system_prompt_contributor() -> (ArrayView[String]) -> String {
   _ => {
     "You are an expert coding assistant operating inside pi, a coding agent harness. You help users by reading files, executing commands, editing code, and writing new files.\n"

@@ -86,6 +86,30 @@ Each provider/model combination is a separate agent profile. For example, config
 }
 ```
 
+`--append-system-prompt <text>` (or `--append-system-prompt-file <path>` pointing at a file) appends extra text after pim's built-in system prompt, so two entries over the same binary can behave differently. For example, an interactive entry that prefers asking clarifying questions and narrating progress:
+
+```json
+{
+  "agent_servers": {
+    "pim-deepseek": {
+      "type": "custom",
+      "command": "pim",
+      "args": ["acp", "--provider", "deepseek", "--model", "deepseek-v4-flash"]
+    },
+    "pim-deepseek-interactive": {
+      "type": "custom",
+      "command": "pim",
+      "args": [
+        "acp",
+        "--provider", "deepseek",
+        "--model", "deepseek-v4-flash",
+        "--append-system-prompt-file", "/Users/you/.pim/interactive-prompt.md"
+      ]
+    }
+  }
+}
+```
+
 Open the Agent Panel, start a thread with the desired profile, and send a prompt. If Zed cannot find `pim`, set `command` to the absolute path printed by `command -v pim`. Model/provider is fixed per session; switching models means selecting another profile and starting a new session.
 
 ## Configuration

@@ -379,6 +379,12 @@ async fn run_acp(args : Array[String]) -> Unit {
   ) catch {
     ProviderConfigError(message) => fatal("Error: \{message}")
   }
+  let append_system_prompt = load_append_system_prompt(
+    cli_option(args, "--append-system-prompt"),
+    cli_option(args, "--append-system-prompt-file"),
+  ) catch {
+    AppendSystemPromptError(message) => fatal("Error: \{message}")
+  }
   let api_key = provider_api_key_or_fatal(selection.provider)
   let background_after_s = bash_background_after_s() catch {
     PimConfigError(message) => fatal("Error: \{message}")
@@ -431,6 +437,7 @@ async fn run_acp(args : Array[String]) -> Unit {
         selection.provider == "openai-codex",
       global_agents_path=Some(@coding_agent.default_global_agents_path()),
       bash_background_after_s=background_after_s,
+      append_system_prompt~,
     )
     let outcome : Result[Unit, Error] = try {
       @acp_agent.serve(config)
@@ -449,6 +456,36 @@ async fn run_acp(args : Array[String]) -> Unit {
 }
 
 ///|
+suberror AppendSystemPromptError {
+  AppendSystemPromptError(String)
+}
+
+///|
+fn load_append_system_prompt(
+  inline_text : String?,
+  file_path : String?,
+) -> String? raise AppendSystemPromptError {
+  if inline_text is Some(_) && file_path is Some(_) {
+    raise AppendSystemPromptError(
+      "pass only one of --append-system-prompt and --append-system-prompt-file",
+    )
+  }
+  match (inline_text, file_path) {
+    (Some(text), None) => Some(text)
+    (None, Some(path)) => {
+      let content = @xfs.read_text_file(path) catch {
+        _ =>
+          raise AppendSystemPromptError(
+            "cannot read --append-system-prompt-file: \{path}",
+          )
+      }
+      Some(content)
+    }
+    _ => None
+  }
+}
+
+///|
 fn acp_usage() -> String {
   (
     #|Usage: pim acp
@@ -462,6 +499,8 @@ fn acp_usage() -> String {
     #|  --provider, PIM_PROVIDER   provider: deepseek, opencode, opencode-go, openai-codex
     #|  --model, PIM_MODEL         model id (default deepseek-v4-flash, glm-5.3, or gpt-6.3-astra)
     #|  --thinking, PIM_THINKING   thinking effort: low, high, or max
+    #|  --append-system-prompt <text>  extra text appended after the built-in system prompt
+    #|  --append-system-prompt-file <path>  read the extra system prompt from a file
     #|  PIM_CONFIG_DIR             directory for auth.json, mcp.json, and config.json (default ~/.pim)
     #|  PIM_TOOLS                  comma-separated tools (default bash,codemode,web_search,web_fetch)
     #|  PIM_BASH_BACKGROUND_AFTER_S  foreground seconds before bash moves to the background (default 300)
