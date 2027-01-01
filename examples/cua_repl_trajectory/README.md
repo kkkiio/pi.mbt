@@ -33,3 +33,6 @@ moon run examples/cua_repl_trajectory -- 'Open https://example.com in Chrome and
 
 Note: `cua.getState()` returns every currently open Chrome tab, so generated
 trajectories can contain personal browsing data. Redact them before committing.
+The committed sample was redacted: its `cua.getState()` output (app inventory,
+browser metadata, tab ids) was replaced with synthetic data; the rest of the
+trajectory is unmodified.
